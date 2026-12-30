@@ -52,7 +52,15 @@ const NAVIGATION = [
   { id: "layers", label: "Camadas", icon: "▧", description: "Camadas de mapas" },
   { id: "fog", label: "Névoa de guerra", icon: "◌", description: "Áreas ocultas do mapa" },
   { id: "messages", label: "Mensagens", icon: "✉", description: "Comunicados" },
-  { id: "notifications", label: "Notificações", icon: "◉", description: "Avisos e lembretes" }
+  { id: "notifications", label: "Notificações", icon: "◉", description: "Avisos e lembretes" },
+  { id: "trading", label: "Trocas", icon: "⇄", description: "Trocas e negociações" },
+  { id: "auctions", label: "Leilões", icon: "⚖", description: "Leilões e lances" },
+  { id: "reports", label: "Relatórios", icon: "▤", description: "Relatórios de sessão" },
+  { id: "documents", label: "Documentos", icon: "▧", description: "Documentos e handouts" },
+  { id: "media", label: "Mídia", icon: "▣", description: "Referências visuais" },
+  { id: "themes", label: "Temas visuais", icon: "◐", description: "Paletas e temas" },
+  { id: "customization", label: "Personalização", icon: "⚙", description: "Configurações visuais" },
+  { id: "backups", label: "Backups", icon: "◫", description: "Registros de cópias" }
 ];
 
 const MODULES = {
@@ -127,7 +135,15 @@ const MODULES = {
   layers: { path: "../modules/modules.js", exportName: "mountLayers", options: user => ({ user }) },
   fog: { path: "../modules/modules.js", exportName: "mountFog", options: user => ({ user }) },
   messages: { path: "../modules/modules.js", exportName: "mountMessages", options: user => ({ user }) },
-  notifications: { path: "../modules/modules.js", exportName: "mountNotifications", options: user => ({ user }) }
+  notifications: { path: "../modules/modules.js", exportName: "mountNotifications", options: user => ({ user }) },
+  trading: { path: "../modules/modules.js", exportName: "mountTrading", options: user => ({ user }) },
+  auctions: { path: "../modules/modules.js", exportName: "mountAuctions", options: user => ({ user }) },
+  reports: { path: "../modules/modules.js", exportName: "mountReports", options: user => ({ user }) },
+  documents: { path: "../modules/modules.js", exportName: "mountDocuments", options: user => ({ user }) },
+  media: { path: "../modules/modules.js", exportName: "mountMedia", options: user => ({ user }) },
+  themes: { path: "../modules/modules.js", exportName: "mountThemes", options: user => ({ user }) },
+  customization: { path: "../modules/modules.js", exportName: "mountCustomization", options: user => ({ user }) },
+  backups: { path: "../modules/modules.js", exportName: "mountBackups", options: user => ({ user }) }
 };
 
 const FEATURES = [
