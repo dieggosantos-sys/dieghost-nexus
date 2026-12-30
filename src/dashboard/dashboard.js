@@ -1,13 +1,14 @@
 
 import { logoutUser } from "../auth/auth.js";
+import { mountCampaigns } from "../campaigns/campaigns.js";
 
 /**
  * DieGhost Nexus
  * Dashboard Module
- * Version: 1.0.0
+ * Version: 2.0.0
  *
- * Responsável pela interface do painel pessoal.
- * Preparado para receber integração com Firestore.
+ * Dashboard principal com módulos independentes.
+ * Integração com campanhas e preparação para futuras expansões.
  */
 
 const MODULE_NAME = "DieGhost Nexus Dashboard";
@@ -52,7 +53,7 @@ const FEATURES = [
     description: "Crie universos, organize aventuras e reúna seus jogadores.",
     icon: "⚔",
     color: "purple",
-    status: "Preparado para integração"
+    status: "Central de campanhas disponível"
   },
   {
     id: "characters",
@@ -60,7 +61,7 @@ const FEATURES = [
     description: "Crie personagens e gerencie suas fichas personalizadas.",
     icon: "♙",
     color: "blue",
-    status: "Preparado para integração"
+    status: "Em desenvolvimento"
   },
   {
     id: "systems",
@@ -68,7 +69,7 @@ const FEATURES = [
     description: "Construa regras, atributos, habilidades e mecânicas.",
     icon: "✧",
     color: "gold",
-    status: "Preparado para integração"
+    status: "Em desenvolvimento"
   },
   {
     id: "library",
@@ -76,7 +77,7 @@ const FEATURES = [
     description: "Organize mapas, documentos, imagens e conteúdos.",
     icon: "▤",
     color: "green",
-    status: "Preparado para integração"
+    status: "Em desenvolvimento"
   }
 ];
 
@@ -504,9 +505,23 @@ function renderSection(page, user) {
 
   const selected = NAVIGATION.find(item => item.id === page);
 
+  if (page === "campaigns") {
+    return `
+      <section class="dn-welcome">
+        <span class="dn-eyebrow">DIEGHOST NEXUS / CAMPAIGNS</span>
+        <h1>Campanhas</h1>
+        <p>Crie, organize e administre seus universos de RPG.</p>
+      </section>
+
+      <div id="dnCampaignModule"></div>
+    `;
+  }
+
   return `
     <section class="dn-welcome">
-      <span class="dn-eyebrow">DIEGHOST NEXUS / ${escapeHTML(selected.label)}</span>
+      <span class="dn-eyebrow">
+        DIEGHOST NEXUS / ${escapeHTML(selected.label)}
+      </span>
       <h1>${escapeHTML(selected.label)}</h1>
       <p>${escapeHTML(selected.description)}</p>
     </section>
@@ -520,13 +535,7 @@ function renderSection(page, user) {
 }
 
 /**
- * Monta o Dashboard dentro do elemento informado.
- *
- * @param {Object} options
- * @param {HTMLElement} options.container
- * @param {Object} options.user
- * @param {Function} [options.onLogout]
- * @returns {{destroy: Function}}
+ * Monta o Dashboard.
  */
 export function mountDashboard({
   container,
@@ -545,12 +554,22 @@ export function mountDashboard({
 
   let activePage = "overview";
   let destroyed = false;
+  let campaignModule = null;
 
   const name = escapeHTML(getDisplayName(user));
   const email = escapeHTML(user.email || "Conta conectada");
 
+  function destroyCurrentModule() {
+    if (campaignModule) {
+      campaignModule.destroy();
+      campaignModule = null;
+    }
+  }
+
   function render() {
     if (destroyed) return;
+
+    destroyCurrentModule();
 
     container.innerHTML = `
       <div class="dn-dashboard">
@@ -586,13 +605,17 @@ export function mountDashboard({
                   data-action="menu"
                   aria-label="Abrir menu"
                 >☰</button>
+
                 <span class="dn-topbar-title">
                   PAINEL DO AVENTUREIRO
                 </span>
               </div>
 
               <div class="dn-user">
-                <div class="dn-avatar">${escapeHTML(getInitials(name))}</div>
+                <div class="dn-avatar">
+                  ${escapeHTML(getInitials(name))}
+                </div>
+
                 <div>
                   <strong>${name}</strong>
                   <div class="dn-user-email">${email}</div>
@@ -610,12 +633,49 @@ export function mountDashboard({
     `;
 
     bindEvents();
+
+    if (activePage === "campaigns") {
+      mountCampaignModule();
+    }
+  }
+
+  function mountCampaignModule() {
+    const campaignContainer = container.querySelector(
+      "#dnCampaignModule"
+    );
+
+    if (!campaignContainer) return;
+
+    try {
+      campaignModule = mountCampaigns({
+        container: campaignContainer,
+        user
+      });
+    } catch (error) {
+      console.error(
+        `${MODULE_NAME}: campaign module error`,
+        error
+      );
+
+      campaignContainer.innerHTML = `
+        <div class="dn-empty">
+          Não foi possível abrir a Central de Campanhas.
+          Atualize a página e tente novamente.
+        </div>
+      `;
+    }
   }
 
   function bindEvents() {
     container.querySelectorAll("[data-page]").forEach(button => {
       button.addEventListener("click", () => {
-        activePage = button.dataset.page;
+        const nextPage = button.dataset.page;
+
+        if (!NAVIGATION.some(item => item.id === nextPage)) {
+          return;
+        }
+
+        activePage = nextPage;
         render();
       });
     });
@@ -631,7 +691,9 @@ export function mountDashboard({
   }
 
   async function handleLogout() {
-    const logoutButton = container.querySelector('[data-action="logout"]');
+    const logoutButton = container.querySelector(
+      '[data-action="logout"]'
+    );
 
     if (logoutButton) {
       logoutButton.disabled = true;
@@ -640,6 +702,7 @@ export function mountDashboard({
 
     try {
       await logoutUser();
+
       if (typeof onLogout === "function") {
         await onLogout();
       }
@@ -651,7 +714,9 @@ export function mountDashboard({
         logoutButton.textContent = "↪ Sair da conta";
       }
 
-      window.alert("Não foi possível sair da conta. Tente novamente.");
+      window.alert(
+        "Não foi possível sair da conta. Tente novamente."
+      );
     }
   }
 
@@ -659,7 +724,10 @@ export function mountDashboard({
 
   return {
     destroy() {
+      if (destroyed) return;
+
       destroyed = true;
+      destroyCurrentModule();
       container.replaceChildren();
     }
   };
