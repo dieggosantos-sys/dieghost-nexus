@@ -1,2 +1,24 @@
-# dieghost-nexus
-Plataforma universal de RPG — campanhas, personagens, mapas, regras e ferramentas personalizadas.
+# DieGhost Nexus
+
+Plataforma modular de mesa virtual e criação de RPG, construída com JavaScript ES Modules e Firebase.
+
+## Estrutura atual
+- Autenticação Firebase
+- Campanhas e personagens
+- Motor universal de dados e presets personalizados
+- Combate, progressão, efeitos, condições e status
+- Motor declarativo de regras
+- Mapas e tokens
+- Ferramentas de criação: sistemas, fichas, atributos, perícias, poderes, inventário, equipamentos, itens, missões, NPCs, criaturas, bestiário, exploração, eventos, mundo, linha do tempo, economia, fabricação, lojas, moedas, modelos, biblioteca, cenas, camadas, névoa de guerra, mensagens e notificações.
+
+## Tecnologias
+- HTML, CSS e JavaScript nativo (ES Modules)
+- Firebase Authentication
+- Cloud Firestore
+- GitHub Pages
+
+## Segurança do Firestore
+O arquivo `firestore.rules` fornece uma base de regras para coleções pessoais que armazenam `ownerId`. Revise as regras atuais no Firebase Console antes de publicar: este arquivo não é aplicado automaticamente e uma regra genérica não substitui regras específicas para campanhas compartilhadas, convites ou permissões de grupo.
+
+## Desenvolvimento
+A branch `development/dieghost-nexus-expansion` contém o trabalho de expansão. A branch `main` permanece preservada até revisão e testes.
