@@ -1,0 +1,22 @@
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getAuth } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getFirestore } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+// Configuração do projeto DieGhost Nexus
+const firebaseConfig = {
+  apiKey: "AIzaSyAhS7MJxuKoTHp0zob3zxYCQBL1qDYe2Bs",
+  authDomain: "dieghost-nexus.firebaseapp.com",
+  projectId: "dieghost-nexus",
+  storageBucket: "dieghost-nexus.firebasestorage.app",
+  messagingSenderId: "COLOQUE_SEU_MESSAGING_SENDER_ID",
+  appId: "COLOQUE_SEU_APP_ID"
+};
+
+// Inicialização do Firebase
+const app = initializeApp(firebaseConfig);
+
+// Serviços
+export const auth = getAuth(app);
+export const db = getFirestore(app);
+export { app };
