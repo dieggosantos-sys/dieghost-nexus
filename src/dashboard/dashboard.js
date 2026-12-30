@@ -1,14 +1,15 @@
 
 import { logoutUser } from "../auth/auth.js";
 import { mountCampaigns } from "../campaigns/campaigns.js";
+import { mountCharacters } from "../characters/characters.js";
 
 /**
  * DieGhost Nexus
  * Dashboard Module
- * Version: 3.0.0
+ * Version: 3.1.0
  *
- * Dashboard central com carregamento modular.
- * Integração com os módulos principais da plataforma.
+ * Dashboard principal com integração direta
+ * de campanhas e personagens.
  */
 
 const MODULE_NAME = "DieGhost Nexus Dashboard";
@@ -17,7 +18,7 @@ const NAVIGATION = [
   { id: "overview", label: "Visão geral", icon: "◈", description: "Resumo da sua conta" },
   { id: "campaigns", label: "Campanhas", icon: "⚔", description: "Suas aventuras" },
   { id: "characters", label: "Personagens", icon: "♙", description: "Suas fichas" },
-  { id: "dice", label: "Dados", icon: "🎲", description: "Rolagens e dados personalizados" },
+  { id: "dice", label: "Dados", icon: "🎲", description: "Rolagens personalizadas" },
   { id: "combat", label: "Combate", icon: "⚔", description: "Gerenciamento de batalhas" },
   { id: "progression", label: "Progressão", icon: "✦", description: "Níveis e experiência" },
   { id: "effects", label: "Efeitos", icon: "✧", description: "Bônus e penalidades" },
@@ -25,129 +26,52 @@ const NAVIGATION = [
   { id: "status", label: "Status", icon: "♥", description: "Recursos e estados" },
   { id: "rules", label: "Regras", icon: "▤", description: "Configuração de regras" },
   { id: "maps", label: "Mapas", icon: "▦", description: "Criação de mapas" },
-  { id: "tokens", label: "Tokens", icon: "♟", description: "Personagens no mapa" },
+  { id: "tokens", label: "Tokens", icon: "♟", description: "Personagens nos mapas" },
   { id: "systems", label: "Sistemas", icon: "✧", description: "Sistemas personalizados" },
   { id: "library", label: "Biblioteca", icon: "▤", description: "Seus conteúdos" }
 ];
 
-const FEATURES = [
-  {
-    id: "campaigns",
-    title: "Minhas campanhas",
-    description: "Crie universos, organize aventuras e reúna seus jogadores.",
-    icon: "⚔",
-    status: "Disponível"
-  },
-  {
-    id: "characters",
-    title: "Personagens",
-    description: "Crie personagens e gerencie suas fichas.",
-    icon: "♙",
-    status: "Integrado"
-  },
-  {
-    id: "dice",
-    title: "Sistema de dados",
-    description: "Role dados tradicionais ou personalizados.",
-    icon: "🎲",
-    status: "Integrado"
-  },
-  {
-    id: "combat",
-    title: "Central de combate",
-    description: "Gerencie participantes, turnos e batalhas.",
-    icon: "⚔",
-    status: "Integrado"
-  },
-  {
-    id: "maps",
-    title: "Mapas",
-    description: "Crie e organize mapas para suas aventuras.",
-    icon: "▦",
-    status: "Integrado"
-  },
-  {
-    id: "tokens",
-    title: "Tokens",
-    description: "Organize personagens e criaturas nos mapas.",
-    icon: "♟",
-    status: "Integrado"
-  },
-  {
-    id: "systems",
-    title: "Sistemas de RPG",
-    description: "Construa regras, atributos e habilidades.",
-    icon: "✧",
-    status: "Em desenvolvimento"
-  },
-  {
-    id: "library",
-    title: "Biblioteca",
-    description: "Organize mapas, documentos e conteúdos.",
-    icon: "▤",
-    status: "Em desenvolvimento"
-  }
-];
-
-/**
- * Registro dos módulos.
- * Os módulos são carregados somente quando acessados.
- */
 const MODULES = {
-  characters: {
-    path: "../characters/characters.js",
-    exportName: "mountCharacters",
-    options: user => ({ user })
-  },
-
   dice: {
     path: "../dice/dice.js",
     exportName: "mountDice",
     options: user => ({ user })
   },
-
   combat: {
     path: "../combat/combat.js",
     exportName: "mountCombat",
     options: user => ({ user })
   },
-
   progression: {
     path: "../progression/progression.js",
     exportName: "mountProgression",
     options: user => ({ user })
   },
-
   effects: {
     path: "../effects/effects.js",
     exportName: "mountEffects",
     options: () => ({})
   },
-
   conditions: {
     path: "../conditions/conditions.js",
     exportName: "mountConditions",
     options: () => ({})
   },
-
   status: {
     path: "../status/status.js",
     exportName: "mountStatus",
     options: () => ({})
   },
-
   rules: {
     path: "../rules/rules.js",
     exportName: "mountRules",
     options: user => ({ user })
   },
-
   maps: {
     path: "../maps/maps.js",
     exportName: "mountMaps",
     options: user => ({ user })
   },
-
   tokens: {
     path: "../tokens/tokens.js",
     exportName: "mountTokens",
@@ -155,25 +79,32 @@ const MODULES = {
   }
 };
 
+const FEATURES = [
+  { id: "campaigns", title: "Minhas campanhas", description: "Crie universos e organize aventuras.", icon: "⚔" },
+  { id: "characters", title: "Personagens", description: "Crie e gerencie suas fichas.", icon: "♙" },
+  { id: "dice", title: "Sistema de dados", description: "Role dados tradicionais e personalizados.", icon: "🎲" },
+  { id: "combat", title: "Central de combate", description: "Gerencie batalhas e participantes.", icon: "⚔" },
+  { id: "progression", title: "Progressão", description: "Controle níveis e experiência.", icon: "✦" },
+  { id: "maps", title: "Mapas", description: "Crie cenários para suas aventuras.", icon: "▦" },
+  { id: "tokens", title: "Tokens", description: "Gerencie personagens e criaturas.", icon: "♟" },
+  { id: "systems", title: "Sistemas", description: "Construa regras e mecânicas.", icon: "✧" }
+];
+
 const CSS = `
 .dn-dashboard {
   --dn-bg: #10101b;
   --dn-panel: #191927;
   --dn-card: #202033;
   --dn-purple: #9670ff;
-  --dn-blue: #6d9cff;
   --dn-text: #f5f3ff;
   --dn-muted: #a5a2bb;
-
   min-height: 100vh;
   background: var(--dn-bg);
   color: var(--dn-text);
   font-family: Inter, Arial, sans-serif;
 }
 
-.dn-dashboard * {
-  box-sizing: border-box;
-}
+.dn-dashboard * { box-sizing: border-box; }
 
 .dn-layout {
   display: flex;
@@ -188,7 +119,6 @@ const CSS = `
   border-right: 1px solid #ffffff12;
   display: flex;
   flex-direction: column;
-  transition: transform .25s ease;
 }
 
 .dn-brand {
@@ -199,9 +129,7 @@ const CSS = `
   color: #c5b3ff;
 }
 
-.dn-brand span {
-  color: white;
-}
+.dn-brand span { color: white; }
 
 .dn-side-label {
   padding: 0 12px;
@@ -215,9 +143,8 @@ const CSS = `
 .dn-nav {
   display: grid;
   gap: 7px;
-  max-height: calc(100vh - 180px);
   overflow-y: auto;
-  scrollbar-width: thin;
+  max-height: calc(100vh - 180px);
 }
 
 .dn-nav button {
@@ -232,7 +159,6 @@ const CSS = `
   border-radius: 9px;
   text-align: left;
   cursor: pointer;
-  transition: .2s;
 }
 
 .dn-nav button:hover,
@@ -300,9 +226,7 @@ const CSS = `
   font-size: 11px;
 }
 
-.dn-welcome {
-  margin-bottom: 35px;
-}
+.dn-welcome { margin-bottom: 35px; }
 
 .dn-welcome h1 {
   margin: 12px 0;
@@ -380,13 +304,6 @@ const CSS = `
   min-height: 42px;
 }
 
-.dn-status {
-  display: inline-block;
-  margin-top: 16px;
-  color: #a99bd3;
-  font-size: 10px;
-}
-
 .dn-bottom-panel {
   margin-top: 32px;
   padding: 24px;
@@ -395,9 +312,7 @@ const CSS = `
   border-radius: 14px;
 }
 
-.dn-bottom-panel h3 {
-  margin-bottom: 9px;
-}
+.dn-bottom-panel h3 { margin-bottom: 9px; }
 
 .dn-bottom-panel p {
   color: var(--dn-muted);
@@ -414,9 +329,7 @@ const CSS = `
   cursor: pointer;
 }
 
-.dn-button:hover {
-  border-color: var(--dn-purple);
-}
+.dn-button:hover { border-color: var(--dn-purple); }
 
 .dn-logout {
   width: 100%;
@@ -424,9 +337,7 @@ const CSS = `
   color: #ff9caa;
 }
 
-.dn-mobile-menu {
-  display: none;
-}
+.dn-mobile-menu { display: none; }
 
 .dn-empty {
   padding: 24px;
@@ -448,15 +359,6 @@ const CSS = `
   line-height: 1.7;
 }
 
-.dn-module-error p {
-  margin: 10px 0;
-}
-
-.dn-module-error small {
-  opacity: .75;
-  overflow-wrap: anywhere;
-}
-
 @media (max-width: 850px) {
   .dn-sidebar {
     position: fixed;
@@ -465,37 +367,19 @@ const CSS = `
     bottom: 0;
     left: 0;
     transform: translateX(-100%);
+    transition: transform .25s ease;
   }
 
-  .dn-sidebar.open {
-    transform: translateX(0);
-  }
-
-  .dn-mobile-menu {
-    display: inline-block;
-  }
-
-  .dn-main {
-    padding: 23px 5%;
-  }
+  .dn-sidebar.open { transform: translateX(0); }
+  .dn-mobile-menu { display: inline-block; }
+  .dn-main { padding: 23px 5%; }
 }
 
 @media (max-width: 550px) {
-  .dn-feature-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .dn-topbar {
-    margin-bottom: 35px;
-  }
-
-  .dn-user-email {
-    max-width: 120px;
-  }
-
-  .dn-feature {
-    padding: 20px;
-  }
+  .dn-feature-grid { grid-template-columns: 1fr; }
+  .dn-topbar { margin-bottom: 35px; }
+  .dn-user-email { max-width: 120px; }
+  .dn-feature { padding: 20px; }
 }
 `;
 
@@ -549,23 +433,19 @@ function renderFeatures() {
       data-feature="${escapeHTML(feature.id)}"
       role="button"
       tabindex="0"
-      aria-label="Abrir ${escapeHTML(feature.title)}"
     >
       <div class="dn-feature-icon">${feature.icon}</div>
       <h3>${escapeHTML(feature.title)}</h3>
       <p>${escapeHTML(feature.description)}</p>
-      <span class="dn-status">✦ ${escapeHTML(feature.status)}</span>
     </article>
   `).join("");
 }
 
 function renderOverview(user) {
-  const name = escapeHTML(getDisplayName(user));
-
   return `
     <section class="dn-welcome">
       <span class="dn-eyebrow">YOUR ADVENTURE BEGINS HERE</span>
-      <h1>Olá, <span class="dn-gradient">${name}</span>!</h1>
+      <h1>Olá, <span class="dn-gradient">${escapeHTML(getDisplayName(user))}</span>!</h1>
       <p>
         Seu próximo universo está esperando.
         Prepare suas ideias e construa sua próxima lenda.
@@ -583,7 +463,7 @@ function renderOverview(user) {
       <h3>Um universo inteiro começa com uma ideia.</h3>
       <p>
         Gerencie campanhas, personagens, regras,
-        mapas, combates e muito mais em um único lugar.
+        mapas e combates em um único lugar.
       </p>
     </section>
 
@@ -591,26 +471,18 @@ function renderOverview(user) {
 
     <div class="dn-empty">
       Ainda não existem atividades registradas.
-      Quando os módulos de atividades forem integrados,
-      suas movimentações aparecerão aqui.
     </div>
   `;
 }
 
 function renderSection(page, user) {
-  if (page === "overview") {
-    return renderOverview(user);
-  }
+  if (page === "overview") return renderOverview(user);
 
   const selected = NAVIGATION.find(item => item.id === page);
 
   if (!selected) {
     return '<div class="dn-empty">Página não encontrada.</div>';
   }
-
-  const mountId = page === "campaigns"
-    ? "dnCampaignsMount"
-    : "dnModuleMount";
 
   return `
     <section class="dn-welcome">
@@ -621,13 +493,10 @@ function renderSection(page, user) {
       <p>${escapeHTML(selected.description)}</p>
     </section>
 
-    <div id="${mountId}"></div>
+    <div id="dnModuleMount"></div>
   `;
 }
 
-/**
- * Monta o Dashboard principal.
- */
 export function mountDashboard({
   container,
   user,
@@ -644,121 +513,84 @@ export function mountDashboard({
   injectStyles();
 
   let activePage = "overview";
-  let destroyed = false;
   let activeModule = null;
+  let destroyed = false;
   let renderVersion = 0;
 
-  const name = escapeHTML(getDisplayName(user));
-  const email = escapeHTML(user.email || "Conta conectada");
+  const directModules = {
+    campaigns: mountCampaigns,
+    characters: mountCharacters
+  };
 
   function destroyActiveModule() {
-    if (activeModule?.destroy) {
-      try {
-        activeModule.destroy();
-      } catch (error) {
-        console.error(
-          `${MODULE_NAME}: erro ao desmontar módulo`,
-          error
-        );
-      }
+    try {
+      activeModule?.destroy?.();
+    } catch (error) {
+      console.error(`${MODULE_NAME}: erro ao desmontar módulo`, error);
     }
 
     activeModule = null;
   }
 
-  function showModuleError(target, error) {
-    if (!target || destroyed) return;
+  function showError(target, error) {
+    console.error(`${MODULE_NAME}: erro ao carregar ${activePage}`, error);
 
     target.innerHTML = `
       <div class="dn-module-error">
-        <strong>Não foi possível abrir este módulo.</strong>
-
-        <p>
-          Verifique se o arquivo existe e se a função de
-          montagem está exportada corretamente.
-        </p>
-
-        <small>${escapeHTML(error?.message || "Erro desconhecido")}</small>
+        <strong>Erro ao abrir o módulo.</strong>
+        <p>${escapeHTML(error?.message || "Erro desconhecido")}</p>
+        <small>Verifique o console do navegador para mais detalhes.</small>
       </div>
     `;
   }
 
-  async function openActiveModule(version) {
+  async function openModule(version) {
     if (destroyed || version !== renderVersion) return;
-
     if (activePage === "overview") return;
 
-    const target = container.querySelector(
-      "#dnModuleMount, #dnCampaignsMount"
-    );
-
+    const target = container.querySelector("#dnModuleMount");
     if (!target) return;
 
-    if (activePage === "campaigns") {
-      try {
-        const instance = mountCampaigns({
+    target.innerHTML = '<div class="dn-empty">Carregando módulo...</div>';
+
+    try {
+      let instance;
+
+      if (directModules[activePage]) {
+        instance = directModules[activePage]({
           container: target,
           user
         });
+      } else {
+        const config = MODULES[activePage];
 
-        if (destroyed || version !== renderVersion) {
-          instance?.destroy?.();
+        if (!config) {
+          target.innerHTML = `
+            <div class="dn-empty">
+              <strong>Este módulo ainda não foi integrado.</strong>
+              <p>As funcionalidades serão adicionadas nas próximas etapas.</p>
+            </div>
+          `;
           return;
         }
 
-        activeModule = instance || null;
+        const loaded = await import(config.path);
 
-      } catch (error) {
-        console.error(
-          `${MODULE_NAME}: campaign module error`,
-          error
-        );
+        if (destroyed || version !== renderVersion) return;
 
-        showModuleError(target, error);
+        const mountFunction = loaded[config.exportName];
+
+        if (typeof mountFunction !== "function") {
+          throw new Error(
+            `A função ${config.exportName} não foi encontrada.`
+          );
+        }
+
+        instance = mountFunction({
+          container: target,
+          ...config.options(user)
+        });
       }
-
-      return;
-    }
-
-    const config = MODULES[activePage];
-
-    if (!config) {
-      target.innerHTML = `
-        <div class="dn-empty">
-          <strong>Área preparada para expansão.</strong>
-          <p>
-            Este módulo será integrado em uma próxima etapa.
-          </p>
-        </div>
-      `;
-      return;
-    }
-
-    target.innerHTML = `
-      <div class="dn-empty">
-        Carregando módulo...
-      </div>
-    `;
-
-    try {
-      const module = await import(config.path);
-
-      if (destroyed || version !== renderVersion) return;
-
-      const mountFunction = module[config.exportName];
-
-      if (typeof mountFunction !== "function") {
-        throw new Error(
-          `Exportação "${config.exportName}" não encontrada em ${config.path}.`
-        );
-      }
-
-      target.replaceChildren();
-
-      const instance = mountFunction({
-        container: target,
-        ...config.options(user)
-      });
 
       if (destroyed || version !== renderVersion) {
         instance?.destroy?.();
@@ -768,16 +600,11 @@ export function mountDashboard({
       activeModule = instance || null;
 
     } catch (error) {
-      console.error(
-        `${MODULE_NAME}: erro no módulo ${activePage}`,
-        error
-      );
-
-      showModuleError(target, error);
+      showError(target, error);
     }
   }
 
-  function navigateTo(page) {
+  function navigate(page) {
     if (!NAVIGATION.some(item => item.id === page)) return;
 
     activePage = page;
@@ -788,7 +615,6 @@ export function mountDashboard({
     if (destroyed) return;
 
     const version = ++renderVersion;
-
     destroyActiveModule();
 
     container.innerHTML = `
@@ -796,14 +622,11 @@ export function mountDashboard({
         <div class="dn-layout">
 
           <aside class="dn-sidebar" id="dnSidebar">
-
             <div class="dn-brand">
               DIEGHOST <span>NEXUS</span>
             </div>
 
-            <div class="dn-side-label">
-              MENU PRINCIPAL
-            </div>
+            <div class="dn-side-label">MENU PRINCIPAL</div>
 
             <nav class="dn-nav" aria-label="Menu principal">
               ${renderNavigation(activePage)}
@@ -818,13 +641,10 @@ export function mountDashboard({
                 ↪ Sair da conta
               </button>
             </div>
-
           </aside>
 
           <main class="dn-main">
-
             <header class="dn-topbar">
-
               <div>
                 <button
                   class="dn-button dn-mobile-menu"
@@ -838,24 +658,22 @@ export function mountDashboard({
               </div>
 
               <div class="dn-user">
-
                 <div class="dn-avatar">
-                  ${escapeHTML(getInitials(name))}
+                  ${escapeHTML(getInitials(getDisplayName(user)))}
                 </div>
 
                 <div>
-                  <strong>${name}</strong>
-                  <div class="dn-user-email">${email}</div>
+                  <strong>${escapeHTML(getDisplayName(user))}</strong>
+                  <div class="dn-user-email">
+                    ${escapeHTML(user.email || "Conta conectada")}
+                  </div>
                 </div>
-
               </div>
-
             </header>
 
             <div id="dnPageContent">
               ${renderSection(activePage, user)}
             </div>
-
           </main>
 
         </div>
@@ -863,30 +681,26 @@ export function mountDashboard({
     `;
 
     bindEvents();
-
-    openActiveModule(version);
+    openModule(version);
   }
 
   function bindEvents() {
     container.querySelectorAll("[data-page]").forEach(button => {
       button.addEventListener("click", () => {
-        navigateTo(button.dataset.page);
+        navigate(button.dataset.page);
       });
     });
 
     container.querySelector('[data-action="menu"]')
       ?.addEventListener("click", () => {
-        container.querySelector("#dnSidebar")
-          ?.classList.toggle("open");
+        container.querySelector("#dnSidebar")?.classList.toggle("open");
       });
 
     container.querySelector('[data-action="logout"]')
       ?.addEventListener("click", handleLogout);
 
     container.querySelectorAll("[data-feature]").forEach(card => {
-      const open = () => {
-        navigateTo(card.dataset.feature);
-      };
+      const open = () => navigate(card.dataset.feature);
 
       card.addEventListener("click", open);
 
@@ -900,46 +714,34 @@ export function mountDashboard({
   }
 
   async function handleLogout() {
-    const logoutButton = container.querySelector(
-      '[data-action="logout"]'
-    );
+    const button = container.querySelector('[data-action="logout"]');
 
-    if (logoutButton) {
-      logoutButton.disabled = true;
-      logoutButton.textContent = "Saindo...";
+    if (button) {
+      button.disabled = true;
+      button.textContent = "Saindo...";
     }
 
     try {
-      if (typeof onLogout === "function") {
-        await onLogout();
-      } else {
-        await logoutUser();
-      }
+      await (typeof onLogout === "function"
+        ? onLogout()
+        : logoutUser());
 
     } catch (error) {
-      console.error(
-        `${MODULE_NAME}: logout failed`,
-        error
-      );
+      console.error(`${MODULE_NAME}: logout failed`, error);
 
-      if (logoutButton) {
-        logoutButton.disabled = false;
-        logoutButton.textContent = "↪ Sair da conta";
+      if (button) {
+        button.disabled = false;
+        button.textContent = "↪ Sair da conta";
       }
 
-      window.alert(
-        "Não foi possível sair da conta. Tente novamente."
-      );
+      window.alert("Não foi possível sair da conta. Tente novamente.");
     }
   }
 
   render();
 
   return {
-    navigate(page) {
-      if (destroyed) return;
-      navigateTo(page);
-    },
+    navigate,
 
     getActivePage() {
       return activePage;
@@ -950,7 +752,6 @@ export function mountDashboard({
 
       destroyed = true;
       renderVersion++;
-
       destroyActiveModule();
       container.replaceChildren();
     }
