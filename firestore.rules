@@ -1,0 +1,27 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+    function ownsExisting() {
+      return signedIn() && resource.data.ownerId == request.auth.uid;
+    }
+    function ownsNew() {
+      return signedIn() && request.resource.data.ownerId == request.auth.uid;
+    }
+    function keepsOwnership() {
+      return signedIn()
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid;
+    }
+
+    // Coleções de conteúdo pessoal: cada usuário só acessa seus próprios registros.
+    match /{collection}/{document=**} {
+      allow read: if ownsExisting();
+      allow create: if ownsNew();
+      allow update: if keepsOwnership();
+      allow delete: if ownsExisting();
+    }
+  }
+}
