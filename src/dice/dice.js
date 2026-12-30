@@ -1,3 +1,4 @@
+import { animateDiceRoll } from "./dice-renderer.js";
 
 import {
   addDoc,
@@ -444,7 +445,7 @@ export function mountDice({ container, user }) {
 
     <div class="dn-dice-panel">
       <h3>Resultado da rolagem</h3>
-      <div id="dnDiceResult" class="dn-dice-result">
+      <label for="dnDiceAnimation">Animação</label>\n      <select id="dnDiceAnimation" aria-label="Modo de animação"><option value="3d">Imersiva 3D</option><option value="2d">Animada 2D</option><option value="classic">Clássica</option></select>\n      <div id="dnDiceResult" class="dn-dice-result">
         Nenhuma rolagem realizada.
       </div>
       <div id="dnDiceDetails"></div>
