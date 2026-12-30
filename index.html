@@ -57,6 +57,8 @@
         radial-gradient(ellipse at 50% 100%, #8b3ca51a, transparent 45%);
     }
 
+    /* NAVBAR */
+
     .navbar {
       position: sticky;
       top: 0;
@@ -112,11 +114,19 @@
       border-color: var(--purple);
     }
 
+    .btn:disabled {
+      opacity: .6;
+      cursor: not-allowed;
+      transform: none;
+    }
+
     .btn-primary {
       border: 0;
       background: linear-gradient(110deg, #7953db, #4e7fe4);
       box-shadow: 0 8px 30px #7554d444;
     }
+
+    /* HERO */
 
     .hero {
       position: relative;
@@ -232,9 +242,15 @@
     }
 
     @keyframes float {
-      0%, 100% { transform: translate(-50%, -50%) translateY(0); }
-      50% { transform: translate(-50%, -50%) translateY(-18px); }
+      0%, 100% {
+        transform: translate(-50%, -50%) translateY(0);
+      }
+      50% {
+        transform: translate(-50%, -50%) translateY(-18px);
+      }
     }
+
+    /* SECTIONS */
 
     .section {
       padding: 85px 8%;
@@ -291,6 +307,8 @@
       line-height: 1.7;
     }
 
+    /* SHOWCASE */
+
     .showcase {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -331,6 +349,8 @@
       filter: drop-shadow(0 0 25px #a58bff);
     }
 
+    /* FINAL CTA */
+
     .final-cta {
       text-align: center;
       padding: 100px 20px;
@@ -353,6 +373,8 @@
       color: var(--muted);
       font-size: 12px;
     }
+
+    /* AUTH MODAL */
 
     .modal {
       position: fixed;
@@ -445,19 +467,39 @@
       overflow-wrap: anywhere;
     }
 
-    .success { color: #70d6a0; }
-    .error { color: #ff8585; }
-
-    .user-panel {
-      display: none;
-      padding: 18px;
-      margin-top: 15px;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      background: var(--surface);
-      color: var(--muted);
-      overflow-wrap: anywhere;
+    .success {
+      color: #70d6a0;
     }
+
+    .error {
+      color: #ff8585;
+    }
+
+    /* DASHBOARD DISPLAY MODE */
+
+    body.dashboard-active {
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    body.dashboard-active > .ambient,
+    body.dashboard-active > .navbar,
+    body.dashboard-active > main,
+    body.dashboard-active > footer,
+    body.dashboard-active > #authModal {
+      display: none !important;
+    }
+
+    #dashboardRoot[hidden] {
+      display: none !important;
+    }
+
+    #dashboardRoot {
+      min-height: 100vh;
+      width: 100%;
+    }
+
+    /* RESPONSIVE */
 
     @media (max-width: 850px) {
       .features {
@@ -524,8 +566,12 @@
 <body>
   <div class="ambient"></div>
 
+  <!-- LANDING PAGE -->
+
   <header class="navbar">
-    <a href="#" class="brand">DIEGHOST <span>NEXUS</span></a>
+    <a href="#" class="brand">
+      DIEGHOST <span>NEXUS</span>
+    </a>
 
     <nav class="nav-links">
       <a href="#inicio">Início</a>
@@ -545,7 +591,9 @@
       </div>
 
       <div class="hero-content">
-        <span class="eyebrow">✦ THE ULTIMATE RPG PLATFORM</span>
+        <span class="eyebrow">
+          ✦ THE ULTIMATE RPG PLATFORM
+        </span>
 
         <h1>
           SUA IMAGINAÇÃO.<br>
@@ -568,18 +616,17 @@
             Explorar plataforma
           </a>
         </div>
-
-        <div class="user-panel" id="userPanel">
-          <p id="userWelcome"></p>
-          <button class="btn" id="logoutButton">Sair da conta</button>
-        </div>
       </div>
     </section>
 
     <section class="section" id="recursos">
       <div class="section-heading">
-        <span class="eyebrow">SEU UNIVERSO COMEÇA AQUI</span>
+        <span class="eyebrow">
+          SEU UNIVERSO COMEÇA AQUI
+        </span>
+
         <h2>Um mundo de possibilidades</h2>
+
         <p>
           Todas as ferramentas necessárias para transformar
           suas ideias em aventuras.
@@ -628,9 +675,15 @@
     <section class="section" id="universos">
       <div class="showcase">
         <div>
-          <span class="eyebrow">INFINITE POSSIBILITIES</span>
-          <h2>Um único portal.<br>
-            <span class="gradient-text">Infinitas realidades.</span>
+          <span class="eyebrow">
+            INFINITE POSSIBILITIES
+          </span>
+
+          <h2>
+            Um único portal.<br>
+            <span class="gradient-text">
+              Infinitas realidades.
+            </span>
           </h2>
 
           <p>
@@ -652,9 +705,16 @@
     </section>
 
     <section class="final-cta">
-      <span class="eyebrow">YOUR STORY BEGINS NOW</span>
+      <span class="eyebrow">
+        YOUR STORY BEGINS NOW
+      </span>
+
       <h2>O próximo universo pode ser seu.</h2>
-      <p>Reúna seus jogadores e comece a construir sua lenda.</p>
+
+      <p>
+        Reúna seus jogadores e comece a construir sua lenda.
+      </p>
+
       <button class="btn btn-primary" id="bottomStart">
         ENTRAR NA DIEGHOST NEXUS
       </button>
@@ -665,21 +725,38 @@
     DIEGHOST NEXUS © 2026 — ONE PLATFORM. INFINITE WORLDS.
   </footer>
 
+  <!-- DASHBOARD MOUNT POINT -->
+
+  <div id="dashboardRoot" hidden></div>
+
+  <!-- LOGIN / REGISTER MODAL -->
+
   <div class="modal" id="authModal">
     <section class="auth-card">
-      <button class="close-modal" id="closeModal" aria-label="Fechar">×</button>
+      <button
+        class="close-modal"
+        id="closeModal"
+        aria-label="Fechar"
+        type="button"
+      >
+        ×
+      </button>
 
       <div class="brand" style="text-align:center">
         DIEGHOST <span>NEXUS</span>
       </div>
 
-      <h2 id="authTitle">Bem-vindo de volta!</h2>
+      <h2 id="authTitle">
+        Bem-vindo de volta!
+      </h2>
+
       <p class="subtitle" id="authDescription">
         Entre para acessar seus universos.
       </p>
 
       <form id="authForm">
         <label for="email">E-mail</label>
+
         <input
           id="email"
           type="email"
@@ -689,6 +766,7 @@
         >
 
         <label for="password">Senha</label>
+
         <input
           id="password"
           type="password"
@@ -698,7 +776,11 @@
           required
         >
 
-        <button class="btn btn-primary" id="submitButton" type="submit">
+        <button
+          class="btn btn-primary"
+          id="submitButton"
+          type="submit"
+        >
           ENTRAR
         </button>
       </form>
@@ -706,11 +788,18 @@
       <p id="message" role="status" aria-live="polite"></p>
 
       <p class="auth-switch">
-        <span id="switchText">Ainda não tem conta?</span>
-        <a id="switchMode">Criar conta</a>
+        <span id="switchText">
+          Ainda não tem conta?
+        </span>
+
+        <a id="switchMode" role="button" tabindex="0">
+          Criar conta
+        </a>
       </p>
     </section>
   </div>
+
+  <!-- APPLICATION CONTROLLER -->
 
   <script type="module">
     import {
@@ -720,27 +809,46 @@
       logoutUser
     } from "./src/auth/auth.js";
 
+    import {
+      mountDashboard
+    } from "./src/dashboard/dashboard.js";
+
+    // ========================================
+    // ELEMENTS
+    // ========================================
+
     const modal = document.getElementById("authModal");
     const form = document.getElementById("authForm");
+
     const email = document.getElementById("email");
     const password = document.getElementById("password");
+
     const button = document.getElementById("submitButton");
     const message = document.getElementById("message");
 
     const title = document.getElementById("authTitle");
     const description = document.getElementById("authDescription");
+
     const switchMode = document.getElementById("switchMode");
     const switchText = document.getElementById("switchText");
 
-    const userPanel = document.getElementById("userPanel");
-    const userWelcome = document.getElementById("userWelcome");
+    const dashboardRoot = document.getElementById("dashboardRoot");
 
     let isRegistering = false;
+    let mountedUserId = null;
+    let authInitialized = false;
+
+    // ========================================
+    // AUTH MODAL
+    // ========================================
 
     function openModal(register = false) {
       isRegistering = register;
+
       updateScreen();
       modal.classList.add("open");
+
+      setTimeout(() => email.focus(), 100);
     }
 
     function closeModal() {
@@ -780,6 +888,10 @@
       showMessage("");
     }
 
+    // ========================================
+    // NAVIGATION EVENTS
+    // ========================================
+
     document.getElementById("openLogin")
       .addEventListener("click", () => openModal(false));
 
@@ -796,7 +908,15 @@
       .addEventListener("click", closeModal);
 
     modal.addEventListener("click", (event) => {
-      if (event.target === modal) closeModal();
+      if (event.target === modal) {
+        closeModal();
+      }
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        closeModal();
+      }
     });
 
     switchMode.addEventListener("click", () => {
@@ -804,58 +924,193 @@
       updateScreen();
     });
 
+    switchMode.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        isRegistering = !isRegistering;
+        updateScreen();
+      }
+    });
+
+    // ========================================
+    // LOGIN AND REGISTER
+    // ========================================
+
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
+
+      if (button.disabled) return;
+
+      const userEmail = email.value.trim();
+      const userPassword = password.value;
 
       button.disabled = true;
       button.textContent = "AGUARDE...";
 
       try {
         if (isRegistering) {
-          await registerUser(email.value.trim(), password.value);
-          showMessage("Conta criada com sucesso!", "success");
+          await registerUser(userEmail, userPassword);
+
+          showMessage(
+            "Conta criada com sucesso!",
+            "success"
+          );
         } else {
-          await loginUser(email.value.trim(), password.value);
-          showMessage("Login realizado!", "success");
+          await loginUser(userEmail, userPassword);
+
+          showMessage(
+            "Login realizado com sucesso!",
+            "success"
+          );
         }
+
+        // O observador do Firebase cuidará da navegação.
+
       } catch (error) {
+        console.error("Authentication error:", error);
+
         const errors = {
-          "auth/email-already-in-use": "Este e-mail já está cadastrado.",
-          "auth/invalid-email": "Digite um e-mail válido.",
-          "auth/weak-password": "A senha precisa ter pelo menos 6 caracteres.",
-          "auth/invalid-credential": "E-mail ou senha incorretos.",
-          "auth/network-request-failed": "Verifique sua conexão."
+          "auth/email-already-in-use":
+            "Este e-mail já está cadastrado.",
+
+          "auth/invalid-email":
+            "Digite um e-mail válido.",
+
+          "auth/weak-password":
+            "A senha precisa ter pelo menos 6 caracteres.",
+
+          "auth/invalid-credential":
+            "E-mail ou senha incorretos.",
+
+          "auth/user-not-found":
+            "Nenhuma conta encontrada com este e-mail.",
+
+          "auth/wrong-password":
+            "Senha incorreta.",
+
+          "auth/too-many-requests":
+            "Muitas tentativas. Aguarde um pouco.",
+
+          "auth/network-request-failed":
+            "Verifique sua conexão com a internet."
         };
 
         showMessage(
-          errors[error.code] || "Não foi possível concluir. Tente novamente.",
+          errors[error.code] ||
+          "Não foi possível concluir. Tente novamente.",
           "error"
         );
+
       } finally {
         button.disabled = false;
-        button.textContent = isRegistering ? "CRIAR CONTA" : "ENTRAR";
+
+        button.textContent = isRegistering
+          ? "CRIAR CONTA"
+          : "ENTRAR";
       }
     });
 
-    document.getElementById("logoutButton")
-      .addEventListener("click", async () => {
-        try {
-          await logoutUser();
-          userPanel.style.display = "none";
-        } catch {
-          alert("Não foi possível sair da conta.");
-        }
-      });
+    // ========================================
+    // DASHBOARD
+    // ========================================
+
+    function showDashboard(user) {
+      document.body.classList.add("dashboard-active");
+
+      dashboardRoot.hidden = false;
+
+      if (mountedUserId === user.uid) {
+        return;
+      }
+
+      mountedUserId = user.uid;
+      dashboardRoot.replaceChildren();
+
+      try {
+        mountDashboard({
+          container: dashboardRoot,
+          user,
+          onLogout: logoutUser
+        });
+
+      } catch (error) {
+        console.error("Dashboard loading error:", error);
+
+        dashboardRoot.innerHTML = `
+          <div style="
+            min-height:100vh;
+            display:grid;
+            place-items:center;
+            padding:30px;
+            color:#f5f3ff;
+            background:#10101b;
+            font-family:Arial,sans-serif;
+            text-align:center;
+          ">
+            <div>
+              <h2>Não foi possível carregar o Dashboard.</h2>
+
+              <p style="
+                margin:15px 0;
+                color:#a5a2bb;
+              ">
+                Verifique sua conexão e tente novamente.
+              </p>
+
+              <button
+                id="dashboardRetry"
+                style="
+                  padding:12px 20px;
+                  border:0;
+                  border-radius:8px;
+                  color:white;
+                  background:#7953db;
+                  cursor:pointer;
+                "
+              >
+                Tentar novamente
+              </button>
+            </div>
+          </div>
+        `;
+
+        document.getElementById("dashboardRetry")
+          .addEventListener("click", () => {
+            mountedUserId = null;
+            showDashboard(user);
+          });
+      }
+    }
+
+    // ========================================
+    // LANDING PAGE
+    // ========================================
+
+    function showLandingPage() {
+      document.body.classList.remove("dashboard-active");
+
+      dashboardRoot.hidden = true;
+      dashboardRoot.replaceChildren();
+
+      mountedUserId = null;
+
+      closeModal();
+    }
+
+    // ========================================
+    // FIREBASE AUTH OBSERVER
+    // ========================================
 
     observeAuthState((user) => {
+      authInitialized = true;
+
       if (user) {
-        userPanel.style.display = "block";
-        userWelcome.textContent = "Conectado como: " + user.email;
-        closeModal();
+        showDashboard(user);
       } else {
-        userPanel.style.display = "none";
+        showLandingPage();
       }
     });
+
   </script>
 </body>
 </html>
