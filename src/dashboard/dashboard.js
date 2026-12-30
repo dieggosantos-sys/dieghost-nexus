@@ -28,8 +28,6 @@ const NAVIGATION = [
   { id: "maps", label: "Mapas", icon: "▦", description: "Criação de mapas" },
   { id: "tokens", label: "Tokens", icon: "♟", description: "Personagens nos mapas" },
   { id: "systems", label: "Sistemas", icon: "✧", description: "Sistemas personalizados" },
-  { id: "library", label: "Biblioteca", icon: "▤", description: "Seus conteúdos" },
-  { id: "systems", label: "Sistemas", icon: "✧", description: "Sistemas personalizados" },
   { id: "sheets", label: "Fichas", icon: "▤", description: "Modelos de ficha" },
   { id: "attributes", label: "Atributos", icon: "◈", description: "Atributos personalizados" },
   { id: "skills", label: "Perícias", icon: "✦", description: "Perícias e competências" },
