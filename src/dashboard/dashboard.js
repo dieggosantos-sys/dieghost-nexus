@@ -8,7 +8,8 @@ import { mountCampaigns } from "../campaigns/campaigns.js";
  * Version: 2.0.0
  *
  * Dashboard principal com módulos independentes.
- * Integração com campanhas e preparação para futuras expansões.
+ * Integrado à Central de Campanhas e preparado
+ * para receber novos módulos.
  */
 
 const MODULE_NAME = "DieGhost Nexus Dashboard";
@@ -53,7 +54,7 @@ const FEATURES = [
     description: "Crie universos, organize aventuras e reúna seus jogadores.",
     icon: "⚔",
     color: "purple",
-    status: "Central de campanhas disponível"
+    status: "Central disponível"
   },
   {
     id: "characters",
@@ -358,10 +359,14 @@ const CSS = `
   line-height: 1.7;
 }
 
-.dn-notice {
-  margin-top: 15px;
-  color: #ffaaaa;
-  font-size: 12px;
+.dn-module-error {
+  padding: 20px;
+  border: 1px solid #ff9caa44;
+  border-radius: 10px;
+  background: #ff9caa0c;
+  color: #ffb5c0;
+  font-size: 13px;
+  line-height: 1.7;
 }
 
 @media (max-width: 850px) {
@@ -451,7 +456,10 @@ function renderNavigation(activePage) {
 
 function renderFeatures() {
   return FEATURES.map(feature => `
-    <article class="dn-feature">
+    <article
+      class="dn-feature"
+      ${feature.id === "campaigns" ? 'data-feature="campaigns"' : ""}
+    >
       <div class="dn-feature-icon">${feature.icon}</div>
       <h3>${feature.title}</h3>
       <p>${feature.description}</p>
@@ -505,15 +513,21 @@ function renderSection(page, user) {
 
   const selected = NAVIGATION.find(item => item.id === page);
 
+  if (!selected) {
+    return '<div class="dn-empty">Página não encontrada.</div>';
+  }
+
   if (page === "campaigns") {
     return `
       <section class="dn-welcome">
         <span class="dn-eyebrow">DIEGHOST NEXUS / CAMPAIGNS</span>
-        <h1>Campanhas</h1>
-        <p>Crie, organize e administre seus universos de RPG.</p>
+        <h1>Central de Campanhas</h1>
+        <p>
+          Crie universos, organize aventuras e construa suas histórias.
+        </p>
       </section>
 
-      <div id="dnCampaignModule"></div>
+      <div id="dnCampaignsMount"></div>
     `;
   }
 
@@ -535,7 +549,7 @@ function renderSection(page, user) {
 }
 
 /**
- * Monta o Dashboard.
+ * Monta o Dashboard principal.
  */
 export function mountDashboard({
   container,
@@ -554,22 +568,46 @@ export function mountDashboard({
 
   let activePage = "overview";
   let destroyed = false;
-  let campaignModule = null;
+  let campaignsModule = null;
 
   const name = escapeHTML(getDisplayName(user));
   const email = escapeHTML(user.email || "Conta conectada");
 
-  function destroyCurrentModule() {
-    if (campaignModule) {
-      campaignModule.destroy();
-      campaignModule = null;
+  function destroyActiveModule() {
+    if (!campaignsModule) return;
+
+    campaignsModule.destroy();
+    campaignsModule = null;
+  }
+
+  function openActiveModule() {
+    if (activePage !== "campaigns") return;
+
+    const target = container.querySelector("#dnCampaignsMount");
+
+    if (!target) return;
+
+    try {
+      campaignsModule = mountCampaigns({
+        container: target,
+        user
+      });
+    } catch (error) {
+      console.error(`${MODULE_NAME}: campaign module error`, error);
+
+      target.innerHTML = `
+        <div class="dn-module-error">
+          Não foi possível abrir a Central de Campanhas.
+          Verifique a conexão com o Firestore e tente novamente.
+        </div>
+      `;
     }
   }
 
   function render() {
     if (destroyed) return;
 
-    destroyCurrentModule();
+    destroyActiveModule();
 
     container.innerHTML = `
       <div class="dn-dashboard">
@@ -633,49 +671,17 @@ export function mountDashboard({
     `;
 
     bindEvents();
-
-    if (activePage === "campaigns") {
-      mountCampaignModule();
-    }
-  }
-
-  function mountCampaignModule() {
-    const campaignContainer = container.querySelector(
-      "#dnCampaignModule"
-    );
-
-    if (!campaignContainer) return;
-
-    try {
-      campaignModule = mountCampaigns({
-        container: campaignContainer,
-        user
-      });
-    } catch (error) {
-      console.error(
-        `${MODULE_NAME}: campaign module error`,
-        error
-      );
-
-      campaignContainer.innerHTML = `
-        <div class="dn-empty">
-          Não foi possível abrir a Central de Campanhas.
-          Atualize a página e tente novamente.
-        </div>
-      `;
-    }
+    openActiveModule();
   }
 
   function bindEvents() {
     container.querySelectorAll("[data-page]").forEach(button => {
       button.addEventListener("click", () => {
-        const nextPage = button.dataset.page;
+        const page = button.dataset.page;
 
-        if (!NAVIGATION.some(item => item.id === nextPage)) {
-          return;
-        }
+        if (!NAVIGATION.some(item => item.id === page)) return;
 
-        activePage = nextPage;
+        activePage = page;
         render();
       });
     });
@@ -688,6 +694,12 @@ export function mountDashboard({
 
     container.querySelector('[data-action="logout"]')
       ?.addEventListener("click", handleLogout);
+
+    container.querySelector('[data-feature="campaigns"]')
+      ?.addEventListener("click", () => {
+        activePage = "campaigns";
+        render();
+      });
   }
 
   async function handleLogout() {
@@ -701,10 +713,10 @@ export function mountDashboard({
     }
 
     try {
-      await logoutUser();
-
       if (typeof onLogout === "function") {
         await onLogout();
+      } else {
+        await logoutUser();
       }
     } catch (error) {
       console.error(`${MODULE_NAME}: logout failed`, error);
@@ -727,7 +739,7 @@ export function mountDashboard({
       if (destroyed) return;
 
       destroyed = true;
-      destroyCurrentModule();
+      destroyActiveModule();
       container.replaceChildren();
     }
   };
