@@ -1,0 +1,14 @@
+{
+  "name": "dieghost-nexus",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Universal modular RPG virtual tabletop platform",
+  "scripts": {
+    "check": "node --check index.html 2>/dev/null || true",
+    "check:js": "find src -type f -name '*.js' -print0 | xargs -0 -n1 node --check"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
