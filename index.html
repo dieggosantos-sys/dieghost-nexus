@@ -1,0 +1,861 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#10101b">
+  <meta name="description" content="DieGhost Nexus: uma plataforma universal para criar mundos, sistemas e campanhas de RPG.">
+  <title>DieGhost Nexus | Infinite Worlds</title>
+
+  <style>
+    :root {
+      --bg: #10101b;
+      --surface: #191927;
+      --surface-2: #222238;
+      --purple: #9670ff;
+      --blue: #6d9cff;
+      --text: #f5f3ff;
+      --muted: #a5a2bb;
+      --border: rgba(180, 160, 255, .16);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: Inter, Arial, sans-serif;
+      overflow-x: hidden;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button {
+      font: inherit;
+    }
+
+    .ambient {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse at 15% 20%, #6338a52b, transparent 40%),
+        radial-gradient(ellipse at 85% 55%, #315bc32b, transparent 42%),
+        radial-gradient(ellipse at 50% 100%, #8b3ca51a, transparent 45%);
+    }
+
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 7%;
+      background: rgba(16, 16, 27, .84);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(18px);
+    }
+
+    .brand {
+      font-size: 19px;
+      font-weight: 900;
+      letter-spacing: 2px;
+      color: #c5b3ff;
+    }
+
+    .brand span {
+      color: white;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 30px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .nav-links a:hover {
+      color: white;
+    }
+
+    .btn {
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+      gap: 9px;
+      padding: 13px 21px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      color: white;
+      background: var(--surface-2);
+      cursor: pointer;
+      transition: .2s;
+    }
+
+    .btn:hover {
+      transform: translateY(-2px);
+      border-color: var(--purple);
+    }
+
+    .btn-primary {
+      border: 0;
+      background: linear-gradient(110deg, #7953db, #4e7fe4);
+      box-shadow: 0 8px 30px #7554d444;
+    }
+
+    .hero {
+      position: relative;
+      min-height: 650px;
+      display: flex;
+      align-items: center;
+      padding: 90px 10%;
+      overflow: hidden;
+    }
+
+    .hero::before {
+      content: "";
+      position: absolute;
+      width: 550px;
+      height: 550px;
+      right: -100px;
+      top: 20px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #8561d42c, transparent 68%);
+      filter: blur(20px);
+    }
+
+    .hero-content {
+      position: relative;
+      z-index: 2;
+      max-width: 680px;
+    }
+
+    .eyebrow {
+      display: inline-block;
+      padding: 8px 13px;
+      border: 1px solid #a78bfa55;
+      border-radius: 30px;
+      background: #9670ff13;
+      color: #c4adff;
+      font-size: 11px;
+      font-weight: bold;
+      letter-spacing: 2px;
+      margin-bottom: 25px;
+    }
+
+    .hero h1 {
+      font-size: clamp(42px, 7vw, 78px);
+      line-height: 1.08;
+      letter-spacing: -3px;
+      margin-bottom: 23px;
+    }
+
+    .gradient-text {
+      background: linear-gradient(100deg, #c3aaff, #759dff, #e3a9ff);
+      background-clip: text;
+      -webkit-background-clip: text;
+      color: transparent;
+    }
+
+    .hero p {
+      max-width: 520px;
+      color: var(--muted);
+      line-height: 1.8;
+      font-size: 16px;
+      margin-bottom: 30px;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .hero-art {
+      position: absolute;
+      right: 4%;
+      top: 12%;
+      width: 45%;
+      height: 76%;
+      opacity: .8;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse at center, #9873ff3b 0%, transparent 42%),
+        radial-gradient(ellipse at 60% 55%, #416be92b 0%, transparent 50%);
+    }
+
+    .portal {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: min(30vw, 350px);
+      aspect-ratio: 1;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      border: 2px solid #ad91ff99;
+      box-shadow:
+        0 0 30px #8a62ff77,
+        inset 0 0 35px #8a62ff55,
+        0 0 100px #5269ff44;
+      animation: float 6s ease-in-out infinite;
+    }
+
+    .portal::before,
+    .portal::after {
+      content: "";
+      position: absolute;
+      inset: 15px;
+      border-radius: 50%;
+      border: 1px solid #8faaff99;
+      transform: rotateX(65deg) rotate(25deg);
+    }
+
+    .portal::after {
+      inset: 40px;
+      transform: rotateY(65deg) rotate(-25deg);
+      border-color: #c99aff99;
+    }
+
+    @keyframes float {
+      0%, 100% { transform: translate(-50%, -50%) translateY(0); }
+      50% { transform: translate(-50%, -50%) translateY(-18px); }
+    }
+
+    .section {
+      padding: 85px 8%;
+    }
+
+    .section-heading {
+      text-align: center;
+      margin-bottom: 45px;
+    }
+
+    .section-heading h2 {
+      font-size: clamp(27px, 4vw, 40px);
+      margin-bottom: 12px;
+    }
+
+    .section-heading p {
+      color: var(--muted);
+      line-height: 1.7;
+    }
+
+    .features {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 17px;
+    }
+
+    .feature {
+      padding: 27px 22px;
+      background: linear-gradient(145deg, #222238, #171725);
+      border: 1px solid var(--border);
+      border-radius: 15px;
+      transition: .25s;
+    }
+
+    .feature:hover {
+      transform: translateY(-6px);
+      border-color: #9874ff88;
+      box-shadow: 0 15px 40px #0004;
+    }
+
+    .feature-icon {
+      font-size: 27px;
+      margin-bottom: 20px;
+    }
+
+    .feature h3 {
+      font-size: 17px;
+      margin-bottom: 11px;
+    }
+
+    .feature p {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .showcase {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      align-items: center;
+      gap: 55px;
+      background: linear-gradient(120deg, #201d35, #151a2c);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 50px;
+    }
+
+    .showcase h2 {
+      font-size: 34px;
+      margin-bottom: 18px;
+    }
+
+    .showcase p {
+      color: var(--muted);
+      line-height: 1.8;
+      margin-bottom: 22px;
+    }
+
+    .showcase-visual {
+      min-height: 260px;
+      border-radius: 15px;
+      background:
+        radial-gradient(circle at 50% 50%, #9873ff66, transparent 35%),
+        radial-gradient(circle at 70% 30%, #5089ff55, transparent 40%),
+        linear-gradient(135deg, #292045, #101a32);
+      border: 1px solid #a58bff44;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+    }
+
+    .showcase-visual span {
+      font-size: 75px;
+      filter: drop-shadow(0 0 25px #a58bff);
+    }
+
+    .final-cta {
+      text-align: center;
+      padding: 100px 20px;
+    }
+
+    .final-cta h2 {
+      font-size: clamp(30px, 5vw, 48px);
+      margin-bottom: 15px;
+    }
+
+    .final-cta p {
+      color: var(--muted);
+      margin-bottom: 28px;
+    }
+
+    footer {
+      padding: 30px 8%;
+      text-align: center;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .modal {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: #080811d9;
+      backdrop-filter: blur(12px);
+    }
+
+    .modal.open {
+      display: flex;
+    }
+
+    .auth-card {
+      width: 100%;
+      max-width: 410px;
+      padding: 32px;
+      background: #1c1c2d;
+      border: 1px solid #a78bfa44;
+      border-radius: 18px;
+      box-shadow: 0 20px 80px #0009;
+    }
+
+    .auth-card h2 {
+      margin: 15px 0 8px;
+      text-align: center;
+    }
+
+    .auth-card .subtitle {
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+      margin-bottom: 22px;
+    }
+
+    .auth-card label {
+      display: block;
+      margin: 14px 0 7px;
+      font-size: 13px;
+    }
+
+    .auth-card input {
+      width: 100%;
+      padding: 13px;
+      color: white;
+      background: #11111d;
+      border: 1px solid #44405b;
+      border-radius: 8px;
+      outline: none;
+    }
+
+    .auth-card input:focus {
+      border-color: var(--purple);
+    }
+
+    .auth-card button[type="submit"] {
+      width: 100%;
+      margin-top: 20px;
+    }
+
+    .auth-switch {
+      text-align: center;
+      margin-top: 20px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .auth-switch a {
+      color: #bba5ff;
+      cursor: pointer;
+    }
+
+    .close-modal {
+      float: right;
+      background: transparent;
+      border: 0;
+      color: white;
+      font-size: 24px;
+      cursor: pointer;
+    }
+
+    #message {
+      margin-top: 15px;
+      font-size: 13px;
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
+
+    .success { color: #70d6a0; }
+    .error { color: #ff8585; }
+
+    .user-panel {
+      display: none;
+      padding: 18px;
+      margin-top: 15px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface);
+      color: var(--muted);
+      overflow-wrap: anywhere;
+    }
+
+    @media (max-width: 850px) {
+      .features {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .hero-art {
+        opacity: .35;
+        right: -15%;
+        width: 75%;
+      }
+
+      .showcase {
+        grid-template-columns: 1fr;
+        padding: 30px;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .navbar {
+        padding: 17px 5%;
+      }
+
+      .brand {
+        font-size: 14px;
+      }
+
+      .nav-links {
+        display: none;
+      }
+
+      .hero {
+        min-height: 590px;
+        padding: 75px 7%;
+      }
+
+      .hero h1 {
+        letter-spacing: -1.5px;
+      }
+
+      .hero p {
+        font-size: 14px;
+      }
+
+      .features {
+        grid-template-columns: 1fr;
+      }
+
+      .section {
+        padding: 65px 6%;
+      }
+
+      .showcase {
+        padding: 25px;
+      }
+
+      .auth-card {
+        padding: 25px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="ambient"></div>
+
+  <header class="navbar">
+    <a href="#" class="brand">DIEGHOST <span>NEXUS</span></a>
+
+    <nav class="nav-links">
+      <a href="#inicio">Início</a>
+      <a href="#recursos">Recursos</a>
+      <a href="#universos">Universos</a>
+    </nav>
+
+    <button class="btn btn-primary" id="openLogin">
+      Entrar
+    </button>
+  </header>
+
+  <main>
+    <section class="hero" id="inicio">
+      <div class="hero-art">
+        <div class="portal"></div>
+      </div>
+
+      <div class="hero-content">
+        <span class="eyebrow">✦ THE ULTIMATE RPG PLATFORM</span>
+
+        <h1>
+          SUA IMAGINAÇÃO.<br>
+          <span class="gradient-text">SEU UNIVERSO.</span><br>
+          SUA LENDA.
+        </h1>
+
+        <p>
+          Crie mundos, desenvolva sistemas, construa campanhas
+          e reúna seus jogadores em uma plataforma onde as
+          possibilidades não possuem limites.
+        </p>
+
+        <div class="hero-actions">
+          <button class="btn btn-primary" id="startButton">
+            ✦ COMEÇAR AVENTURA
+          </button>
+
+          <a href="#recursos" class="btn">
+            Explorar plataforma
+          </a>
+        </div>
+
+        <div class="user-panel" id="userPanel">
+          <p id="userWelcome"></p>
+          <button class="btn" id="logoutButton">Sair da conta</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="recursos">
+      <div class="section-heading">
+        <span class="eyebrow">SEU UNIVERSO COMEÇA AQUI</span>
+        <h2>Um mundo de possibilidades</h2>
+        <p>
+          Todas as ferramentas necessárias para transformar
+          suas ideias em aventuras.
+        </p>
+      </div>
+
+      <div class="features">
+        <article class="feature">
+          <div class="feature-icon">🌌</div>
+          <h3>Mundos e mapas</h3>
+          <p>
+            Construa cenários, regiões, mapas e universos
+            para suas campanhas.
+          </p>
+        </article>
+
+        <article class="feature">
+          <div class="feature-icon">⚔️</div>
+          <h3>Campanhas</h3>
+          <p>
+            Gerencie aventuras, jogadores, NPCs, missões
+            e histórias.
+          </p>
+        </article>
+
+        <article class="feature">
+          <div class="feature-icon">🎲</div>
+          <h3>Sistemas próprios</h3>
+          <p>
+            Crie regras, atributos, dados, habilidades
+            e mecânicas personalizadas.
+          </p>
+        </article>
+
+        <article class="feature">
+          <div class="feature-icon">🧙</div>
+          <h3>Personagens</h3>
+          <p>
+            Desenvolva fichas, poderes, equipamentos,
+            progressão e histórias.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" id="universos">
+      <div class="showcase">
+        <div>
+          <span class="eyebrow">INFINITE POSSIBILITIES</span>
+          <h2>Um único portal.<br>
+            <span class="gradient-text">Infinitas realidades.</span>
+          </h2>
+
+          <p>
+            Fantasia medieval, ficção científica,
+            cyberpunk, terror, sobrenatural ou algo
+            completamente novo. A plataforma se adapta
+            ao universo que você deseja criar.
+          </p>
+
+          <button class="btn btn-primary" id="showLogin">
+            Criar minha conta
+          </button>
+        </div>
+
+        <div class="showcase-visual">
+          <span>✧</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="final-cta">
+      <span class="eyebrow">YOUR STORY BEGINS NOW</span>
+      <h2>O próximo universo pode ser seu.</h2>
+      <p>Reúna seus jogadores e comece a construir sua lenda.</p>
+      <button class="btn btn-primary" id="bottomStart">
+        ENTRAR NA DIEGHOST NEXUS
+      </button>
+    </section>
+  </main>
+
+  <footer>
+    DIEGHOST NEXUS © 2026 — ONE PLATFORM. INFINITE WORLDS.
+  </footer>
+
+  <div class="modal" id="authModal">
+    <section class="auth-card">
+      <button class="close-modal" id="closeModal" aria-label="Fechar">×</button>
+
+      <div class="brand" style="text-align:center">
+        DIEGHOST <span>NEXUS</span>
+      </div>
+
+      <h2 id="authTitle">Bem-vindo de volta!</h2>
+      <p class="subtitle" id="authDescription">
+        Entre para acessar seus universos.
+      </p>
+
+      <form id="authForm">
+        <label for="email">E-mail</label>
+        <input
+          id="email"
+          type="email"
+          placeholder="seu@email.com"
+          autocomplete="email"
+          required
+        >
+
+        <label for="password">Senha</label>
+        <input
+          id="password"
+          type="password"
+          placeholder="Sua senha"
+          minlength="6"
+          autocomplete="current-password"
+          required
+        >
+
+        <button class="btn btn-primary" id="submitButton" type="submit">
+          ENTRAR
+        </button>
+      </form>
+
+      <p id="message" role="status" aria-live="polite"></p>
+
+      <p class="auth-switch">
+        <span id="switchText">Ainda não tem conta?</span>
+        <a id="switchMode">Criar conta</a>
+      </p>
+    </section>
+  </div>
+
+  <script type="module">
+    import {
+      loginUser,
+      registerUser,
+      observeAuthState,
+      logoutUser
+    } from "./src/auth/auth.js";
+
+    const modal = document.getElementById("authModal");
+    const form = document.getElementById("authForm");
+    const email = document.getElementById("email");
+    const password = document.getElementById("password");
+    const button = document.getElementById("submitButton");
+    const message = document.getElementById("message");
+
+    const title = document.getElementById("authTitle");
+    const description = document.getElementById("authDescription");
+    const switchMode = document.getElementById("switchMode");
+    const switchText = document.getElementById("switchText");
+
+    const userPanel = document.getElementById("userPanel");
+    const userWelcome = document.getElementById("userWelcome");
+
+    let isRegistering = false;
+
+    function openModal(register = false) {
+      isRegistering = register;
+      updateScreen();
+      modal.classList.add("open");
+    }
+
+    function closeModal() {
+      modal.classList.remove("open");
+    }
+
+    function showMessage(text, type = "") {
+      message.textContent = text;
+      message.className = type;
+    }
+
+    function updateScreen() {
+      title.textContent = isRegistering
+        ? "Crie sua conta"
+        : "Bem-vindo de volta!";
+
+      description.textContent = isRegistering
+        ? "Sua próxima aventura começa aqui."
+        : "Entre para acessar seus universos.";
+
+      button.textContent = isRegistering
+        ? "CRIAR CONTA"
+        : "ENTRAR";
+
+      switchText.textContent = isRegistering
+        ? "Já possui uma conta?"
+        : "Ainda não tem conta?";
+
+      switchMode.textContent = isRegistering
+        ? "Fazer login"
+        : "Criar conta";
+
+      password.autocomplete = isRegistering
+        ? "new-password"
+        : "current-password";
+
+      showMessage("");
+    }
+
+    document.getElementById("openLogin")
+      .addEventListener("click", () => openModal(false));
+
+    document.getElementById("startButton")
+      .addEventListener("click", () => openModal(true));
+
+    document.getElementById("showLogin")
+      .addEventListener("click", () => openModal(true));
+
+    document.getElementById("bottomStart")
+      .addEventListener("click", () => openModal(true));
+
+    document.getElementById("closeModal")
+      .addEventListener("click", closeModal);
+
+    modal.addEventListener("click", (event) => {
+      if (event.target === modal) closeModal();
+    });
+
+    switchMode.addEventListener("click", () => {
+      isRegistering = !isRegistering;
+      updateScreen();
+    });
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      button.disabled = true;
+      button.textContent = "AGUARDE...";
+
+      try {
+        if (isRegistering) {
+          await registerUser(email.value.trim(), password.value);
+          showMessage("Conta criada com sucesso!", "success");
+        } else {
+          await loginUser(email.value.trim(), password.value);
+          showMessage("Login realizado!", "success");
+        }
+      } catch (error) {
+        const errors = {
+          "auth/email-already-in-use": "Este e-mail já está cadastrado.",
+          "auth/invalid-email": "Digite um e-mail válido.",
+          "auth/weak-password": "A senha precisa ter pelo menos 6 caracteres.",
+          "auth/invalid-credential": "E-mail ou senha incorretos.",
+          "auth/network-request-failed": "Verifique sua conexão."
+        };
+
+        showMessage(
+          errors[error.code] || "Não foi possível concluir. Tente novamente.",
+          "error"
+        );
+      } finally {
+        button.disabled = false;
+        button.textContent = isRegistering ? "CRIAR CONTA" : "ENTRAR";
+      }
+    });
+
+    document.getElementById("logoutButton")
+      .addEventListener("click", async () => {
+        try {
+          await logoutUser();
+          userPanel.style.display = "none";
+        } catch {
+          alert("Não foi possível sair da conta.");
+        }
+      });
+
+    observeAuthState((user) => {
+      if (user) {
+        userPanel.style.display = "block";
+        userWelcome.textContent = "Conectado como: " + user.email;
+        closeModal();
+      } else {
+        userPanel.style.display = "none";
+      }
+    });
+  </script>
+</body>
+</html>
