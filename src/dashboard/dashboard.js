@@ -60,7 +60,8 @@ const NAVIGATION = [
   { id: "media", label: "Mídia", icon: "▣", description: "Referências visuais" },
   { id: "themes", label: "Temas visuais", icon: "◐", description: "Paletas e temas" },
   { id: "customization", label: "Personalização", icon: "⚙", description: "Configurações visuais" },
-  { id: "backups", label: "Backups", icon: "◫", description: "Registros de cópias" }
+  { id: "backups", label: "Backups", icon: "◫", description: "Registros de cópias" },
+  { id: "virtualTable", label: "Mesa virtual", icon: "▦", description: "Mapas e tokens integrados" }
 ];
 
 const MODULES = {
@@ -143,7 +144,8 @@ const MODULES = {
   media: { path: "../modules/modules.js", exportName: "mountMedia", options: user => ({ user }) },
   themes: { path: "../modules/modules.js", exportName: "mountThemes", options: user => ({ user }) },
   customization: { path: "../modules/modules.js", exportName: "mountCustomization", options: user => ({ user }) },
-  backups: { path: "../modules/modules.js", exportName: "mountBackups", options: user => ({ user }) }
+  backups: { path: "../modules/modules.js", exportName: "mountBackups", options: user => ({ user }) },
+  virtualTable: { path: "../virtual-table/virtual-table.js", exportName: "mountVirtualTable", options: user => ({ user }) }
 };
 
 const FEATURES = [
