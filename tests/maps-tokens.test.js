@@ -4,6 +4,10 @@ import assert from "node:assert/strict";
 import {
   createMap,
   createMapCollection,
+  createGrid,
+  hexToPixel,
+  pixelToHex,
+  snapPosition,
   snapCoordinate,
   validateMap
 } from "../src/maps/maps.js";
@@ -34,6 +38,15 @@ test("map grid snapping respects the grid size and offset", () => {
   assert.equal(snapCoordinate(63, 50, 10), 60);
 });
 
+test("pointy and flat hex grids round-trip axial coordinates", () => {
+  for (const type of ["hex", "hex_vertical"]) {
+    const grid = createGrid({ type, size: 60, offsetX: 17, offsetY: -5 });
+    const pixel = hexToPixel({ q: 2, r: -1 }, grid);
+    assert.deepEqual(pixelToHex(pixel, grid), { q: 2, r: -1 });
+    const snapped = snapPosition({ x: pixel.x + 13, y: pixel.y + 9 }, grid);
+    assert.deepEqual(pixelToHex(snapped, grid), pixelToHex({ x: pixel.x + 13, y: pixel.y + 9 }, grid));
+  }
+});
 test("map collection persists create, update and delete changes", () => {
   const snapshots = [];
   const collection = createMapCollection([], records => snapshots.push(records));
