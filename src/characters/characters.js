@@ -12,7 +12,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
 import { db } from "../firebase/config.js";
-import { createCharacterRecord, updateCharacterRecord } from "./character-engine.js";
+import { createCharacterRecord, filterCharacters, updateCharacterRecord } from "./character-engine.js";
 
 const MODULE_NAME = "DieGhost Nexus Characters";
 const CHARACTERS_COLLECTION = "characters";
@@ -202,6 +202,25 @@ function createStyles() {
       font-size: 11px;
     }
 
+    .dn-character-filters {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(180px, 1fr);
+      gap: 10px;
+      margin: 14px 0;
+    }
+
+    .dn-character-filters input,
+    .dn-character-filters select {
+      width: 100%;
+      min-width: 0;
+      border: 1px solid #363c52;
+      border-radius: 8px;
+      padding: 11px;
+      color: #f4f5fb;
+      background: #10131e;
+      font: inherit;
+    }
+
     .dn-characters-message {
       margin: 12px 0;
       font-size: 13px;
@@ -218,6 +237,10 @@ function createStyles() {
 
     @media (max-width: 600px) {
       .dn-characters-form {
+        grid-template-columns: 1fr;
+      }
+
+      .dn-character-filters {
         grid-template-columns: 1fr;
       }
 
@@ -254,6 +277,8 @@ export function mountCharacters({ container, user }) {
   let campaigns = [];
   let editingId = null;
   let destroyed = false;
+  let searchTerm = "";
+  let campaignFilter = "";
 
   const style = document.createElement("style");
   style.textContent = createStyles();
@@ -279,6 +304,15 @@ export function mountCharacters({ container, user }) {
 
     <div id="dnCharacterMessage" class="dn-characters-message"
       role="status" aria-live="polite"></div>
+
+    <div class="dn-character-filters" role="search">
+      <input id="dnCharacterSearch" type="search" maxlength="120"
+        placeholder="Buscar por nome, raça, classe ou descrição..."
+        aria-label="Buscar personagens">
+      <select id="dnCharacterCampaignFilter" aria-label="Filtrar por campanha">
+        <option value="">Todas as campanhas</option>
+      </select>
+    </div>
 
     <section class="dn-characters-panel" id="dnCharacterFormPanel" hidden>
       <h3 id="dnCharacterFormTitle">Novo personagem</h3>
@@ -352,10 +386,19 @@ export function mountCharacters({ container, user }) {
   const list = $("#dnCharactersList");
   const saveButton = $("#dnCharacterSave");
   const campaignSelect = $("#dnCharacterCampaign");
+  const searchInput = $("#dnCharacterSearch");
+  const campaignFilterSelect = $("#dnCharacterCampaignFilter");
 
   function showMessage(text, isError = false) {
     message.textContent = text;
     message.style.color = isError ? "#ff8995" : "#a9e7bd";
+  }
+
+  function renderCharacterFilters() {
+    campaignFilterSelect.innerHTML = '<option value="">Todas as campanhas</option>' +
+      campaigns.map(campaign => '<option value="' + escapeHTML(campaign.id) + '">' +
+        escapeHTML(campaign.name || "Campanha sem nome") + '</option>').join("");
+    campaignFilterSelect.value = campaignFilter;
   }
 
   function renderCampaignOptions(selectedId = "") {
@@ -409,6 +452,11 @@ export function mountCharacters({ container, user }) {
   }
 
   function renderCharacters() {
+    const visibleCharacters = filterCharacters(characters, {
+      query: searchTerm,
+      campaignId: campaignFilter
+    });
+
     if (!characters.length) {
       list.innerHTML = `
         <div class="dn-characters-empty">
@@ -419,7 +467,12 @@ export function mountCharacters({ container, user }) {
       return;
     }
 
-    list.innerHTML = characters.map((character) => {
+    if (!visibleCharacters.length) {
+      list.innerHTML = '<div class="dn-characters-empty"><h3>Nenhum resultado</h3><p>Altere a busca ou o filtro de campanha.</p></div>';
+      return;
+    }
+
+    list.innerHTML = visibleCharacters.map((character) => {
       const campaign = campaigns.find(
         (item) => item.id === character.campaignId
       );
@@ -492,6 +545,7 @@ export function mountCharacters({ container, user }) {
     }));
 
     renderCampaignOptions();
+    renderCharacterFilters();
   }
 
   async function refresh() {
@@ -657,6 +711,16 @@ export function mountCharacters({ container, user }) {
     }
   }
 
+  function handleSearchInput() {
+    searchTerm = searchInput.value;
+    renderCharacters();
+  }
+
+  function handleCampaignFilterChange() {
+    campaignFilter = campaignFilterSelect.value;
+    renderCharacters();
+  }
+
   function handleNewClick() {
     openForm();
   }
@@ -665,6 +729,8 @@ export function mountCharacters({ container, user }) {
     closeForm();
   }
 
+  searchInput.addEventListener("input", handleSearchInput);
+  campaignFilterSelect.addEventListener("change", handleCampaignFilterChange);
   $("#dnCharacterNew").addEventListener("click", handleNewClick);
   $("#dnCharacterCancel").addEventListener("click", handleCancelClick);
   form.addEventListener("submit", handleSubmit);
@@ -694,6 +760,8 @@ export function mountCharacters({ container, user }) {
     destroy() {
       destroyed = true;
 
+      searchInput.removeEventListener("input", handleSearchInput);
+      campaignFilterSelect.removeEventListener("change", handleCampaignFilterChange);
       $("#dnCharacterNew").removeEventListener("click", handleNewClick);
       $("#dnCharacterCancel").removeEventListener("click", handleCancelClick);
       form.removeEventListener("submit", handleSubmit);
