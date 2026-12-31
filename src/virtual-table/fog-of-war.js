@@ -54,13 +54,17 @@ export function createFogState(data = {}) {
 function normalizeUserReveals(value, columns, rows) {
   if (!isPlainObject(value)) return {};
   const result = {};
+  let remaining = FOG_LIMITS.maxCells;
   for (const [userId, keys] of Object.entries(value).slice(0, 200)) {
+    if (remaining <= 0) break;
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(userId) || !Array.isArray(keys)) continue;
-    result[userId] = [...new Set(keys.filter(key =>
+    const valid = [...new Set(keys.filter(key =>
       typeof key === "string" && /^\d+:\d+$/.test(key) &&
       Number(key.split(":")[0]) < columns &&
       Number(key.split(":")[1]) < rows
-    ))].slice(0, FOG_LIMITS.maxCells);
+    ))].slice(0, remaining);
+    if (valid.length) result[userId] = valid;
+    remaining -= valid.length;
   }
   return result;
 }
@@ -89,11 +93,16 @@ function updateUserFog(state, userId, operation) {
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw new TypeError("Identificador de jogador inválido.");
   const userState = { ...current, revealed: [...(current.revealedByUser[id] || [])] };
   const updated = operation(userState);
-  return {
-    ...current,
-    revealedByUser: { ...current.revealedByUser, [id]: updated.revealed },
-    updatedAt: Date.now()
-  };
+  const otherCount = Object.entries(current.revealedByUser)
+    .filter(([key]) => key !== id)
+    .reduce((total, [, cells]) => total + cells.length, 0);
+  if (otherCount + updated.revealed.length > FOG_LIMITS.maxCells) {
+    throw new Error("Limite total de células pessoais do Fog of War excedido.");
+  }
+  const revealedByUser = { ...current.revealedByUser };
+  if (updated.revealed.length) revealedByUser[id] = updated.revealed;
+  else delete revealedByUser[id];
+  return { ...current, revealedByUser, updatedAt: Date.now() };
 }
 
 export function setFogCellForUser(state, userId, x, y, revealed = true) {
