@@ -170,11 +170,11 @@ export async function changeCampaignMemberRole(campaignId, actorId, targetId, ro
   actorId = cleanId(actorId);
   targetId = cleanId(targetId);
   await runTransaction(db, async transaction => {
-    await readActor(transaction, campaignId, actorId);
+    const { actor } = await readActor(transaction, campaignId, actorId);
     const targetSnapshot = await transaction.get(memberRef(campaignId, targetId));
     if (!targetSnapshot.exists()) throw new Error("Membro não encontrado.");
     const target = normalizeStoredMember(targetSnapshot.data(), campaignId, targetId);
-    const updated = updateMembershipRole([target], actorId, targetId, role);
+    const updated = updateMembershipRole([actor, target], actorId, targetId, role);
     const next = updated.find(item => item.userId === targetId);
     transaction.update(memberRef(campaignId, targetId), {
       role: next.role,
