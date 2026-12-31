@@ -23,6 +23,12 @@ test("stackable items merge and split at the configured maximum", () => {
   assert.deepEqual(merged.items.map(item => item.quantity), [5, 5, 4]);
 });
 
+test("inventory does not merge distinct item variants and validates stacks", () => {
+  let inventory = addInventoryItem(bag(), { itemId: "sword", quantity: 1, metadata: { quality: "fine" } });
+  inventory = addInventoryItem(inventory, { itemId: "sword", quantity: 1, metadata: { quality: "common" } });
+  assert.equal(inventory.items.length, 2);
+  assert.equal(validateInventory(inventory).valid, true);
+});
 test("inventory rejects weight overflow and insufficient removal", () => {
   assert.throws(() => addInventoryItem(bag(), { itemId: "stone", quantity: 11, weight: 2 }), /Capacidade/);
   const inventory = addInventoryItem(bag(), { itemId: "gem", quantity: 2 });
