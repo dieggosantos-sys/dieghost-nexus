@@ -169,7 +169,6 @@ export function mountLibraryStorage({ container, user } = {}) {
     const category = categorySelect.value;
     $("#dnLibraryTitle").textContent = `${campaign ? campaign.name : "Meus arquivos"} · ${CATEGORIES.find(item => item[0] === category)?.[1] || "Arquivos"}`;
     $("#dnLibraryCount").textContent = `${files.length} arquivo(s)`;
-    const canDelete = canDeleteFiles();
     $("#dnLibraryList").innerHTML = files.length
       ? files.map(file => `
         <article class="dn-library-item">
@@ -195,6 +194,7 @@ export function mountLibraryStorage({ container, user } = {}) {
       files = await listLibraryFiles({
         user,
         campaignId: campaign?.id || null,
+        campaignRole: campaign?.membershipRole || "player",
         category: categorySelect.value
       });
       if (destroyed || request !== currentRequest) return;
@@ -258,6 +258,7 @@ export function mountLibraryStorage({ container, user } = {}) {
     files = await listLibraryFiles({
       user,
       campaignId: campaign?.id || null,
+      campaignRole: campaign?.membershipRole || "player",
       campaignRole: campaign?.membershipRole || "player",
       category: categorySelect.value
     });
@@ -329,6 +330,7 @@ export function mountLibraryStorage({ container, user } = {}) {
       if (destroyed) return;
       scopeSelect.innerHTML = '<option value="">Meus arquivos pessoais</option>' +
         campaigns.map(campaign => `<option value="${escapeHTML(campaign.id)}">${escapeHTML(campaign.name)} · campanha (${escapeHTML(campaign.membershipRole)})</option>`).join("");
+      updateVisibilityControl();
       await refresh();
     } catch (error) {
       if (!destroyed) setMessage(error.message || "Não foi possível carregar campanhas.", "error");
@@ -343,11 +345,15 @@ export function mountLibraryStorage({ container, user } = {}) {
       $("#dnLibraryVisibility").value = "campaign";
     }
   });
-  scopeSelect.addEventListener("change", () => {
+  function updateVisibilityControl() {
     const campaign = selectedCampaign();
     $("#dnLibraryVisibility").disabled = !campaign ||
       !["owner", "gm", "co_gm"].includes(campaign.membershipRole);
     if ($("#dnLibraryVisibility").disabled) $("#dnLibraryVisibility").value = "campaign";
+  }
+
+  scopeSelect.addEventListener("change", () => {
+    updateVisibilityControl();
   });
   $("#dnLibraryUploadForm").addEventListener("submit", upload);
   container.addEventListener("click", handleClick);
