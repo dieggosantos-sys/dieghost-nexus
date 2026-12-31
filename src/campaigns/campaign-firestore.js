@@ -341,7 +341,9 @@ export async function revokeCampaignInvitation(campaignId, actorId, id) {
     const ref = invitationRef(campaignId, id);
     const snapshot = await transaction.get(ref);
     const invitation = requireSnapshot(snapshot, "Convite não encontrado.");
-    const next = revokeInvitation(invitation, actorId);
+    const next = revokeInvitation(invitation, actorId, {
+      isOwner: actor.role === "owner"
+    });
     transaction.update(ref, {
       status: next.status,
       revokedAt: next.revokedAt,
@@ -374,7 +376,11 @@ export async function listCampaignsForUser(userId) {
   userId = cleanId(userId);
   const [ownedSnapshot, membershipSnapshot] = await Promise.all([
     getDocs(query(collection(db, CAMPAIGNS), where("ownerId", "==", userId))),
-    getDocs(query(collectionGroup(db, "members"), where("userId", "==", userId)))
+    getDocs(query(
+      collectionGroup(db, "members"),
+      where("userId", "==", userId),
+      where("status", "==", "active")
+    ))
   ]);
   const campaigns = new Map();
   for (const item of ownedSnapshot.docs) {
