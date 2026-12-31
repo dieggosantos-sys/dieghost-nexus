@@ -1,4 +1,5 @@
 import { listCampaignsForUser } from "../campaigns/campaign-firestore.js";
+import { firebaseConfigReady } from "../firebase/config.js";
 import {
   deleteLibraryFile,
   downloadLibraryFile,
@@ -292,6 +293,12 @@ export function mountLibraryStorage({ container, user } = {}) {
   }
 
   async function initialize() {
+    if (!firebaseConfigReady) {
+      $("#dnLibraryList").innerHTML = '<div class="dn-library-empty">Configure o Firebase para ativar os uploads e a biblioteca em nuvem. Os arquivos locais do navegador não serão removidos.</div>';
+      setMessage("Firebase ainda não configurado. A biblioteca em nuvem será ativada depois.", "error");
+      $("#dnLibraryUpload").disabled = true;
+      return;
+    }
     try {
       campaigns = await listCampaignsForUser(user.uid);
       if (destroyed) return;
