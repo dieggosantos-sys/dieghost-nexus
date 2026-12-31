@@ -154,15 +154,26 @@ export function advanceEncounterTurn(encounter) {
 export function updateCombatantHealth(encounter, combatantId, amount) {
   if (!encounter || !Array.isArray(encounter.combatants)) throw new TypeError("Encontro inválido.");
   const result = clone(encounter);
+  const currentId = getCurrentCombatant(result)?.id || null;
+  const previousTurnIndex = result.turnIndex || 0;
   const combatant = result.combatants.find(item => item.id === combatantId);
   if (!combatant) throw new Error("Combatente não encontrado.");
   combatant.health = clamp(combatant.health + finite(amount, 0), 0, combatant.maxHealth);
   combatant.defeated = combatant.health <= 0;
   result.updatedAt = Date.now();
-  if (!result.combatants.some(item => item.active && !item.defeated && item.team === "ally") ||
-      !result.combatants.some(item => item.active && !item.defeated && item.team === "enemy")) {
-    result.status = "completed";
-    result.endedAt = Date.now();
+
+  const active = result.combatants.filter(item => item.active && !item.defeated);
+  if (result.status === "active") {
+    if (!active.some(item => item.team === "ally") ||
+        !active.some(item => item.team === "enemy")) {
+      result.status = "completed";
+      result.endedAt = Date.now();
+    } else {
+      const preservedIndex = active.findIndex(item => item.id === currentId);
+      result.turnIndex = preservedIndex >= 0
+        ? preservedIndex
+        : clamp(previousTurnIndex, 0, active.length - 1);
+    }
   }
   return result;
 }
