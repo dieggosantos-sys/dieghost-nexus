@@ -28,3 +28,17 @@ test("locked tokens cannot be dragged and can be unlocked", () => {
   assert.match(source, /if \(token\.locked\) return/);
   assert.match(source, /tokens\.update\(token\.id, \{ locked: !token\.locked \}\)/);
 });
+
+
+test("board exposes persistent layer visibility controls", () => {
+  assert.match(source, /dn-board-layers/);
+  assert.match(source, /data-layer-toggle/);
+  assert.match(source, /maps\.update\(map\.id, \{ layers: nextLayers \}\)/);
+  assert.match(source, /isLayerVisible\("background"\)/);
+  assert.match(source, /isLayerVisible\("tokens"\)/);
+});
+
+test("board preserves an explicit zero token opacity as the minimum visible opacity", () => {
+  assert.match(source, /Number\.isFinite\(Number\(token\.appearance\?\.opacity\)\)/);
+  assert.match(source, /Math\.max\(0\.15, Math\.min\(1,/);
+});
