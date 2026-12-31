@@ -1,9 +1,12 @@
 import {
   collection,
+  collectionGroup,
   doc,
   getDoc,
   getDocs,
   runTransaction,
+  query,
+  where,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -326,6 +329,48 @@ export async function acceptCampaignInvitation(options) {
       updatedAt: serverTimestamp()
     });
     return { campaignId, role: membership.role };
+  });
+}
+
+export async function listCampaignsForUser(userId) {
+  userId = cleanId(userId);
+  const [ownedSnapshot, membershipSnapshot] = await Promise.all([
+    getDocs(query(collection(db, CAMPAIGNS), where("ownerId", "==", userId))),
+    getDocs(query(collectionGroup(db, "members"), where("userId", "==", userId)))
+  ]);
+  const campaigns = new Map();
+  for (const item of ownedSnapshot.docs) {
+    const data = item.data();
+    if (data.status !== "archived") {
+      campaigns.set(item.id, { id: item.id, ...data, membershipRole: "owner" });
+    }
+  }
+  const campaignIds = new Set();
+  for (const item of membershipSnapshot.docs) {
+    const member = item.data();
+    if (member.status !== "active" || !["owner", "gm", "co_gm", "player", "spectator"].includes(member.role)) continue;
+    const parent = item.ref.parent.parent;
+    if (parent?.id) campaignIds.add(parent.id);
+  }
+  for (const id of campaignIds) {
+    if (campaigns.has(id)) continue;
+    const [campaignSnapshot, membership] = await Promise.all([
+      getDoc(campaignRef(id)),
+      getDoc(memberRef(id, userId))
+    ]);
+    if (!campaignSnapshot.exists() || !membership.exists()) continue;
+    const data = campaignSnapshot.data();
+    const member = normalizeStoredMember(membership.data(), id, userId);
+    if (data.status === "archived" || member.status !== "active") continue;
+    campaigns.set(id, {
+      id,
+      ...data,
+      membershipRole: member.role
+    });
+  }
+  return [...campaigns.values()].sort((a, b) => {
+    const dateValue = value => value?.toMillis?.() ?? Number(value || 0);
+    return dateValue(b.createdAt) - dateValue(a.createdAt);
   });
 }
 
