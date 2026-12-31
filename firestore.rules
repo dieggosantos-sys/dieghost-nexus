@@ -466,6 +466,15 @@ service cloud.firestore {
       }
     }
 
+    // Collection-group queries may only return the authenticated user's own
+    // active membership records; campaign participant discovery uses the
+    // separate, minimal participants subcollection.
+    match /{path=**}/members/{memberId} {
+      allow get, list: if signedIn()
+        && resource.data.userId == request.auth.uid
+        && resource.data.status == 'active';
+    }
+
     // Personal documents remain owner-scoped. Campaign documents use the
     // explicit rules above and cannot inherit these broad permissions.
     function tokenMoveFieldsOnly(oldData, newData) {
