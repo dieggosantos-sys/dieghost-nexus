@@ -6,7 +6,6 @@ import {
   assertSucceeds,
   assertFails
 } from "@firebase/rules-unit-testing";
-import { doc, setDoc } from "firebase/firestore";
 import {
   deleteObject,
   getBytes,
@@ -15,46 +14,7 @@ import {
 } from "firebase/storage";
 
 const PROJECT_ID = "demo-dieghost-nexus";
-const CAMPAIGN_ID = "storage-campaign";
 let env;
-
-function membership(userId, role) {
-  return {
-    campaignId: CAMPAIGN_ID,
-    userId,
-    ownerId: "owner-1",
-    role,
-    status: "active",
-    overrides: {},
-    createdBy: "owner-1",
-    invitedBy: "",
-    joinedAt: 1000,
-    updatedAt: 1000
-  };
-}
-
-async function seed() {
-  await env.withSecurityRulesDisabled(async context => {
-    const db = context.firestore();
-    await setDoc(doc(db, "campaigns", CAMPAIGN_ID), {
-      name: "Storage campaign",
-      ownerId: "owner-1",
-      status: "active",
-      visibility: "private"
-    });
-    for (const [uid, role] of [
-      ["owner-1", "owner"],
-      ["gm-1", "gm"],
-      ["player-1", "player"],
-      ["spectator-1", "spectator"]
-    ]) {
-      await setDoc(
-        doc(db, "campaigns", CAMPAIGN_ID, "members", uid),
-        membership(uid, role)
-      );
-    }
-  });
-}
 
 function storageFor(uid) {
   return env.authenticatedContext(uid).storage();
@@ -62,14 +22,8 @@ function storageFor(uid) {
 
 before(async () => {
   const rules = await readFile(new URL("../../storage.rules", import.meta.url), "utf8");
-  const firestoreRules = await readFile(new URL("../../firestore.rules", import.meta.url), "utf8");
   env = await initializeTestEnvironment({
     projectId: PROJECT_ID,
-    firestore: {
-      rules: firestoreRules,
-      host: "127.0.0.1",
-      port: 8080
-    },
     storage: {
       rules,
       host: "127.0.0.1",
@@ -79,19 +33,17 @@ before(async () => {
 });
 
 beforeEach(async () => {
-  await env.clearFirestore();
   await env.clearStorage();
-  await seed();
 });
 
 after(async () => {
   await env?.cleanup();
 });
 
-test("personal storage paths are private to the owning account", async () => {
+test("personal files are private and writable only by their owner", async () => {
   const file = new Uint8Array([1, 2, 3, 4]);
-  const ownerStorage = storageFor("player-1");
-  const ownerRef = ref(ownerStorage, "users/player-1/documents/private.pdf");
+  const playerStorage = storageFor("player-1");
+  const ownerRef = ref(playerStorage, "users/player-1/documents/private.pdf");
   await assertSucceeds(uploadBytes(ownerRef, file, { contentType: "application/pdf" }));
   await assertSucceeds(getBytes(ownerRef));
   await assertFails(getBytes(ref(storageFor("gm-1"), "users/player-1/documents/private.pdf")));
@@ -102,44 +54,50 @@ test("personal storage paths are private to the owning account", async () => {
   ));
 });
 
-test("active campaign players may upload shared content but cannot delete it", async () => {
+test("campaign uploads are private to the uploader at the Storage layer", async () => {
   const file = new Uint8Array([5, 6, 7, 8]);
   const playerRef = ref(
     storageFor("player-1"),
-    `campaigns/${CAMPAIGN_ID}/documents/shared.pdf`
+    "campaigns/campaign-1/users/player-1/documents/shared.pdf"
   );
   await assertSucceeds(uploadBytes(playerRef, file, { contentType: "application/pdf" }));
-  await assertSucceeds(getBytes(ref(
-    storageFor("gm-1"),
-    `campaigns/${CAMPAIGN_ID}/documents/shared.pdf`
-  )));
-  await assertFails(deleteObject(playerRef));
+  await assertSucceeds(getBytes(playerRef));
   await assertFails(getBytes(ref(
-    storageFor("outsider"),
-    `campaigns/${CAMPAIGN_ID}/documents/shared.pdf`
+    storageFor("gm-1"),
+    "campaigns/campaign-1/users/player-1/documents/shared.pdf"
   )));
+  await assertFails(deleteObject(ref(
+    storageFor("gm-1"),
+    "campaigns/campaign-1/users/player-1/documents/shared.pdf"
+  )));
+  await assertSucceeds(deleteObject(playerRef));
 });
 
-test("spectators cannot upload and managers can delete campaign files", async () => {
+test("campaign paths cannot be impersonated or accessed by outsiders", async () => {
   const file = new Uint8Array([9, 10, 11]);
   await assertFails(uploadBytes(
-    ref(storageFor("spectator-1"), `campaigns/${CAMPAIGN_ID}/media/forbidden.bin`),
+    ref(storageFor("spectator-1"), "campaigns/campaign-1/users/player-1/media/forbidden.pdf"),
     file,
     { contentType: "application/pdf" }
   ));
-
   const gmRef = ref(
     storageFor("gm-1"),
-    `campaigns/${CAMPAIGN_ID}/media/gm-file.pdf`
+    "campaigns/campaign-1/users/gm-1/media/gm-file.pdf"
   );
   await assertSucceeds(uploadBytes(gmRef, file, { contentType: "application/pdf" }));
   await assertSucceeds(deleteObject(gmRef));
 });
 
-test("storage rejects unsupported content types", async () => {
+test("storage rejects unsupported content types and files larger than 50 MB", async () => {
+  const base = "users/player-1/media/";
   await assertFails(uploadBytes(
-    ref(storageFor("player-1"), "users/player-1/media/script.js"),
+    ref(storageFor("player-1"), base + "script.js"),
     new Uint8Array([1, 2, 3]),
     { contentType: "application/javascript" }
+  ));
+  await assertFails(uploadBytes(
+    ref(storageFor("player-1"), base + "large.pdf"),
+    new Uint8Array(50 * 1024 * 1024 + 1),
+    { contentType: "application/pdf" }
   ));
 });
