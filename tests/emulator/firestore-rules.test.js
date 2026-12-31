@@ -159,7 +159,14 @@ test("GM cannot change or remove another GM or the campaign owner", async () => 
   const db = dbFor("gm-1");
   const otherGmRef = doc(db, "campaigns", CAMPAIGN_ID, "members", "other-gm");
   await env.withSecurityRulesDisabled(async context => {
-    await setDoc(otherGmRef, membership("other-gm", "gm"));
+    const adminRef = doc(
+      context.firestore(),
+      "campaigns",
+      CAMPAIGN_ID,
+      "members",
+      "other-gm"
+    );
+    await setDoc(adminRef, membership("other-gm", "gm"));
   });
   const otherGm = (await getDoc(otherGmRef)).data();
   await assertFails(updateDoc(otherGmRef, { ...otherGm, status: "suspended" }));
