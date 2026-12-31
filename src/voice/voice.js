@@ -231,6 +231,28 @@ export function mountVoice({ container, user } = {}) {
     }
   }
 
+  async function sendLocalCandidate(peer, remoteUid, candidate) {
+    if (!candidate || destroyed) return;
+    if (!peer.connectionReady) {
+      peer.pendingLocalCandidates.push(candidate);
+      return;
+    }
+    await addDoc(collection(peer.connectionRef, "candidates"), {
+      fromUid: user.uid,
+      toUid: remoteUid,
+      candidate: candidate.toJSON(),
+      createdAt: serverTimestamp()
+    });
+  }
+
+  async function flushLocalCandidates(peer, remoteUid) {
+    if (!peer.connectionReady) return;
+    const pending = peer.pendingLocalCandidates.splice(0);
+    for (const candidate of pending) {
+      await sendLocalCandidate(peer, remoteUid, candidate);
+    }
+  }
+
   async function ensurePeer(remoteUid) {
     if (!joined || destroyed || remoteUid === user.uid ||
         peers.has(remoteUid) || startingPeers.has(remoteUid)) return;
@@ -248,6 +270,8 @@ export function mountVoice({ container, user } = {}) {
         pc,
         connectionRef,
         pendingCandidates: [],
+        pendingLocalCandidates: [],
+        connectionReady: false,
         seenCandidates: new Set(),
         connectionUnsubscribe: null,
         candidateUnsubscribe: null
@@ -263,12 +287,7 @@ export function mountVoice({ container, user } = {}) {
       pc.onicecandidate = async event => {
         if (!event.candidate || destroyed) return;
         try {
-          await addDoc(candidateCollection, {
-            fromUid: user.uid,
-            toUid: remoteUid,
-            candidate: event.candidate.toJSON(),
-            createdAt: serverTimestamp()
-          });
+          await sendLocalCandidate(peer, remoteUid, event.candidate);
         } catch (error) {
           if (!destroyed) setError(error.message || "Falha ao enviar candidato de rede.");
         }
@@ -323,6 +342,8 @@ export function mountVoice({ container, user } = {}) {
                 answer: pc.localDescription.toJSON(),
                 answeredAt: serverTimestamp()
               });
+              peer.connectionReady = true;
+              await flushLocalCandidates(peer, remoteUid);
             }
           }
         } catch (error) {
@@ -347,6 +368,8 @@ export function mountVoice({ container, user } = {}) {
             createdAt: serverTimestamp()
           });
         }
+        peer.connectionReady = true;
+        await flushLocalCandidates(peer, remoteUid);
       }
     } catch (error) {
       closePeer(remoteUid);
@@ -460,7 +483,8 @@ export function mountVoice({ container, user } = {}) {
         presence,
         where("sessionId", "==", roomSessionId)
       ));
-      if (currentParticipants.size >= VOICE_LIMITS.maxParticipants) {
+      const otherParticipantCount = currentParticipants.docs.filter(item => item.id !== user.uid).length;
+      if (otherParticipantCount >= VOICE_LIMITS.maxParticipants - 1) {
         throw new Error(`A sala já atingiu o limite de ${VOICE_LIMITS.maxParticipants} participantes.`);
       }
       const participantRef = doc(presence, user.uid);
