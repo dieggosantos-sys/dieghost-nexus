@@ -41,6 +41,25 @@ export function createInventory(data = {}) {
   };
 }
 
+export function validateInventory(inventory) {
+  const errors = [];
+  if (!inventory || typeof inventory !== "object" || !Array.isArray(inventory.items)) {
+    return { valid: false, errors: ["Inventário inválido."] };
+  }
+  const ids = new Set();
+  for (const item of inventory.items) {
+    if (!item.id || ids.has(item.id)) errors.push("Identificador de pilha ausente ou duplicado.");
+    ids.add(item.id);
+    if (!clean(item.itemId, 160)) errors.push("Item sem identificador de catálogo.");
+    if (!Number.isInteger(item.quantity) || item.quantity <= 0) errors.push("Quantidade de pilha inválida.");
+    if (item.weight < 0 || !Number.isFinite(Number(item.weight))) errors.push("Peso de item inválido.");
+    if (item.stackable && item.quantity > item.maxStack) errors.push("Pilha ultrapassa o limite máximo.");
+  }
+  if (inventory.maxWeight != null && getInventoryWeight(inventory) > inventory.maxWeight) {
+    errors.push("Inventário ultrapassa a capacidade de peso.");
+  }
+  return { valid: errors.length === 0, errors };
+}
 export function getInventoryWeight(inventory) {
   return inventory.items.reduce((total, item) => total + item.weight * item.quantity, 0);
 }
@@ -68,7 +87,12 @@ export function addInventoryItem(inventory, itemData) {
   }
   let remaining = incoming.quantity;
   if (incoming.stackable) {
-    for (const stack of result.items.filter(item => item.itemId === incoming.itemId && item.stackable)) {
+    for (const stack of result.items.filter(item =>
+      item.itemId === incoming.itemId &&
+      item.stackable &&
+      !item.equipped &&
+      JSON.stringify(item.metadata) === JSON.stringify(incoming.metadata)
+    )) {
       const room = Math.max(0, stack.maxStack - stack.quantity);
       const moved = Math.min(room, remaining);
       stack.quantity += moved;
