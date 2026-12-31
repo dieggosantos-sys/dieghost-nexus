@@ -44,6 +44,11 @@ O motor de permissões é uma camada de aplicação e ainda precisa ser espelhad
 - Receitas configuráveis com ingredientes, estação e nível mínimo de perícia.
 - Fabricação atômica: todos os ingredientes são conferidos e agregados antes do consumo, inclusive quando o mesmo material aparece em várias linhas da receita.
 
+## Mesa virtual e camadas
+- O tabuleiro permite alternar a visibilidade das camadas salvas no mapa.
+- As camadas de plano de fundo, terreno/grid e tokens controlam os respectivos elementos visuais do tabuleiro.
+- As alterações de visibilidade são persistidas no mapa local e restauradas ao reabrir a mesa.
+
 ## Tecnologias
 - HTML, CSS e JavaScript nativo (ES Modules)
 - Firebase Authentication
