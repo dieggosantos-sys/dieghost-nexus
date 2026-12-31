@@ -77,6 +77,7 @@ test("encounter summary counts teams and defeated combatants", () => {
 });
 
 test("invalid random source and invalid encounter transitions are rejected", () => {
-  assert.throws(() => rollInitiative(createEncounter(), () => 1), /Gerador/);
+  const withCombatant = addCombatant(createEncounter(), { id: "test" });
+  assert.throws(() => rollInitiative(withCombatant, () => 1), /Gerador/);
   assert.throws(() => advanceEncounterTurn(createEncounter()), /não está ativo/);
 });
