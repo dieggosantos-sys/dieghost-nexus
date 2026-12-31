@@ -41,7 +41,7 @@ test("world time advances in custom units", () => {
 test("world date labels include custom names", () => {
   const label = getWorldDateLabel({ year: 3, month: 2, day: 4 }, calendar);
   assert.match(label, /Second/);
-  assert.match(label, /Year 3/);
+  assert.match(label, /Ano 3/);
 });
 
 test("world date differences use configured day length", () => {
