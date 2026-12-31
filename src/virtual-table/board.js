@@ -297,6 +297,7 @@ export function mountBoard({ container, user } = {}) {
       maps.update(map.id, { points: [...(current.points || []), point] });
       render();
     });
+    const canvas = root.querySelector("#dnBoardCanvas");
     const addTextElement = type => {
       const name = globalThis.prompt(type === "note" ? "Título da anotação:" : "Nome do objeto:", type === "note" ? "Nova anotação" : "Novo objeto");
       if (!name?.trim()) return;
@@ -505,7 +506,6 @@ export function mountBoard({ container, user } = {}) {
         render();
       });
     });
-    const canvas = root.querySelector("#dnBoardCanvas");
     canvas.addEventListener("pointermove", event => {
       if (map.settings?.showCoordinates === false) return;
       const rect = canvas.getBoundingClientRect();
