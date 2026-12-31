@@ -59,6 +59,14 @@ test("health changes clamp values and finish when a side is defeated", () => {
   assert.equal(encounter.status, "completed");
 });
 
+test("preparation health edits do not finish an encounter", () => {
+  let encounter = createEncounter();
+  encounter = addCombatant(encounter, { id: "hero", team: "ally", maxHealth: 10 });
+  encounter = updateCombatantHealth(encounter, "hero", -2);
+  assert.equal(encounter.status, "draft");
+  assert.equal(encounter.combatants[0].health, 8);
+});
+
 test("encounter summary counts teams and defeated combatants", () => {
   let encounter = createEncounter();
   encounter = addCombatant(encounter, { id: "a", team: "ally" });
