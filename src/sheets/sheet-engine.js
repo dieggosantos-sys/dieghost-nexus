@@ -43,7 +43,7 @@ export function createSheetField(data = {}) {
     min: data.min == null ? null : finite(data.min, 0),
     max: data.max == null ? null : finite(data.max, 0),
     options,
-    defaultValue: data.defaultValue ?? (type === "checkbox" ? false : type === "number" || type === "derived" ? 0 : type === "resource" ? { current: 0, max: 0 } : ""),
+    defaultValue: data.defaultValue ?? (type === "checkbox" ? false : type === "number" || type === "derived" ? 0 : type === "resource" ? { current: 0, max: 0 } : type === "select" ? options[0] ?? "" : ""),
     formula,
     description: clean(data.description, 1000)
   };
@@ -183,6 +183,28 @@ export function createCharacterSheetData(template, initialValues = {}) {
   };
 }
 
+export function validateCharacterSheetData(template, sheetData) {
+  const errors = [];
+  if (!sheetData || typeof sheetData !== "object" || !sheetData.values) {
+    return { valid: false, errors: ["Dados da ficha inválidos."] };
+  }
+  if (sheetData.templateId !== template.id) errors.push("Os dados pertencem a outro modelo de ficha.");
+  for (const field of template.fields) {
+    const value = sheetData.values[field.key];
+    if (field.required && (value == null || (typeof value === "string" && !value.trim()))) {
+      errors.push(`Campo obrigatório: ${field.label}.`);
+    }
+    if (field.type === "number" && (!Number.isFinite(Number(value)) ||
+        (field.min != null && Number(value) < field.min) ||
+        (field.max != null && Number(value) > field.max))) {
+      errors.push(`Valor inválido: ${field.label}.`);
+    }
+    if (field.type === "select" && !field.options.includes(String(value))) {
+      errors.push(`Seleção inválida: ${field.label}.`);
+    }
+  }
+  return { valid: errors.length === 0, errors };
+}
 export function setSheetValue(template, sheetData, fieldKey, value) {
   const field = template.fields.find(item => item.key === fieldKey);
   if (!field) throw new Error("Campo não encontrado.");
