@@ -18,6 +18,7 @@ const NAVIGATION = [
   { id:"characters", label:"Personagens", icon:"♙", description:"Suas fichas", group:"Principal" },
   { id:"sessions", label:"Sessões", icon:"◷", description:"Planejamento e andamento das sessões", group:"Principal" },
   { id:"virtualTable", label:"Mesa virtual", icon:"▦", description:"Mapas e tokens integrados", group:"Mesa de jogo" },
+  { id:"board", label:"Tabuleiro", icon:"▣", description:"Mover tokens diretamente nos mapas", group:"Mesa de jogo" },
   { id:"maps", label:"Mapas", icon:"▦", description:"Criação de mapas", group:"Mesa de jogo" },
   { id:"tokens", label:"Tokens", icon:"♟", description:"Personagens nos mapas", group:"Mesa de jogo" },
   { id:"layers", label:"Camadas", icon:"▧", description:"Camadas de mapas", group:"Mesa de jogo" },
@@ -128,7 +129,8 @@ const MODULES = {
   themes:{path:"../modules/modules.js",exportName:"mountThemes",options:user=>({user})},
   customization:{path:"../modules/modules.js",exportName:"mountCustomization",options:user=>({user})},
   backups:{path:"../modules/modules.js",exportName:"mountBackups",options:user=>({user})},
-  virtualTable:{path:"../virtual-table/virtual-table.js",exportName:"mountVirtualTable",options:user=>({user})}
+  virtualTable:{path:"../virtual-table/virtual-table.js",exportName:"mountVirtualTable",options:user=>({user})},
+  board:{path:"../virtual-table/board.js",exportName:"mountBoard",options:user=>({user})}
 };
 
 const FEATURES = [
