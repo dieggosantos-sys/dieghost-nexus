@@ -362,7 +362,42 @@ export function mountBoard({ container, user } = {}) {
     canvas.addEventListener("pointerup", finishTerrain, true);
     canvas.addEventListener("pointercancel", finishTerrain, true);
     root.querySelectorAll("[data-map-element]").forEach(button => {
+      let elementDrag = null;
+      let movedElement = false;
+      button.addEventListener("pointerdown", event => {
+        if (event.button !== 0 || !map.settings?.allowMovement) return;
+        const element = (maps.get(map.id)?.elements || []).find(item => item.id === button.dataset.mapElement);
+        if (!element || element.locked) return;
+        event.preventDefault();
+        button.setPointerCapture(event.pointerId);
+        elementDrag = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, origin: { ...element.position }, position: { ...element.position }, moved: false };
+      });
+      button.addEventListener("pointermove", event => {
+        if (!elementDrag || elementDrag.pointerId !== event.pointerId) return;
+        const dx = event.clientX - elementDrag.startX, dy = event.clientY - elementDrag.startY;
+        if (Math.hypot(dx, dy) > 4) elementDrag.moved = true;
+        if (!elementDrag.moved) return;
+        const rect = canvas.getBoundingClientRect();
+        const position = clampPosition(map, { x: elementDrag.origin.x + dx / rect.width * map.dimensions.width, y: elementDrag.origin.y + dy / rect.height * map.dimensions.height });
+        elementDrag.position = position;
+        button.style.left = position.x / map.dimensions.width * 100 + "%";
+        button.style.top = position.y / map.dimensions.height * 100 + "%";
+      });
+      const finishElementDrag = event => {
+        if (!elementDrag || elementDrag.pointerId !== event.pointerId) return;
+        const completed = elementDrag;
+        elementDrag = null;
+        if (!completed.moved) return;
+        movedElement = true;
+        const current = maps.get(map.id);
+        const next = updateMapElement(current, button.dataset.mapElement, { position: completed.position });
+        maps.update(map.id, { elements: next.elements });
+        render();
+      };
+      button.addEventListener("pointerup", finishElementDrag);
+      button.addEventListener("pointercancel", finishElementDrag);
       button.addEventListener("click", () => {
+        if (movedElement) { movedElement = false; return; }
         const element = (maps.get(map.id)?.elements || []).find(item => item.id === button.dataset.mapElement);
         if (!element) return;
         const name = globalThis.prompt("Nome do elemento:", element.name);
