@@ -251,18 +251,19 @@ export async function connectCampaignCollection(options = {}) {
     where("visibility", "==", visibility)
   ));
 
-  let localRecords = new Map((options.initialRecords || [])
-    .filter(record => record?.campaignId === campaignId
-      && record?.ownerId === ownerId
-      && canSyncLocal(record))
-    .map(record => [record.id, clone(record)]));
-
   const canEditAll = ["owner", "gm", "co_gm"].includes(role);
   const canSyncLocal = record => canEditAll
     || record.createdBy === userId
     || (collectionName === "tokens"
       && Array.isArray(record.controlledBy)
       && record.controlledBy.includes(userId));
+
+  let localRecords = new Map((options.initialRecords || [])
+    .filter(record => record?.campaignId === campaignId
+      && record?.ownerId === ownerId
+      && canSyncLocal(record))
+    .map(record => [record.id, clone(record)]));
+  let localManagedRecords = new Map(localRecords);
 
   let remoteByVisibility = new Map(visibilityValues.map(value => [value, new Map()]));
   let lastSynced = new Map();
@@ -272,7 +273,6 @@ export async function connectCampaignCollection(options = {}) {
   let closed = false;
   let writeQueue = Promise.resolve();
   const unsubscribers = [];
-
   const reportError = error => {
     if (!closed) options.onError?.(error);
   };
@@ -287,6 +287,9 @@ export async function connectCampaignCollection(options = {}) {
 
   function publish(records) {
     localRecords = new Map(records.map(record => [record.id, clone(record)]));
+    localManagedRecords = new Map(
+      [...localRecords].filter(([, record]) => canSyncLocal(record))
+    );
     options.onRecords?.([...localRecords.values()].map(clone));
   }
 
@@ -332,11 +335,15 @@ export async function connectCampaignCollection(options = {}) {
     const merged = new Map(remote);
     for (const id of deletedLocally) merged.delete(id);
 
-    for (const [id, local] of localRecords) {
+    for (const [id, local] of localManagedRecords) {
       if (deletedLocally.has(id)) continue;
       const server = remote.get(id);
-      if (!server || timestampValue(local.updatedAt) > timestampValue(server.updatedAt)) {
+      if (!lastSynced.has(id) ||
+          (server && timestampValue(local.updatedAt) > timestampValue(server.updatedAt))) {
         merged.set(id, local);
+      } else if (!server && lastSynced.has(id)) {
+        localManagedRecords.delete(id);
+        lastSynced.delete(id);
       }
     }
     publish([...merged.values()]);
@@ -362,14 +369,12 @@ export async function connectCampaignCollection(options = {}) {
         const remote = currentRemoteRecords();
         const merged = new Map(remote);
         for (const id of deletedLocally) merged.delete(id);
-        for (const [id, local] of localRecords) {
-          if (deletedLocally.has(id)) continue;
-          const server = remote.get(id);
-          if (!server || timestampValue(local.updatedAt) > timestampValue(server.updatedAt)) {
-            merged.set(id, local);
-          }
+        for (const [id, local] of localManagedRecords) {
+          if (!deletedLocally.has(id) && !remote.has(id)) merged.set(id, local);
         }
-        lastSynced = new Map(remote);
+        lastSynced = new Map(
+          [...remote].filter(([, record]) => canSyncLocal(record))
+        );
         publish([...merged.values()]);
         scheduleSync([...merged.values()]);
         options.onReady?.();
@@ -382,21 +387,25 @@ export async function connectCampaignCollection(options = {}) {
 
   return {
     sync(records) {
-      const next = new Map((Array.isArray(records) ? records : [])
+      const allRecords = new Map((Array.isArray(records) ? records : [])
         .filter(record => record?.campaignId === campaignId
           && record?.ownerId === ownerId
-          && record?.createdBy === userId)
+          && typeof record.id === "string"
+          && record.id.length > 0
+          && !record.id.includes("/"))
         .map(record => [record.id, clone(record)]));
-      for (const id of localRecords.keys()) {
-        if (!next.has(id)) deletedLocally.add(id);
+      const nextManaged = new Map(
+        [...allRecords].filter(([, record]) => canSyncLocal(record))
+      );
+      for (const id of localManagedRecords.keys()) {
+        if (!nextManaged.has(id)) deletedLocally.add(id);
       }
-      localRecords = next;
+      localRecords = allRecords;
+      localManagedRecords = nextManaged;
       if (!ready || closed) return Promise.resolve();
-      const visible = currentRemoteRecords();
-      const merged = new Map(visible);
-      for (const [id, record] of next) merged.set(id, record);
+      const merged = new Map(currentRemoteRecords());
+      for (const [id, record] of nextManaged) merged.set(id, record);
       for (const id of deletedLocally) merged.delete(id);
-      publish([...merged.values()]);
       return scheduleSync([...merged.values()]);
     },
     async flush() {
