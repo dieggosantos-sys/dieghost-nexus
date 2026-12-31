@@ -38,6 +38,21 @@ test("creates an owner-scoped character with campaign metadata", () => {
   assert.equal(record.sheetData.hp, 20);
 });
 
+test("preserves custom sheet data when profile updates omit it", () => {
+  const existing = {
+    ownerId: "user-1",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    name: "Kael",
+    sheetData: { health: 24, attributes: { agility: 3 } }
+  };
+
+  const updated = updateCharacterRecord(existing, { name: "Kael Mirror" }, {
+    ownerId: "user-1"
+  });
+
+  assert.deepEqual(updated.sheetData, existing.sheetData);
+});
+
 test("does not allow changing owner or creation timestamp during update", () => {
   const existing = {
     ownerId: "user-1",
