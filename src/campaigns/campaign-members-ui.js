@@ -141,7 +141,7 @@ export function mountCampaignMembers({ container, campaign, user, onBack } = {})
           <small>${Number(invite.uses || 0)}/${Number(invite.maxUses || 0)} usos · Expira em ${escapeHTML(formatDate(invite.expiresAt))}</small>
         </div>
         <div class="dn-member-controls">
-          ${invite.status === "active" ? `<button type="button" class="danger" data-action="revoke-invite" data-id="${escapeHTML(invite.id)}">Revogar convite</button>` : ""}
+          ${invite.status === "active" && (actor?.role === "owner" || invite.createdBy === user.uid) ? `<button type="button" class="danger" data-action="revoke-invite" data-id="${escapeHTML(invite.id)}">Revogar convite</button>` : ""}
         </div>
       </article>
     `;
