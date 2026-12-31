@@ -257,6 +257,13 @@ export async function connectCampaignCollection(options = {}) {
       && record?.createdBy === userId)
     .map(record => [record.id, clone(record)]));
 
+  const canEditAll = ["owner", "gm", "co_gm"].includes(role);
+  const canSyncLocal = record => canEditAll
+    || record.createdBy === userId
+    || (collectionName === "tokens"
+      && Array.isArray(record.controlledBy)
+      && record.controlledBy.includes(userId));
+
   let remoteByVisibility = new Map(visibilityValues.map(value => [value, new Map()]));
   let lastSynced = new Map();
   const deletedLocally = new Set();
