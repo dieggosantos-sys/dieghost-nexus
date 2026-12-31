@@ -1,0 +1,71 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  createCondition,
+  createAction,
+  createAutomation,
+  evaluateCondition,
+  executeAction,
+  runAutomation,
+  validateAutomation
+} from "../src/automation/automation.js";
+
+test("automation conditions read only own properties", () => {
+  const context = { character: { level: 5 } };
+  assert.equal(evaluateCondition({
+    path: "character.level",
+    operator: "greater_equal",
+    value: 5
+  }, context), true);
+  assert.equal(evaluateCondition({
+    path: "character.constructor",
+    operator: "exists"
+  }, context), false);
+  assert.equal(evaluateCondition({
+    path: "character.__proto__",
+    operator: "exists"
+  }, context), false);
+});
+
+test("condition creation rejects unsafe property paths", () => {
+  assert.throws(() => createCondition("character.__proto__.polluted", "exists"), /Caminho/);
+  assert.throws(() => createCondition("character.constructor", "exists"), /Caminho/);
+  assert.equal(createCondition("character.level", "greater", 2).path, "character.level");
+});
+
+test("attribute automation rejects prototype-polluting names", () => {
+  const context = { character: { attributes: {} } };
+  assert.throws(() => executeAction(createAction("set_attribute", {
+    name: "__proto__", value: { polluted: true }
+  }), context), /propriedade inválido/i);
+  assert.equal({}.polluted, undefined);
+});
+
+test("valid automation applies actions to campaign context", () => {
+  const automation = createAutomation({
+    name: "Recompensa por missão",
+    trigger: "mission_completed",
+    conditions: [{ path: "mission.rank", operator: "equals", value: "A" }],
+    actions: [{ type: "add_xp", params: { amount: 50 } }]
+  });
+  const context = {
+    trigger: "mission_completed",
+    mission: { rank: "A" },
+    character: { xp: 10 }
+  };
+  const result = runAutomation(automation, context);
+  assert.equal(result.executed, true);
+  assert.equal(context.character.xp, 60);
+});
+
+test("automation validation rejects unknown actions", () => {
+  const result = validateAutomation({
+    name: "Teste",
+    trigger: "manual",
+    conditions: [],
+    actions: [{ type: "execute_code" }]
+  });
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some(error => error.includes("Ação inválida")));
+});
