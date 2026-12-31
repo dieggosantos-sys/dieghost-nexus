@@ -58,6 +58,7 @@ export const GRID_UNITS = [
 
 export const MAP_VISIBILITIES = [
   "private",
+  "gm",
   "campaign",
   "public"
 ];
@@ -580,6 +581,7 @@ export function createMap(data = {}) {
 
     campaignId: data.campaignId || null,
     ownerId: data.ownerId || null,
+    createdBy: data.createdBy || data.ownerId || null,
 
     dimensions: createDimensions(data.dimensions),
 
@@ -703,6 +705,7 @@ export function updateMap(map, changes = {}) {
     id: map.id,
     ownerId: map.ownerId,
     campaignId: map.campaignId,
+    createdBy: map.createdBy,
     createdAt: map.createdAt,
     updatedAt: now()
   });
@@ -1027,14 +1030,22 @@ export function mountMaps({ container, user = null, onSelectMap = null, initialS
 
   const storageKey = `maps:${user?.uid || "guest"}`;
   let cloudSync = null;
+  const campaignSyncs = new Map();
+  let campaigns = [];
+  let selectedCampaignId = "";
   let destroyed = false;
   const collection = createMapCollection(
     loadLocalCollection(storageKey),
     records => {
       saveLocalCollection(storageKey, records);
       cloudSync?.sync(records).catch(error => {
-        console.warn("DieGhost Nexus: sincronização de mapas pendente.", error);
+        console.warn("DieGhost Nexus: sincronização pessoal de mapas pendente.", error);
       });
+      for (const sync of campaignSyncs.values()) {
+        sync.sync(records).catch(error => {
+          console.warn("DieGhost Nexus: sincronização de campanha pendente.", error);
+        });
+      }
     }
   );
 
@@ -1057,6 +1068,12 @@ export function mountMaps({ container, user = null, onSelectMap = null, initialS
       </header>
 
       <div class="maps-toolbar">
+        <label class="maps-campaign-scope">
+          Campanha
+          <select id="maps-campaign">
+            <option value="">Meus mapas pessoais</option>
+          </select>
+        </label>
         <button id="maps-create">+ Criar mapa</button>
         <button id="maps-import">Importar mapa</button>
         <input id="maps-file" type="file"
@@ -1087,13 +1104,32 @@ export function mountMaps({ container, user = null, onSelectMap = null, initialS
       : "#8ee6b0";
   }
 
+  function currentCampaign() {
+    return campaigns.find(item => item.id === selectedCampaignId) || null;
+  }
+
+  function canEditMap(map) {
+    if (!map?.campaignId) return map?.ownerId === user?.uid;
+    const campaign = campaigns.find(item => item.id === map.campaignId);
+    return ["owner", "gm", "co_gm"].includes(campaign?.membershipRole)
+      || map.createdBy === user?.uid;
+  }
+
+  function canDeleteMap(map) {
+    return canEditMap(map);
+  }
+
+  function visibleMaps() {
+    return selectedCampaignId
+      ? collection.getAll().filter(map => map.campaignId === selectedCampaignId)
+      : collection.getAll().filter(map => !map.campaignId && map.ownerId === user?.uid);
+  }
+
   function renderList() {
-    const maps = collection.getAll({
-      ownerId: user?.uid
-    });
+    const maps = visibleMaps();
 
     $("#maps-list").innerHTML = `
-      <h3>Seus mapas</h3>
+      <h3>${selectedCampaignId ? "Mapas da campanha" : "Seus mapas pessoais"}</h3>
 
       ${maps.length
         ? maps.map(map => `
@@ -1114,7 +1150,7 @@ export function mountMaps({ container, user = null, onSelectMap = null, initialS
   function renderEditor() {
     const map = collection.get(selectedMapId);
 
-    if (!map) {
+    if (!map || !visibleMaps().some(item => item.id === map.id)) {
       $("#maps-editor").innerHTML = `
         <div class="maps-empty">
           <h3>Nenhum mapa selecionado</h3>
@@ -1299,10 +1335,10 @@ export function mountMaps({ container, user = null, onSelectMap = null, initialS
       </div>
 
       <div class="maps-actions">
-        <button id="maps-save">Salvar alterações</button>
+        <button id="maps-save" ${canEditMap(map) ? "" : "disabled"}>Salvar alterações</button>
         <button id="maps-export">Exportar mapa</button>
-        <button id="maps-duplicate">Duplicar</button>
-        <button id="maps-delete">Excluir mapa</button>
+        <button id="maps-duplicate" ${canEditMap(map) ? "" : "disabled"}>Duplicar</button>
+        <button id="maps-delete" ${canDeleteMap(map) ? "" : "disabled"}>Excluir mapa</button>
       </div>
 
       <div class="maps-details">
@@ -1324,9 +1360,13 @@ export function mountMaps({ container, user = null, onSelectMap = null, initialS
     if (!name?.trim()) return;
 
     try {
+      const campaign = currentCampaign();
       const map = collection.create({
         name: name.trim(),
-        ownerId: user?.uid || null
+        campaignId: campaign?.id || null,
+        ownerId: campaign?.ownerId || user?.uid || null,
+        createdBy: user?.uid || null,
+        visibility: campaign ? "campaign" : "private"
       });
 
       selectedMapId = map.id;
@@ -1354,6 +1394,10 @@ export function mountMaps({ container, user = null, onSelectMap = null, initialS
 
     if (action === "maps-save") {
       try {
+        const current = collection.get(selectedMapId);
+        if (!current || !canEditMap(current)) {
+          throw new Error("Você não tem permissão para editar este mapa.");
+        }
         const width = Number($("#maps-width").value);
         const height = Number($("#maps-height").value);
 
@@ -1466,6 +1510,11 @@ export function mountMaps({ container, user = null, onSelectMap = null, initialS
     }
 
     if (action === "maps-delete") {
+      const current = collection.get(selectedMapId);
+      if (!current || !canDeleteMap(current)) {
+        notify("Você não tem permissão para excluir este mapa.", true);
+        return;
+      }
       if (!confirm("Deseja excluir este mapa?")) return;
 
       collection.delete(selectedMapId);
@@ -1493,10 +1542,14 @@ export function mountMaps({ container, user = null, onSelectMap = null, initialS
 
       const imported = importMap(await file.text());
 
+      const campaign = currentCampaign();
       const map = collection.create({
         ...imported,
         id: makeId("map"),
-        ownerId: user?.uid || null
+        campaignId: campaign?.id || null,
+        ownerId: campaign?.ownerId || user?.uid || null,
+        createdBy: user?.uid || null,
+        visibility: campaign ? (imported.visibility === "gm" ? "gm" : "campaign") : "private"
       });
 
       selectedMapId = map.id;
@@ -1516,40 +1569,99 @@ export function mountMaps({ container, user = null, onSelectMap = null, initialS
   async function startCloudSync() {
     if (!user?.uid || destroyed) return;
     try {
-      const { connectFirestoreCollection } = await import("../core/firestore-collection-sync.js");
+      const [{ connectFirestoreCollection, connectCampaignCollection }, campaignApi, firebase] =
+        await Promise.all([
+          import("../core/firestore-collection-sync.js"),
+          import("../campaigns/campaign-firestore.js"),
+          import("../firebase/config.js")
+        ]);
       if (destroyed) return;
+      if (!firebase.firebaseConfigReady) {
+        notify("Mapas pessoais continuam disponíveis. Configure o Firebase para compartilhar campanhas.");
+        return;
+      }
+
+      campaigns = await campaignApi.listCampaignsForUser(user.uid);
+      if (destroyed) return;
+      const selector = $("#maps-campaign");
+      selector.innerHTML = '<option value="">Meus mapas pessoais</option>' +
+        campaigns.map(item => `<option value="${escapeHTML(item.id)}">${escapeHTML(item.name)} · ${escapeHTML(item.membershipRole)}</option>`).join("");
+      if (!campaigns.some(item => item.id === selectedCampaignId)) selectedCampaignId = "";
+      selector.value = selectedCampaignId;
+      selector.addEventListener("change", () => {
+        selectedCampaignId = selector.value;
+        selectedMapId = null;
+        render();
+      });
+      render();
+
       cloudSync = await connectFirestoreCollection({
         collectionName: "maps",
         user,
         initialRecords: collection.getAll(),
         onRecords(records) {
           if (destroyed) return;
-          collection.replaceAll(records);
-          saveLocalCollection(storageKey, records);
-          if (selectedMapId && !records.some(map => map.id === selectedMapId)) {
-            selectedMapId = null;
-          }
+          const campaignRecords = collection.getAll().filter(map => map.campaignId);
+          collection.replaceAll([
+            ...campaignRecords,
+            ...records.filter(map => !map.campaignId)
+          ]);
+          saveLocalCollection(storageKey, collection.getAll());
+          if (selectedMapId && !visibleMaps().some(map => map.id === selectedMapId)) selectedMapId = null;
           render();
         },
         onError(error) {
-          if (!destroyed) notify(
-            "A sincronização em nuvem não está disponível. Seus mapas locais foram preservados.",
-            true
-          );
-          console.warn("DieGhost Nexus: erro de sincronização de mapas.", error);
+          if (!destroyed) notify("A sincronização pessoal de mapas falhou; os dados locais foram preservados.", true);
+          console.warn("Mapas: sincronização pessoal.", error);
         }
       });
+
+      for (const campaign of campaigns) {
+        if (destroyed) break;
+        const isManager = ["owner", "gm", "co_gm"].includes(campaign.membershipRole);
+        try {
+          const sync = await connectCampaignCollection({
+            collectionName: "maps",
+            campaignId: campaign.id,
+            ownerId: campaign.ownerId,
+            user,
+            visibilityValues: isManager
+              ? ["campaign", "public", "gm", "private"]
+              : ["campaign", "public"],
+            initialRecords: collection.getAll().filter(map => map.campaignId === campaign.id),
+            onRecords(records) {
+              if (destroyed) return;
+              const others = collection.getAll().filter(map => map.campaignId !== campaign.id);
+              collection.replaceAll([...others, ...records]);
+              saveLocalCollection(storageKey, collection.getAll());
+              if (selectedMapId && !visibleMaps().some(map => map.id === selectedMapId)) selectedMapId = null;
+              render();
+            },
+            onError(error) {
+              if (!destroyed) notify(`Falha ao sincronizar mapas de ${campaign.name}: ${error.message}`, true);
+            }
+          });
+          if (destroyed) {
+            sync.close();
+            break;
+          }
+          campaignSyncs.set(campaign.id, sync);
+        } catch (error) {
+          console.warn("Mapas: sincronização da campanha indisponível.", campaign.id, error);
+          if (!destroyed) notify(`Não foi possível sincronizar os mapas de ${campaign.name}.`, true);
+        }
+      }
+      render();
     } catch (error) {
       if (!destroyed) notify(
-        error.message || "Mapas em modo local; a configuração do Firebase ainda está pendente.",
+        error.message || "Mapas em modo local; verifique a configuração do Firebase.",
         true
       );
     }
   }
-
   if (initialSelectedMapId) {
     const initialMap = collection.get(initialSelectedMapId);
-    if (initialMap && (!user?.uid || initialMap.ownerId === user.uid)) {
+    if (initialMap && (!user?.uid || initialMap.ownerId === user.uid || initialMap.campaignId)) {
       selectedMapId = initialMap.id;
       onSelectMap?.(initialMap);
       render();
@@ -1559,16 +1671,17 @@ export function mountMaps({ container, user = null, onSelectMap = null, initialS
   startCloudSync();
 
   return {
-    getMaps: () => collection.getAll({
-      ownerId: user?.uid
-    }),
+    getMaps: () => visibleMaps(),
+    getAllMaps: () => collection.getAll(),
 
     getMap: id => collection.get(id),
 
     createMap: data => {
+      const campaign = campaigns.find(item => item.id === data.campaignId);
       const map = collection.create({
         ...data,
-        ownerId: user?.uid || null
+        ownerId: campaign?.ownerId || data.ownerId || user?.uid || null,
+        createdBy: user?.uid || null
       });
 
       render();
@@ -1596,6 +1709,8 @@ export function mountMaps({ container, user = null, onSelectMap = null, initialS
       destroyed = true;
       cloudSync?.close?.();
       cloudSync = null;
+      for (const sync of campaignSyncs.values()) sync.close?.();
+      campaignSyncs.clear();
       container.innerHTML = "";
     }
   };
