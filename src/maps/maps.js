@@ -628,13 +628,13 @@ export function createMap(data = {}) {
             id: "layer_tokens",
             name: "Tokens",
             type: "tokens",
-            zIndex: 3
+            zIndex: 4
           }),
           createMapLayer({
             id: "layer_fog",
             name: "Fog of War",
             type: "fog",
-            zIndex: 4
+            zIndex: 3
           })
         ],
 
