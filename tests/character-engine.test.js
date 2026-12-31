@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   createCharacterRecord,
+  filterCharacters,
   normalizeCharacterInput,
   sanitizeSheetData,
   updateCharacterRecord,
@@ -89,4 +90,19 @@ test("rejects unsafe objects, prototype keys and excessive nesting", () => {
 test("rejects invalid levels and non-finite sheet values", () => {
   assert.throws(() => normalizeCharacterInput({ name: "Kael", level: 1.5 }), /nível/);
   assert.throws(() => sanitizeSheetData({ hp: Number.POSITIVE_INFINITY }), /número inválido/);
+});
+
+
+test("filters characters by accent-insensitive profile text and campaign", () => {
+  const items = [
+    { id: "1", name: "Áurea", race: "Élfica", campaignId: "one" },
+    { id: "2", name: "Kael", concept: "Investigador", campaignId: "two" },
+    { id: "3", name: "Mira", className: "Guerreira", campaignId: "one" }
+  ];
+
+  assert.deepEqual(filterCharacters(items, { query: "aurea" }).map(item => item.id), ["1"]);
+  assert.deepEqual(filterCharacters(items, { query: "investigador" }).map(item => item.id), ["2"]);
+  assert.deepEqual(filterCharacters(items, { campaignId: "one" }).map(item => item.id), ["1", "3"]);
+  assert.deepEqual(filterCharacters(items, { query: "guerreira", campaignId: "two" }), []);
+  assert.equal(items.length, 3);
 });
