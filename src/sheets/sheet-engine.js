@@ -43,7 +43,7 @@ export function createSheetField(data = {}) {
     min: data.min == null ? null : finite(data.min, 0),
     max: data.max == null ? null : finite(data.max, 0),
     options,
-    defaultValue: data.defaultValue ?? (type === "checkbox" ? false : type === "number" || type === "derived" ? 0 : type === "resource" ? { current: 0, max: 0 } : type === "select" ? options[0] ?? "" : ""),
+    defaultValue: type === "select" && !String(data.defaultValue ?? "").trim() ? options[0] ?? "" : data.defaultValue ?? (type === "checkbox" ? false : type === "number" || type === "derived" ? 0 : type === "resource" ? { current: 0, max: 0 } : type === "select" ? options[0] ?? "" : ""),
     formula,
     description: clean(data.description, 1000)
   };
