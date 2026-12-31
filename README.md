@@ -25,7 +25,7 @@ O arquivo `firestore.rules` fornece uma base de regras para coleções pessoais 
 - Essa persistência é provisória: a sincronização entre dispositivos e jogadores será feita pelo Cloud Firestore após concluir a configuração do projeto Firebase.
 
 ## Verificações
-- `npm run check:js` valida a sintaxe dos módulos e testes.
+- `npm run check:js` valida a sintaxe de todos os arquivos JavaScript.
 - `npm test` executa os testes automatizados de mapas, tokens, armazenamento local, automações, efeitos, condições, status, permissões de campanha, motor universal de regras, sessões, diário e fabricação.
 - `npm run check` executa as duas verificações.
 
