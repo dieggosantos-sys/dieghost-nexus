@@ -178,3 +178,19 @@ test("board honors movement permission and displays live map coordinates", () =>
   assert.match(source, /map\.settings\?\.showCoordinates/);
   assert.match(source, /coordinateLabel\.textContent = "X: " \+ Math\.round\(x\)/);
 });
+
+test("board supports freehand terrain areas and independent map annotations", () => {
+  assert.match(source, /dnBoardDrawTerrain/);
+  assert.match(source, /addMapElement\(current, \{ type: "terrain"/);
+  assert.match(source, /<polygon points=/);
+  assert.match(source, /dnBoardAddNote/);
+  assert.match(source, /dnBoardAddObject/);
+  assert.match(source, /data-map-element/);
+  assert.match(source, /elementLayerVisible/);
+});
+
+test("independent map objects can be moved and persist their coordinates", () => {
+  assert.match(source, /finishElementDrag/);
+  assert.match(source, /updateMapElement\(current, button\.dataset\.mapElement, \{ position: completed\.position \}\)/);
+  assert.match(source, /data-map-element/);
+});
