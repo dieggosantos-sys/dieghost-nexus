@@ -67,7 +67,7 @@ const NAVIGATION = [
   { id:"library", label:"Biblioteca", icon:"▣", description:"Conteúdo reutilizável", group:"Biblioteca e ferramentas" },
   { id:"documents", label:"Documentos", icon:"▧", description:"Documentos e handouts", group:"Biblioteca e ferramentas" },
   { id:"media", label:"Mídia", icon:"▣", description:"Referências visuais", group:"Biblioteca e ferramentas" },
-  { id:"messages", label:"Mensagens", icon:"✉", description:"Comunicados", group:"Biblioteca e ferramentas" },
+  { id:"messages", label:"Chat", icon:"✉", description:"Chat da campanha, mensagens privadas e rolagens compartilhadas", group:"Biblioteca e ferramentas" },
   { id:"notifications", label:"Notificações", icon:"◉", description:"Avisos e lembretes", group:"Biblioteca e ferramentas" },
   { id:"themes", label:"Temas visuais", icon:"◐", description:"Paletas e temas", group:"Configurações" },
   { id:"customization", label:"Personalização", icon:"⚙", description:"Configurações visuais", group:"Configurações" },
