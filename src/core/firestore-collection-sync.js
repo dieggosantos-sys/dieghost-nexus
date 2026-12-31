@@ -132,7 +132,7 @@ export async function connectFirestoreCollection(options = {}) {
           changed.push([id, record]);
         }
       }
-      const removed = [...lastSynced.keys()].filter(id => !next.has(id) && remoteRecords.has(id));
+      const removed = [...lastSynced.keys()].filter(id => !next.has(id));
 
       for (const [id, record] of changed) {
         if (closed) return;
