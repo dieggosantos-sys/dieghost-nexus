@@ -352,6 +352,10 @@ service cloud.firestore {
             && request.resource.data.uploadedBy == request.auth.uid
             && request.resource.data.category in ['maps', 'tokens', 'characters', 'documents', 'media']
             && request.resource.data.visibility in ['campaign', 'gm']
+            && (
+              request.resource.data.visibility == 'campaign'
+              || campaignRole(campaignId) in ['owner', 'gm', 'co_gm']
+            )
             && request.resource.data.path is string
             && request.resource.data.path.matches(
               'campaigns/' + campaignId + '/users/' + request.auth.uid + '/.*'
