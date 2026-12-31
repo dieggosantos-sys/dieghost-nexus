@@ -139,3 +139,21 @@ test("fog of war supports drag painting and commits a single draft", () => {
   assert.match(source, /finishFogPaint/);
   assert.match(source, /fogDraft\.state/);
 });
+
+
+test("map layer opacity and z-index are applied to rendered board elements", () => {
+  assert.match(source, /const layerOpacity = type/);
+  assert.match(source, /const layerZIndex = \(type, fallback\)/);
+  assert.match(source, /layerOpacity\("background"\)/);
+  assert.match(source, /layerOpacity\("terrain"\)/);
+  assert.match(source, /layerOpacity\("objects"\)/);
+  assert.match(source, /layerOpacity\("tokens"\)/);
+  assert.match(source, /layerOpacity\("fog"\)/);
+  assert.match(source, /layerZIndex\("tokens", 3\)/);
+  assert.match(source, /layerZIndex\("fog", 4\)/);
+});
+
+test("hiding the objects layer also hides map regions and points", () => {
+  assert.match(source, /isLayerVisible\("objects"\) \? \(map\.regions/);
+  assert.match(source, /isLayerVisible\("objects"\) \? \(map\.points/);
+});
