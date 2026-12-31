@@ -168,6 +168,8 @@ export function mountBoard({ container, user } = {}) {
       if (!fogDraft || (event?.pointerId !== undefined && event.pointerId !== fogDraft.pointerId)) return;
       const completed = fogDraft;
       fogDraft = null;
+      document.removeEventListener("pointerup", finishFogPaint);
+      document.removeEventListener("pointercancel", finishFogPaint);
       saveFog({ ...completed.state, enabled: true });
     };
     root.querySelectorAll("[data-fog-cell]").forEach(cell => {
@@ -186,8 +188,8 @@ export function mountBoard({ container, user } = {}) {
         if (fogDraft && event.pointerId === fogDraft.pointerId) paintFogCell(cell);
       });
     });
-    root.addEventListener("pointerup", finishFogPaint);
-    root.addEventListener("pointercancel", finishFogPaint);
+    document.addEventListener("pointerup", finishFogPaint);
+    document.addEventListener("pointercancel", finishFogPaint);
 
     const saveLayers = nextLayers => {
       try { maps.update(map.id, { layers: nextLayers }); render(); }
