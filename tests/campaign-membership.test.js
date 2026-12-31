@@ -4,7 +4,8 @@ import {
   createMembership, normalizeMembership, validateMembership,
   canAccessCampaign, getMemberRole, getMembershipPermissions,
   canManageMembers, canAssignRole, canReadContent, canEditContent,
-  canViewSecret, assertMembershipInvariant, updateMembershipRole
+  canViewSecret, assertMembershipInvariant, updateMembershipRole,
+  addMembership, setMembershipStatus, removeMembership
 } from "../src/campaigns/membership.js";
 
 const members = [
@@ -69,4 +70,29 @@ test("role changes cannot downgrade owner or escalate GM", () => {
   assert.throws(() => updateMembershipRole(members, "owner", "owner", "player"));
   const updated = updateMembershipRole(members, "owner", "player", "co_gm");
   assert.equal(updated.find(item => item.userId === "player").role, "co_gm");
+});
+
+test("membership management supports adding, suspension and removal safely", () => {
+  const added = addMembership(members, "owner", {
+    campaignId: "c1", userId: "new-player", role: "player"
+  });
+  assert.equal(canAccessCampaign(added, "new-player"), true);
+  assert.throws(() => addMembership(members, "gm", {
+    campaignId: "c1", userId: "new-gm", role: "gm"
+  }));
+  const suspended = setMembershipStatus(added, "gm", "new-player", "suspended");
+  assert.equal(canAccessCampaign(suspended, "new-player"), false);
+  const active = setMembershipStatus(suspended, "gm", "new-player", "active");
+  assert.equal(canAccessCampaign(active, "new-player"), true);
+  assert.throws(() => setMembershipStatus(active, "owner", "owner", "suspended"));
+  assert.throws(() => setMembershipStatus(active, "gm", "gm", "suspended"));
+  const removed = removeMembership(active, "owner", "new-player");
+  assert.equal(canAccessCampaign(removed, "new-player"), false);
+  assert.throws(() => removeMembership(active, "owner", "owner"));
+});
+
+test("malformed role, status and oversized IDs are rejected rather than downgraded", () => {
+  assert.throws(() => createMembership({ campaignId: "c1", userId: "u", role: "superadmin" }));
+  assert.throws(() => createMembership({ campaignId: "c1", userId: "u", status: "pending" }));
+  assert.throws(() => createMembership({ campaignId: "c1", userId: "x".repeat(129) }));
 });
