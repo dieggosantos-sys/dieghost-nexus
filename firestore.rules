@@ -18,6 +18,20 @@ service cloud.firestore {
       return /databases/$(database)/documents/campaigns/$(campaignId)/invitations/$(invitationId);
     }
 
+    function participantPath(campaignId, userId) {
+      return /databases/$(database)/documents/campaigns/$(campaignId)/participants/$(userId);
+    }
+
+    function participantMirrorMatchesAfter(campaignId, userId) {
+      return existsAfter(participantPath(campaignId, userId))
+        && getAfter(participantPath(campaignId, userId)).data.campaignId == campaignId
+        && getAfter(participantPath(campaignId, userId)).data.userId == userId
+        && getAfter(participantPath(campaignId, userId)).data.role
+          == getAfter(memberPath(campaignId, userId)).data.role
+        && getAfter(participantPath(campaignId, userId)).data.status
+          == getAfter(memberPath(campaignId, userId)).data.status;
+    }
+
     function campaignExists(campaignId) {
       return exists(campaignPath(campaignId));
     }
@@ -229,6 +243,7 @@ service cloud.firestore {
 
         allow create: if signedIn()
           && validMemberShape(campaignId, memberId)
+          && participantMirrorMatchesAfter(campaignId, memberId)
           && (
             (memberId == request.auth.uid
               && request.resource.data.role == 'owner'
@@ -254,6 +269,7 @@ service cloud.firestore {
           && memberId != request.auth.uid
           && memberId != campaignOwnerId(campaignId)
           && validMemberShape(campaignId, memberId)
+          && participantMirrorMatchesAfter(campaignId, memberId)
           && request.resource.data.role != 'owner'
           && request.resource.data.createdBy == resource.data.createdBy
           && request.resource.data.invitedBy == resource.data.invitedBy
@@ -273,6 +289,7 @@ service cloud.firestore {
 
         allow delete: if signedIn()
           && canManageMembers(campaignId)
+          && !existsAfter(participantPath(campaignId, memberId))
           && memberId != request.auth.uid
           && memberId != campaignOwnerId(campaignId)
           && (
