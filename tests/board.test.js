@@ -56,3 +56,17 @@ test("board supports keyboard token movement with grid snapping and map bounds",
   assert.match(source, /clampPosition\(map, position\)/);
   assert.match(source, /token\.locked\) return/);
 });
+
+test("board integrates persistent fog of war reveal and hide tools", () => {
+  assert.match(source, /from "\.\/fog-of-war\.js"/);
+  assert.match(source, /dnFogEnabled/);
+  assert.match(source, /dnFogMode/);
+  assert.match(source, /dnFogRadius/);
+  assert.match(source, /dnFogRevealAll/);
+  assert.match(source, /dnFogReset/);
+  assert.match(source, /data-fog-cell/);
+  assert.match(source, /metadata: \{ \.*\(currentMap\?\.metadata \|\| \{\}\), fogState: nextFog \}/);
+  assert.match(source, /revealFogArea/);
+  assert.match(source, /hideFogArea/);
+  assert.match(source, /setFogCell/);
+});
