@@ -175,7 +175,8 @@ test("full membership reads stay restricted while active members see the minimal
 
   const ownMemberships = query(
     collectionGroup(db, "members"),
-    where("userId", "==", "player-1")
+    where("userId", "==", "player-1"),
+    where("status", "==", "active")
   );
   await assertSucceeds(getDocs(ownMemberships));
   await assertFails(getDocs(collectionGroup(db, "members")));
