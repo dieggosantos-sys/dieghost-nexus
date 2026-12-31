@@ -1197,7 +1197,7 @@ export function mountMaps({ container, user = null, onSelectMap = null, initialS
         <label>
           Visibilidade
           <select id="maps-visibility">
-            ${MAP_VISIBILITIES.map(value => `
+            ${MAP_VISIBILITIES.filter(value => !map.campaignId || ['owner', 'gm', 'co_gm'].includes(campaigns.find(item => item.id === map.campaignId)?.membershipRole) || ['campaign', 'public'].includes(value)).map(value => `
               <option value="${value}" ${map.visibility === value ? "selected" : ""}>${value}</option>
             `).join("")}
           </select>
@@ -1495,9 +1495,10 @@ export function mountMaps({ container, user = null, onSelectMap = null, initialS
       if (!map) return;
 
       try {
-        const copy = collection.create(
-          duplicateMap(map)
-        );
+        const copy = collection.create({
+          ...duplicateMap(map),
+          createdBy: user?.uid || null
+        });
 
         selectedMapId = copy.id;
         onSelectMap?.(copy);
