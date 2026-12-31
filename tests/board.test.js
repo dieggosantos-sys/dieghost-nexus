@@ -170,3 +170,11 @@ test("board applies configured grid opacity, line width and offsets", () => {
 test("board supports all configured background image fit modes", () => {
   assert.match(source, /\["contain","cover","fill"\]\.includes\(map\.background\?\.fit\)/);
 });
+
+
+test("board honors movement permission and displays live map coordinates", () => {
+  assert.match(source, /!map\.settings\?\.allowMovement/);
+  assert.match(source, /dnBoardCoordinates/);
+  assert.match(source, /map\.settings\?\.showCoordinates/);
+  assert.match(source, /coordinateLabel\.textContent = "X: " \+ Math\.round\(x\)/);
+});
