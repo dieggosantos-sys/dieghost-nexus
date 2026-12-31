@@ -246,3 +246,124 @@ test("personal documents remain private and campaign metadata cannot be changed 
   const original = (await getDoc(campaignRef)).data();
   await assertFails(updateDoc(campaignRef, { ...original, ownerId: "player-1" }));
 });
+
+
+test("players can move only tokens they created or control, without editing token properties", async () => {
+  await seed({
+    content: [
+      {
+        path: "tokens/player-token",
+        value: {
+          campaignId: CAMPAIGN_ID,
+          mapId: "map-1",
+          ownerId: "owner-1",
+          createdBy: "player-1",
+          controlledBy: [],
+          visibility: "visible",
+          locked: false,
+          position: { x: 10, y: 10 },
+          rotation: 0
+        }
+      },
+      {
+        path: "tokens/uncontrolled-token",
+        value: {
+          campaignId: CAMPAIGN_ID,
+          mapId: "map-1",
+          ownerId: "owner-1",
+          createdBy: "owner-1",
+          controlledBy: [],
+          visibility: "visible",
+          locked: false,
+          position: { x: 20, y: 20 },
+          rotation: 0
+        }
+      },
+      {
+        path: "tokens/controlled-token",
+        value: {
+          campaignId: CAMPAIGN_ID,
+          mapId: "map-1",
+          ownerId: "owner-1",
+          createdBy: "owner-1",
+          controlledBy: ["player-1"],
+          visibility: "visible",
+          locked: false,
+          position: { x: 30, y: 30 },
+          rotation: 0
+        }
+      }
+    ]
+  });
+
+  const db = dbFor("player-1");
+  await assertSucceeds(updateDoc(
+    doc(db, "tokens", "player-token"),
+    { position: { x: 50, y: 50 } }
+  ));
+  await assertSucceeds(updateDoc(
+    doc(db, "tokens", "controlled-token"),
+    { position: { x: 60, y: 60 }, rotation: 90 }
+  ));
+  await assertFails(updateDoc(
+    doc(db, "tokens", "uncontrolled-token"),
+    { position: { x: 70, y: 70 } }
+  ));
+  await assertFails(updateDoc(
+    doc(db, "tokens", "player-token"),
+    { visibility: "hidden" }
+  ));
+  await assertFails(updateDoc(
+    doc(db, "tokens", "player-token"),
+    { locked: true }
+  ));
+  await assertFails(updateDoc(
+    doc(db, "tokens", "player-token"),
+    { ownerId: "player-1", position: { x: 80, y: 80 } }
+  ));
+});
+
+test("GMs can move unlocked campaign tokens but cannot move locked tokens", async () => {
+  await seed({
+    content: [
+      {
+        path: "tokens/gm-token",
+        value: {
+          campaignId: CAMPAIGN_ID,
+          mapId: "map-1",
+          ownerId: "owner-1",
+          createdBy: "player-1",
+          controlledBy: [],
+          visibility: "visible",
+          locked: false,
+          position: { x: 10, y: 10 },
+          rotation: 0
+        }
+      },
+      {
+        path: "tokens/locked-token",
+        value: {
+          campaignId: CAMPAIGN_ID,
+          mapId: "map-1",
+          ownerId: "owner-1",
+          createdBy: "player-1",
+          controlledBy: [],
+          visibility: "visible",
+          locked: true,
+          position: { x: 10, y: 10 },
+          rotation: 0
+        }
+      }
+    ]
+  });
+
+  const db = dbFor("gm-1");
+  await assertSucceeds(updateDoc(
+    doc(db, "tokens", "gm-token"),
+    { position: { x: 100, y: 100 } }
+  ));
+  await assertFails(updateDoc(
+    doc(db, "tokens", "locked-token"),
+    { position: { x: 100, y: 100 } }
+  ));
+});
