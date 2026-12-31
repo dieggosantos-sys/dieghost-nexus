@@ -82,8 +82,8 @@ service cloud.firestore {
           'reports.view'
         ])
         || (role == 'player' && permission in [
-          'campaign.view', 'content.viewPublic', 'content.create',
-          'characters.editOwn', 'characters.deleteOwn', 'maps.view',
+          'campaign.view', 'content.viewPublic', 'content.create', 'content.editOwn',
+          'content.deleteOwn', 'characters.editOwn', 'characters.deleteOwn', 'maps.view',
           'tokens.moveOwn', 'combat.act', 'dice.roll', 'chat.read', 'chat.send', 'reports.view'
         ])
         || (role == 'spectator' && permission in [
@@ -183,7 +183,13 @@ service cloud.firestore {
       return hasCampaignScope(oldData)
         ? signedIn()
           && hasActiveMembership(oldData.campaignId)
-          && hasCampaignPermission(oldData.campaignId, 'content.edit')
+          && (
+            hasCampaignPermission(oldData.campaignId, 'content.edit')
+            || (
+              oldData.createdBy == request.auth.uid
+              && hasCampaignPermission(oldData.campaignId, 'content.editOwn')
+            )
+          )
           && newData.campaignId == oldData.campaignId
           && newData.ownerId == oldData.ownerId
           && newData.createdBy == oldData.createdBy
@@ -196,7 +202,13 @@ service cloud.firestore {
       return hasCampaignScope(data)
         ? signedIn()
           && hasActiveMembership(data.campaignId)
-          && hasCampaignPermission(data.campaignId, 'content.delete')
+          && (
+            hasCampaignPermission(data.campaignId, 'content.delete')
+            || (
+              data.createdBy == request.auth.uid
+              && hasCampaignPermission(data.campaignId, 'content.deleteOwn')
+            )
+          )
         : signedIn() && data.ownerId == request.auth.uid;
     }
 
@@ -507,7 +519,13 @@ service cloud.firestore {
       return signedIn()
         && hasCampaignScope(oldData)
         && hasActiveMembership(oldData.campaignId)
-        && hasCampaignPermission(oldData.campaignId, 'content.edit')
+        && (
+          hasCampaignPermission(oldData.campaignId, 'content.edit')
+          || (
+            oldData.createdBy == request.auth.uid
+            && hasCampaignPermission(oldData.campaignId, 'content.editOwn')
+          )
+        )
         && newData.campaignId == oldData.campaignId
         && newData.ownerId == oldData.ownerId
         && newData.createdBy == oldData.createdBy
