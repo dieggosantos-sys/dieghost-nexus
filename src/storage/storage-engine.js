@@ -64,6 +64,6 @@ export function createStorageObjectPath({
   if (!validId(uniqueId)) throw new TypeError("Identificador único de arquivo inválido.");
   const safeName = sanitizeStorageName(fileName);
   return campaignId
-    ? `campaigns/${campaignId}/${category}/${uniqueId}_${safeName}`
+    ? `campaigns/${campaignId}/users/${userId}/${category}/${uniqueId}_${safeName}`
     : `users/${userId}/${category}/${uniqueId}_${safeName}`;
 }
