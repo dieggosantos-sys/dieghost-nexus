@@ -13,7 +13,7 @@ const imageUrl = value => {
     return ["http:", "https:"].includes(url.protocol) ? url.href : "";
   } catch { return ""; }
 };
-const CSS = ".dn-board{color:#f5f3ff}.dn-board *{box-sizing:border-box}.dn-board-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}.dn-board-head h2{font-size:21px;margin:0 0 6px}.dn-board-muted{color:#a5a2bb;font-size:12px;line-height:1.6}.dn-board-toolbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:15px 0}.dn-board-toolbar select,.dn-board-toolbar button,.dn-board-panel button{padding:10px 12px;border:1px solid #ffffff20;border-radius:8px;background:#211f32;color:white;font-size:12px}.dn-board-toolbar button,.dn-board-panel button{cursor:pointer}.dn-board-wrap{width:100%;overflow:auto;padding:10px;border:1px solid #ffffff18;border-radius:12px;background:#0b0b13}.dn-board-canvas{position:relative;width:100%;min-width:420px;max-height:75vh;overflow:hidden;border-radius:8px;background:#27243a;touch-action:pan-x pan-y}.dn-board-background,.dn-board-grid{position:absolute;inset:0;pointer-events:none}.dn-board-grid{opacity:.35}.dn-board-token{position:absolute;z-index:2;display:grid;place-items:center;padding:0;border:2px solid white;border-radius:50%;color:white;cursor:grab;touch-action:none;transform:translate(-50%,-50%);overflow:hidden;box-shadow:0 3px 12px #0009;font-size:22px}.dn-board-token:active{cursor:grabbing}.dn-board-token.locked{cursor:not-allowed;border-style:dashed}.dn-board-token img{width:100%;height:100%;object-fit:cover}.dn-board-panel{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:12px;padding:12px;border:1px solid #ffffff15;border-radius:9px;background:#191927;color:#d8d1ed;font-size:12px}.dn-board-empty{padding:30px 18px;text-align:center;border:1px dashed #ffffff25;border-radius:10px;color:#aaa5bf;font-size:12px;line-height:1.7}.dn-board-status{font-size:11px;color:#bda5ff;margin-left:auto}.dn-board-layers{margin:10px 0;padding:10px 12px;border:1px solid #ffffff18;border-radius:9px;background:#151522;color:#e7e2f5;font-size:12px}.dn-board-layers summary{cursor:pointer;font-weight:700}.dn-board-layer-list{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}.dn-board-layer-list label{display:flex;align-items:center;gap:6px;color:#c9c4dd}.dn-board-layer-list input{accent-color:#9670ff}.dn-board-layer-manager{display:grid;gap:8px;margin-top:12px}.dn-board-layer-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:8px;border:1px solid #ffffff12;border-radius:8px;background:#201e30}.dn-board-layer-row label{display:flex;align-items:center;gap:6px;flex:1;min-width:140px}.dn-board-layer-row strong{overflow:hidden;text-overflow:ellipsis}.dn-board-layer-row small{color:#aaa5bf}.dn-board-layer-row button,.dn-board-layer-add button{padding:6px 9px;border:1px solid #ffffff20;border-radius:6px;background:#302b46;color:#fff;cursor:pointer;font-size:11px}.dn-board-layer-add{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.dn-board-fog-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0;padding:10px 12px;border:1px solid #ffffff18;border-radius:9px;background:#151522;color:#e7e2f5;font-size:12px}.dn-board-fog-tools label{display:flex;align-items:center;gap:6px}.dn-board-fog-tools input,.dn-board-fog-tools select,.dn-board-fog-tools button{max-width:120px;padding:7px;border:1px solid #ffffff25;border-radius:7px;background:#211f32;color:white}.dn-board-fog-tools button{cursor:pointer}.dn-board-fog-grid{position:absolute;inset:0;z-index:1;display:grid;pointer-events:none}.dn-board-fog-cell{min-width:0;min-height:0;padding:0;border:1px solid #ffffff0c;background:#080812e8;pointer-events:auto;cursor:crosshair}.dn-board-fog-cell.revealed{background:transparent;border-color:transparent}.dn-board-fog-cell:focus-visible{outline:2px solid #bda5ff;outline-offset:-2px}.dn-board-fog-stats{color:#bda5ff;margin-left:auto}.dn-board-region{position:absolute;z-index:1;pointer-events:auto;cursor:move;touch-action:none;border:2px dashed;display:grid;place-items:center;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000}.dn-board-point{position:absolute;z-index:2;transform:translate(-50%,-50%);touch-action:none;display:grid;place-items:center;min-width:30px;height:30px;padding:3px;border:1px solid #fff;border-radius:50%;background:#29243dcc;color:#fff;cursor:pointer;box-shadow:0 2px 8px #0009}.dn-board-point span{position:absolute;top:32px;left:50%;transform:translateX(-50%);padding:3px 6px;border-radius:4px;background:#111c;color:#fff;font-size:10px;white-space:nowrap;pointer-events:none}";
+const CSS = ".dn-board{color:#f5f3ff}.dn-board *{box-sizing:border-box}.dn-board-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}.dn-board-head h2{font-size:21px;margin:0 0 6px}.dn-board-muted{color:#a5a2bb;font-size:12px;line-height:1.6}.dn-board-toolbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:15px 0}.dn-board-toolbar select,.dn-board-toolbar button,.dn-board-panel button{padding:10px 12px;border:1px solid #ffffff20;border-radius:8px;background:#211f32;color:white;font-size:12px}.dn-board-toolbar button,.dn-board-panel button{cursor:pointer}.dn-board-wrap{width:100%;overflow:auto;padding:10px;border:1px solid #ffffff18;border-radius:12px;background:#0b0b13}.dn-board-canvas{position:relative;width:100%;min-width:420px;max-height:75vh;overflow:hidden;border-radius:8px;background:#27243a;touch-action:pan-x pan-y}.dn-board-coordinates{position:absolute;z-index:20;top:8px;right:8px;padding:5px 8px;border:1px solid #ffffff30;border-radius:6px;background:#10101dcc;color:#fff;font:11px/1.2 monospace;pointer-events:none}.dn-board-background,.dn-board-grid{position:absolute;inset:0;pointer-events:none}.dn-board-grid{opacity:.35}.dn-board-token{position:absolute;z-index:2;display:grid;place-items:center;padding:0;border:2px solid white;border-radius:50%;color:white;cursor:grab;touch-action:none;transform:translate(-50%,-50%);overflow:hidden;box-shadow:0 3px 12px #0009;font-size:22px}.dn-board-token:active{cursor:grabbing}.dn-board-token.locked{cursor:not-allowed;border-style:dashed}.dn-board-token img{width:100%;height:100%;object-fit:cover}.dn-board-panel{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:12px;padding:12px;border:1px solid #ffffff15;border-radius:9px;background:#191927;color:#d8d1ed;font-size:12px}.dn-board-empty{padding:30px 18px;text-align:center;border:1px dashed #ffffff25;border-radius:10px;color:#aaa5bf;font-size:12px;line-height:1.7}.dn-board-status{font-size:11px;color:#bda5ff;margin-left:auto}.dn-board-layers{margin:10px 0;padding:10px 12px;border:1px solid #ffffff18;border-radius:9px;background:#151522;color:#e7e2f5;font-size:12px}.dn-board-layers summary{cursor:pointer;font-weight:700}.dn-board-layer-list{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}.dn-board-layer-list label{display:flex;align-items:center;gap:6px;color:#c9c4dd}.dn-board-layer-list input{accent-color:#9670ff}.dn-board-layer-manager{display:grid;gap:8px;margin-top:12px}.dn-board-layer-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:8px;border:1px solid #ffffff12;border-radius:8px;background:#201e30}.dn-board-layer-row label{display:flex;align-items:center;gap:6px;flex:1;min-width:140px}.dn-board-layer-row strong{overflow:hidden;text-overflow:ellipsis}.dn-board-layer-row small{color:#aaa5bf}.dn-board-layer-row button,.dn-board-layer-add button{padding:6px 9px;border:1px solid #ffffff20;border-radius:6px;background:#302b46;color:#fff;cursor:pointer;font-size:11px}.dn-board-layer-add{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.dn-board-fog-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0;padding:10px 12px;border:1px solid #ffffff18;border-radius:9px;background:#151522;color:#e7e2f5;font-size:12px}.dn-board-fog-tools label{display:flex;align-items:center;gap:6px}.dn-board-fog-tools input,.dn-board-fog-tools select,.dn-board-fog-tools button{max-width:120px;padding:7px;border:1px solid #ffffff25;border-radius:7px;background:#211f32;color:white}.dn-board-fog-tools button{cursor:pointer}.dn-board-fog-grid{position:absolute;inset:0;z-index:1;display:grid;pointer-events:none}.dn-board-fog-cell{min-width:0;min-height:0;padding:0;border:1px solid #ffffff0c;background:#080812e8;pointer-events:auto;cursor:crosshair}.dn-board-fog-cell.revealed{background:transparent;border-color:transparent}.dn-board-fog-cell:focus-visible{outline:2px solid #bda5ff;outline-offset:-2px}.dn-board-fog-stats{color:#bda5ff;margin-left:auto}.dn-board-region{position:absolute;z-index:1;pointer-events:auto;cursor:move;touch-action:none;border:2px dashed;display:grid;place-items:center;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000}.dn-board-point{position:absolute;z-index:2;transform:translate(-50%,-50%);touch-action:none;display:grid;place-items:center;min-width:30px;height:30px;padding:3px;border:1px solid #fff;border-radius:50%;background:#29243dcc;color:#fff;cursor:pointer;box-shadow:0 2px 8px #0009}.dn-board-point span{position:absolute;top:32px;left:50%;transform:translateX(-50%);padding:3px 6px;border-radius:4px;background:#111c;color:#fff;font-size:10px;white-space:nowrap;pointer-events:none}";
 
 export function mountBoard({ container, user } = {}) {
   if (!(container instanceof HTMLElement) || !user?.uid) {
@@ -127,7 +127,7 @@ export function mountBoard({ container, user } = {}) {
       '<div class="dn-board-fog-tools"><label><input type="checkbox" id="dnFogEnabled" ' + (fog.enabled ? "checked" : "") + '> Fog of War</label><label>Ferramenta <select id="dnFogMode"><option value="reveal">Revelar</option><option value="hide">Ocultar</option></select></label><label>Raio <input id="dnFogRadius" type="number" min="0" max="100000" step="25" value="0"></label><button type="button" id="dnFogRevealAll">Revelar tudo</button><button type="button" id="dnFogReset">Ocultar tudo</button><span class="dn-board-fog-stats">' + fogStats.percentage + '% revelado</span></div>' +
       '<div class="dn-board-wrap"><div class="dn-board-canvas" id="dnBoardCanvas" style="aspect-ratio:' + map.dimensions.width + '/' + map.dimensions.height + ';">' +
       '<div class="dn-board-background" style="display:' + (isLayerVisible("background") ? "block" : "none") + ';opacity:' + layerOpacity("background") + ';z-index:' + layerZIndex("background", 0) + ';background-color:' + color(map.background?.color) + ';background-image:' + (image ? 'url("' + image + '")' : "none") + ';background-size:' + (["contain","cover","fill"].includes(map.background?.fit) ? map.background.fit : "contain") + ';background-position:center;background-repeat:no-repeat"></div>' +
-      '<div class="dn-board-grid" style="' + gridStyle + '"></div>' + regionMarkup + pointMarkup +
+      '<div class="dn-board-grid" style="' + gridStyle + '"></div><div id="dnBoardCoordinates" class="dn-board-coordinates" style="display:' + (map.settings?.showCoordinates ? "block" : "none") + '">X: 0 · Y: 0</div>' + regionMarkup + pointMarkup +
       '<div class="dn-board-fog-grid" style="grid-template-columns:repeat(' + fog.columns + ',minmax(0,1fr));grid-template-rows:repeat(' + fog.rows + ',minmax(0,1fr));display:' + (fogVisible ? "grid" : "none") + ';opacity:' + layerOpacity("fog") + ';z-index:' + layerZIndex("fog", 3) + ';">' + fogCells + '</div>' +
       boardTokens.map(token => {
         const size = Math.max(24, Math.min(100, Number(token.size) || 50));
@@ -307,7 +307,7 @@ export function mountBoard({ container, user } = {}) {
     root.querySelectorAll("[data-map-point]").forEach(button => {
       let drag = null;
       button.addEventListener("pointerdown", event => {
-        if (event.button !== 0) return;
+        if (event.button !== 0 || !map.settings?.allowMovement) return;
         const point = (maps.get(map.id)?.points || []).find(item => item.id === button.dataset.mapPoint);
         if (!point) return;
         event.preventDefault();
@@ -367,7 +367,7 @@ export function mountBoard({ container, user } = {}) {
       if (!region) return;
       let regionDrag = null;
       element.addEventListener("pointerdown", event => {
-        if (event.button !== 0) return;
+        if (event.button !== 0 || !map.settings?.allowMovement) return;
         event.preventDefault();
         element.setPointerCapture(event.pointerId);
         regionDrag = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, origin: { ...region.position }, moved: false };
@@ -418,6 +418,18 @@ export function mountBoard({ container, user } = {}) {
       });
     });
     const canvas = root.querySelector("#dnBoardCanvas");
+    canvas.addEventListener("pointermove", event => {
+      if (map.settings?.showCoordinates === false) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.max(0, Math.min(map.dimensions.width, (event.clientX - rect.left) / rect.width * map.dimensions.width));
+      const y = Math.max(0, Math.min(map.dimensions.height, (event.clientY - rect.top) / rect.height * map.dimensions.height));
+      const coordinateLabel = root.querySelector("#dnBoardCoordinates");
+      if (coordinateLabel) coordinateLabel.textContent = "X: " + Math.round(x) + " · Y: " + Math.round(y);
+    });
+    canvas.addEventListener("pointerleave", () => {
+      const coordinateLabel = root.querySelector("#dnBoardCoordinates");
+      if (coordinateLabel) coordinateLabel.textContent = "X: 0 · Y: 0";
+    });
     canvas.querySelectorAll("[data-token]").forEach(element => {
       element.addEventListener("keydown", event => {
         const directions = {
@@ -430,7 +442,7 @@ export function mountBoard({ container, user } = {}) {
         if (!direction) return;
 
         const token = tokens.get(element.dataset.token);
-        if (!token || token.locked) return;
+        if (!map.settings?.allowMovement || !token || token.locked) return;
 
         event.preventDefault();
         const step = grid.enabled ? gridSize : 10;
@@ -458,7 +470,7 @@ export function mountBoard({ container, user } = {}) {
         if (!token) return;
         selectedTokenId = token.id;
         showTokenPanel(token);
-        if (token.locked) return;
+        if (!map.settings?.allowMovement || token.locked) return;
         event.preventDefault();
         element.setPointerCapture(event.pointerId);
         element._dnDrag = {
