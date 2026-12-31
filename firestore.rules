@@ -455,7 +455,8 @@ service cloud.firestore {
         // function using the Admin SDK and a Firestore transaction.
         allow update: if signedIn()
           && canManageMembers(campaignId)
-          && resource.data.createdBy == request.auth.uid
+          && (resource.data.createdBy == request.auth.uid
+            || canManageRoles(campaignId))
           && resource.data.status == 'active'
           && request.resource.data.status == 'revoked'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
