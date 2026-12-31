@@ -169,7 +169,7 @@ function getDisplayName(user) {
   return user?.displayName || user?.email?.split("@")[0] || "Aventureiro";
 }
 function getInitials(name) {
-  return String(name || "DG").trim().split(/\\s+/).slice(0,2).map(part=>part[0]||"").join("").toUpperCase() || "DG";
+  return String(name || "DG").trim().split(/\s+/).slice(0,2).map(part=>part[0]||"").join("").toUpperCase() || "DG";
 }
 function injectStyles() {
   if (document.getElementById("dn-dashboard-styles")) return;
