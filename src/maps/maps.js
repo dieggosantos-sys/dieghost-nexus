@@ -951,7 +951,7 @@ export function importMap(json) {
    USER INTERFACE
 ====================================================== */
 
-export function mountMaps({ container, user = null, onSelectMap = null }) {
+export function mountMaps({ container, user = null, onSelectMap = null, initialSelectedMapId = null }) {
   if (!container) {
     throw new Error("Container não encontrado.");
   }
@@ -1357,6 +1357,15 @@ export function mountMaps({ container, user = null, onSelectMap = null }) {
   });
 
   render();
+
+  if (initialSelectedMapId) {
+    const initialMap = collection.get(initialSelectedMapId);
+    if (initialMap && (!user?.uid || initialMap.ownerId === user.uid)) {
+      selectedMapId = initialMap.id;
+      onSelectMap?.(initialMap);
+      render();
+    }
+  }
 
   return {
     getMaps: () => collection.getAll({
