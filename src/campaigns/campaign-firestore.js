@@ -48,7 +48,19 @@ const cleanId = value => {
 };
 const memberRef = (campaignId, userId) =>
   doc(db, CAMPAIGNS, cleanId(campaignId), "members", cleanId(userId));
+const participantRef = (campaignId, userId) =>
+  doc(db, CAMPAIGNS, cleanId(campaignId), "participants", cleanId(userId));
 const campaignRef = campaignId => doc(db, CAMPAIGNS, cleanId(campaignId));
+
+function participantRecord(membership) {
+  return {
+    campaignId: membership.campaignId,
+    userId: membership.userId,
+    role: membership.role,
+    status: membership.status,
+    updatedAt: serverTimestamp()
+  };
+}
 const invitationCollection = campaignId =>
   collection(db, CAMPAIGNS, cleanId(campaignId), "invitations");
 const invitationRef = (campaignId, invitationId) =>
@@ -127,6 +139,7 @@ export async function createCampaignWithOwner(data, user) {
     ownerId: userId,
     createdBy: userId
   });
+  batch.set(participantRef(newCampaignRef.id, userId), participantRecord(ownerMembership));
   await batch.commit();
   return { id: newCampaignRef.id, ...campaignDocument };
 }
@@ -139,18 +152,24 @@ export async function ensureOwnerMembership(campaignId, userId) {
     const campaign = requireSnapshot(campaignSnapshot, "Campanha não encontrada.");
     if (campaign.ownerId !== userId) return;
     const ownerRef = memberRef(campaignId, userId);
-    const ownerSnapshot = await transaction.get(ownerRef);
-    if (ownerSnapshot.exists()) return;
-    const membership = createMembership({
-      campaignId,
-      userId,
-      role: "owner"
-    });
-    transaction.set(ownerRef, {
-      ...membership,
-      ownerId: userId,
-      createdBy: userId
-    });
+    const directoryRef = participantRef(campaignId, userId);
+    const [ownerSnapshot, directorySnapshot] = await Promise.all([
+      transaction.get(ownerRef),
+      transaction.get(directoryRef)
+    ]);
+    const membership = ownerSnapshot.exists()
+      ? normalizeStoredMember(ownerSnapshot.data(), campaignId, userId)
+      : createMembership({ campaignId, userId, role: "owner" });
+    if (!ownerSnapshot.exists()) {
+      transaction.set(ownerRef, {
+        ...membership,
+        ownerId: userId,
+        createdBy: userId
+      });
+    }
+    if (!directorySnapshot.exists()) {
+      transaction.set(directoryRef, participantRecord(membership));
+    }
   });
 }
 
@@ -186,9 +205,9 @@ export async function listCampaignParticipants(campaignId, userId) {
   if (!actorSnapshot.exists()) throw new Error("Você não participa desta campanha.");
   const actor = normalizeStoredMember(actorSnapshot.data(), campaignId, userId);
   if (actor.status !== "active") throw new Error("Sua participação nesta campanha está suspensa.");
-  const snapshot = await getDocs(collection(db, CAMPAIGNS, campaignId, "members"));
+  const snapshot = await getDocs(collection(db, CAMPAIGNS, campaignId, "participants"));
   return snapshot.docs
-    .map(item => normalizeStoredMember(item.data(), campaignId, item.id))
+    .map(item => ({ userId: item.id, ...item.data() }))
     .filter(member => member.status === "active")
     .map(member => ({
       userId: member.userId,
@@ -217,6 +236,7 @@ export async function changeCampaignMemberRole(campaignId, actorId, targetId, ro
       overrides: next.overrides,
       updatedAt: serverTimestamp()
     });
+    transaction.set(participantRef(campaignId, targetId), participantRecord(next));
   });
 }
 
@@ -235,6 +255,7 @@ export async function changeCampaignMemberStatus(campaignId, actorId, targetId, 
       status: next.status,
       updatedAt: serverTimestamp()
     });
+    transaction.set(participantRef(campaignId, targetId), participantRecord(next));
   });
 }
 
@@ -249,6 +270,7 @@ export async function removeCampaignMember(campaignId, actorId, targetId) {
     const target = normalizeStoredMember(targetSnapshot.data(), campaignId, targetId);
     removeMembership([actor, target], actorId, targetId);
     transaction.delete(memberRef(campaignId, targetId));
+    transaction.delete(participantRef(campaignId, targetId));
   });
 }
 
