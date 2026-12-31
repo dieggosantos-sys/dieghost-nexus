@@ -4,7 +4,7 @@ import {
 import { db } from "../firebase/config.js";
 import {
   advanceWorldTime, createWorldCalendar, createWorldDate,
-  formatWorldDate, getWorldSeason, getWorldWeekday, validateWorldCalendar
+  formatWorldDate, getDaysInWorldMonth, getWorldSeason, getWorldWeekday, validateWorldCalendar
 } from "./calendar-engine.js";
 
 const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -49,7 +49,7 @@ export function mountCalendar({container,user}={}){
       const validation=validateWorldCalendar(data);if(!validation.valid){notify(validation.errors.join(" "),true);return;}
       try{
         const stored={name:data.name,epochName:data.epochName,months:data.months,weekdays:data.weekdays,seasons:data.seasons,leapYearEvery:data.leapYearEvery,leapMonthIndex:data.leapMonthIndex,leapDays:data.leapDays,hoursPerDay:data.hoursPerDay,minutesPerHour:data.minutesPerHour,ownerId:user.uid,updatedAt:serverTimestamp()};
-        if(calendar){const existing=calendars.find(item=>item.id===calendar.id);if(!existing||existing.ownerId!==user.uid)throw new Error("Você não pode editar este calendário.");await updateDoc(doc(db,"campaignCalendars",calendar.id),stored);calendars=calendars.map(item=>item.id===calendar.id?{...data,id:item.id,ownerId:user.uid}:item);selectedId=calendar.id;}
+        if(calendar){const existing=calendars.find(item=>item.id===calendar.id);if(!existing||existing.ownerId!==user.uid)throw new Error("Você não pode editar este calendário.");await updateDoc(doc(db,"campaignCalendars",calendar.id),stored);calendars=calendars.map(item=>item.id===calendar.id?{...data,id:item.id,ownerId:user.uid}:item);selectedId=calendar.id;if(currentDate){const monthIndex=Math.min(currentDate.monthIndex,data.months.length-1);const maxDay=getDaysInWorldMonth(data,currentDate.year,monthIndex);currentDate=createWorldDate(data,{...currentDate,monthIndex,day:Math.min(currentDate.day,maxDay),hour:Math.min(currentDate.hour,data.hoursPerDay-1),minute:Math.min(currentDate.minute,data.minutesPerHour-1)});}}
         else{const reference=await addDoc(collection(db,"campaignCalendars"),{...stored,createdAt:serverTimestamp()});calendars.push({...data,id:reference.id,ownerId:user.uid});selectedId=reference.id;currentDate=createWorldDate(data);}
         render();notify("Calendário salvo.");
       }catch(error){notify(error.message,true);}
