@@ -4,7 +4,7 @@ Plataforma modular de mesa virtual e criação de RPG, construída com JavaScrip
 
 ## Estrutura atual
 - Autenticação Firebase
-- Campanhas, personagens, planejamento e ciclo de vida de sessões, agenda, presença, anotações privadas, convites, cargos e permissões granulares (motor de política local pronto para integração com regras do Firestore)
+- Campanhas, personagens, planejamento e ciclo de vida de sessões, agenda, presença, anotações privadas, diário de campanha, capítulos, lore, pistas, segredos e pesquisa de conteúdo, convites, cargos e permissões granulares (motor de política local pronto para integração com regras do Firestore)
 - Motor universal de dados e presets personalizados
 - Combate, progressão, efeitos, condições e status
 - Motor declarativo de regras
