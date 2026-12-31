@@ -24,11 +24,21 @@ service firebase.storage {
       return activeMember(campaignId)
         && (
           firestore.get(memberPath(campaignId, request.auth.uid)).data.role
-            in ['owner', 'gm', 'co_gm']
+            in ['owner', 'gm', 'co_gm', 'player']
           || firestore.get(memberPath(campaignId, request.auth.uid)).data
             .get('overrides', {}).get('library.manage', false) == true
           || firestore.get(memberPath(campaignId, request.auth.uid)).data
             .get('overrides', {}).get('content.create', false) == true
+        );
+    }
+
+    function canDeleteCampaignFile(campaignId) {
+      return activeMember(campaignId)
+        && (
+          firestore.get(memberPath(campaignId, request.auth.uid)).data.role
+            in ['owner', 'gm', 'co_gm']
+          || firestore.get(memberPath(campaignId, request.auth.uid)).data
+            .get('overrides', {}).get('library.manage', false) == true
         );
     }
 
@@ -63,7 +73,7 @@ service firebase.storage {
       allow read: if activeMember(campaignId);
       allow create, update: if canUploadToCampaign(campaignId)
         && validFile();
-      allow delete: if canUploadToCampaign(campaignId);
+      allow delete: if canDeleteCampaignFile(campaignId);
     }
 
     match /{allPaths=**} {
