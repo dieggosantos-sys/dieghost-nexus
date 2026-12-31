@@ -57,7 +57,7 @@ function normalizeUserReveals(value, columns, rows) {
   for (const [userId, keys] of Object.entries(value).slice(0, 200)) {
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(userId) || !Array.isArray(keys)) continue;
     result[userId] = [...new Set(keys.filter(key =>
-      typeof key === "string" && /^\\d+:\\d+$/.test(key) &&
+      typeof key === "string" && /^\d+:\d+$/.test(key) &&
       Number(key.split(":")[0]) < columns &&
       Number(key.split(":")[1]) < rows
     ))].slice(0, FOG_LIMITS.maxCells);
