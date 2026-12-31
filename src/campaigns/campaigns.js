@@ -1,19 +1,12 @@
 
-import {
-  collection,
-  getDocs,
-  query,
-  where
-} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-
-import { db } from "../firebase/config.js";
-import {
+ import {
   createCampaignWithOwner,
   updateCampaignForOwner,
   archiveCampaign,
   acceptCampaignInvitation
 } from "./campaign-firestore.js";
 import { mountCampaignMembers } from "./campaign-members-ui.js";
+import { listCampaignsForUser } from "./campaign-firestore.js";
 
 /**
  * DieGhost Nexus
@@ -436,7 +429,10 @@ function getFormHTML(campaign = null) {
   `;
 }
 
-function renderCampaignCard(campaign) {
+function renderCampaignCard(campaign, userId) {
+  const isOwner = campaign.ownerId === userId;
+  const role = campaign.membershipRole || (isOwner ? "owner" : "player");
+  const canManage = ["owner", "gm", "co_gm"].includes(role);
   return `
     <article class="dn-campaign-card">
       <h3>${escapeHTML(campaign.name)}</h3>
@@ -454,6 +450,9 @@ function renderCampaignCard(campaign) {
 
         <span class="dn-campaign-tag">
           ${escapeHTML(getVisibilityLabel(campaign.visibility))}
+        </span>
+        <span class="dn-campaign-tag">
+          ${escapeHTML(({ owner: "Proprietário", gm: "Mestre", co_gm: "Co-mestre", player: "Jogador", spectator: "Espectador" })[role] || role)}
         </span>
       </div>
 
@@ -473,26 +472,11 @@ function renderCampaignCard(campaign) {
       </p>
 
       <div class="dn-campaign-actions">
-        <button
-          class="dn-campaign-secondary"
-          type="button"
-          data-action="manage"
-          data-id="${escapeHTML(campaign.id)}"
-        >Gerenciar membros</button>
-
-        <button
-          class="dn-campaign-secondary"
-          type="button"
-          data-action="edit"
-          data-id="${escapeHTML(campaign.id)}"
-        >✎ Editar</button>
-
-        <button
-          class="dn-campaign-danger"
-          type="button"
-          data-action="delete"
-          data-id="${escapeHTML(campaign.id)}"
-        >Excluir</button>
+        ${canManage ? `<button class="dn-campaign-secondary" type="button" data-action="manage" data-id="${escapeHTML(campaign.id)}">Gerenciar membros</button>` : ""}
+        ${isOwner ? `
+          <button class="dn-campaign-secondary" type="button" data-action="edit" data-id="${escapeHTML(campaign.id)}">✎ Editar</button>
+          <button class="dn-campaign-danger" type="button" data-action="delete" data-id="${escapeHTML(campaign.id)}">Arquivar</button>
+        ` : ""}
       </div>
     </article>
   `;
@@ -522,8 +506,6 @@ export function mountCampaigns({ container, user } = {}) {
   let destroyed = false;
   let loading = false;
   let memberManager = null;
-
-  const campaignCollection = collection(db, COLLECTION);
 
   function render() {
     if (destroyed) return;
@@ -557,7 +539,7 @@ export function mountCampaigns({ container, user } = {}) {
             ? '<div class="dn-campaign-loading">Carregando campanhas...</div>'
             : campaigns.length
               ? `<div class="dn-campaign-list">
-                  ${campaigns.map(renderCampaignCard).join("")}
+                  ${campaigns.map(campaign => renderCampaignCard(campaign, user.uid)).join("")}
                 </div>`
               : `<div class="dn-campaign-empty">
                   <div style="font-size:32px;margin-bottom:12px">⚔</div>
@@ -633,7 +615,9 @@ export function mountCampaigns({ container, user } = {}) {
 
   function manageCampaign(id) {
     const campaign = campaigns.find(item => item.id === id);
-    if (!campaign || campaign.ownerId !== user.uid) {
+    if (!campaign || !["owner", "gm", "co_gm"].includes(
+      campaign.membershipRole || (campaign.ownerId === user.uid ? "owner" : "player")
+    )) {
       showMessage("Campanha não encontrada ou sem permissão.");
       return;
     }
@@ -764,7 +748,7 @@ export function mountCampaigns({ container, user } = {}) {
     }
 
     const confirmed = window.confirm(
-      `Deseja realmente excluir a campanha "${campaign.name}"? Essa ação não poderá ser desfeita.`
+      `Deseja arquivar a campanha "${campaign.name}"? Os dados serão preservados e ela poderá ser restaurada futuramente.`
     );
 
     if (!confirmed) return;
@@ -827,26 +811,9 @@ export function mountCampaigns({ container, user } = {}) {
     render();
 
     try {
-      const campaignQuery = query(
-        campaignCollection,
-        where("ownerId", "==", user.uid)
-      );
-
-      const snapshot = await getDocs(campaignQuery);
+      campaigns = await listCampaignsForUser(user.uid);
 
       if (destroyed) return;
-
-      campaigns = snapshot.docs.map(item => ({
-        id: item.id,
-        ...item.data()
-      })).filter(item => item.status !== "archived");
-
-      campaigns.sort((a, b) => {
-        const dateA = a.createdAt?.toMillis?.() || 0;
-        const dateB = b.createdAt?.toMillis?.() || 0;
-
-        return dateB - dateA;
-      });
 
       loading = false;
       render();
