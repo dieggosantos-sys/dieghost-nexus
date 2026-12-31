@@ -4,7 +4,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { db } from "../firebase/config.js";
 import {
-  createRandomTable, drawRandomTable, exportRandomTable,
+  createRandomTable, drawRandomEntry, exportRandomTable,
   validateRandomTable
 } from "./random-table-engine.js";
 
@@ -22,6 +22,7 @@ export function mountRandomTables({ container, user } = {}) {
     document.head.append(style);
   }
   let tables = [], editingId = null, destroyed = false, busy = false, search = "";
+  const drawnByTable = new Map();
   const $ = selector => container.querySelector(selector);
   container.innerHTML = '<section class="dn-random"><header class="dn-random-head"><div><h2>Tabelas aleatórias</h2><p class="dn-random-muted">Crie sorteios ponderados para encontros, recompensas, rumores, eventos e descobertas.</p></div><button class="dn-random-btn dn-random-primary" data-act="new">＋ Nova tabela</button></header><div id="dnRandomEditor"></div><div id="dnRandomMessage" class="dn-random-message"></div><div class="dn-random-field"><label for="dnRandomSearch">Buscar tabelas</label><input id="dnRandomSearch" type="search" placeholder="Nome ou descrição..."></div><div id="dnRandomList" class="dn-random-list"></div></section>';
 
@@ -94,10 +95,18 @@ export function mountRandomTables({ container, user } = {}) {
     const table = tables.find(item => item.id === id);
     if (!table) return;
     try {
-      const draw = drawRandomTable(table, { rng: Math.random });
-      if (!draw.success) throw new Error("A tabela não possui resultados disponíveis.");
+      const alreadyDrawn = drawnByTable.get(id) || [];
+      let available = table.entries.filter(entry => Number(entry.weight) > 0 &&
+        (table.drawMode !== "without-replacement" || !alreadyDrawn.includes(entry.id)));
+      if (!available.length && table.drawMode === "without-replacement") {
+        drawnByTable.set(id, []);
+        available = table.entries.filter(entry => Number(entry.weight) > 0);
+        notify("Todos os resultados saíram. A tabela foi reiniciada.");
+      }
+      const result = drawRandomEntry(table, { entries: available }).entry;
+      if (table.drawMode === "without-replacement") drawnByTable.set(id, [...(drawnByTable.get(id) || []), result.id]);
       const target = container.querySelector('[data-result="' + id.replace(/["\\]/g, "") + '"]');
-      if (target) target.textContent = draw.result.result;
+      if (target) target.textContent = result.result;
     } catch (error) { notify(error.message, true); }
   }
 
