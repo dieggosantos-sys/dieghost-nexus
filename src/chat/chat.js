@@ -1,5 +1,6 @@
 import { listCampaignParticipants, listCampaignsForUser } from "../campaigns/campaign-firestore.js";
-import { app, db, firebaseConfigReady } from "../firebase/config.js";
+import { rollChatDice, CHAT_LIMITS } from "./chat-engine.js";
+import { db, firebaseConfigReady } from "../firebase/config.js";
 import {
   addDoc,
   collection,
@@ -15,10 +16,8 @@ import {
   where
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
-const MAX_MESSAGE_LENGTH = 4000;
-const MAX_HISTORY = 100;
-const MAX_DICE_COUNT = 20;
-const MAX_DIE_FACES = 1000;
+const MAX_MESSAGE_LENGTH = CHAT_LIMITS.messageLength;
+const MAX_HISTORY = CHAT_LIMITS.history;
 
 const STYLE = `
 .dn-chat{color:#f5f3ff;display:grid;gap:14px;min-height:520px}
@@ -69,54 +68,6 @@ function messageTime(value) {
   const date = value?.toDate?.() || (value instanceof Date ? value : null);
   if (!date || !Number.isFinite(date.getTime())) return "agora";
   return date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-}
-
-function parseDiceNotation(input) {
-  const match = /^\s*(\d{1,2})d(\d{1,4})([+-]\d{1,5})?\s*$/i.exec(input);
-  if (!match) throw new Error("Use o formato /roll 1d20, /roll 2d6+3 ou /roll 4d8-2.");
-  const count = Number(match[1]);
-  const faces = Number(match[2]);
-  const modifier = Number(match[3] || 0);
-  if (count < 1 || count > MAX_DICE_COUNT || faces < 2 || faces > MAX_DIE_FACES ||
-      Math.abs(modifier) > 10000) {
-    throw new RangeError("A rolagem permite até 20 dados, faces de 2 a 1000 e modificador até 10000.");
-  }
-  return { count, faces, modifier, notation: `${count}d${faces}${modifier ? (modifier > 0 ? "+" : "") + modifier : ""}` };
-}
-
-function secureInteger(max) {
-  if (!globalThis.crypto?.getRandomValues) {
-    throw new Error("O navegador não oferece um gerador seguro para rolagens.");
-  }
-  const range = 0x100000000;
-  const cutoff = Math.floor(range / max) * max;
-  const buffer = new Uint32Array(1);
-  let value;
-  do {
-    globalThis.crypto.getRandomValues(buffer);
-    value = buffer[0];
-  } while (value >= cutoff);
-  return (value % max) + 1;
-}
-
-export function rollChatDice(notation) {
-  const parsed = parseDiceNotation(notation);
-  const values = Array.from({ length: parsed.count }, () => secureInteger(parsed.faces));
-  const subtotal = values.reduce((sum, value) => sum + value, 0);
-  return {
-    notation: parsed.notation,
-    values,
-    modifier: parsed.modifier,
-    total: subtotal + parsed.modifier
-  };
-}
-
-async function getThreadId(campaignId, userA, userB) {
-  const ids = [userA, userB].sort();
-  const value = `${campaignId}\u0000${ids[0]}\u0000${ids[1]}`;
-  const bytes = new TextEncoder().encode(value);
-  const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
-  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function renderMessage(message, userId) {
