@@ -1,17 +1,19 @@
 
 import {
-  addDoc,
   collection,
-  deleteDoc,
-  doc,
   getDocs,
   query,
-  serverTimestamp,
-  updateDoc,
   where
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
 import { db } from "../firebase/config.js";
+import {
+  createCampaignWithOwner,
+  updateCampaignForOwner,
+  archiveCampaign,
+  acceptCampaignInvitation
+} from "./campaign-firestore.js";
+import { mountCampaignMembers } from "./campaign-members-ui.js";
 
 /**
  * DieGhost Nexus
@@ -474,6 +476,13 @@ function renderCampaignCard(campaign) {
         <button
           class="dn-campaign-secondary"
           type="button"
+          data-action="manage"
+          data-id="${escapeHTML(campaign.id)}"
+        >Gerenciar membros</button>
+
+        <button
+          class="dn-campaign-secondary"
+          type="button"
           data-action="edit"
           data-id="${escapeHTML(campaign.id)}"
         >✎ Editar</button>
@@ -512,6 +521,7 @@ export function mountCampaigns({ container, user } = {}) {
   let editingId = null;
   let destroyed = false;
   let loading = false;
+  let memberManager = null;
 
   const campaignCollection = collection(db, COLLECTION);
 
@@ -537,6 +547,10 @@ export function mountCampaigns({ container, user } = {}) {
         </div>
 
         <div id="dnCampaignFormArea"></div>
+        <div id="dnCampaignManagementArea"></div>
+        <div id="dnCampaignInviteArea">
+          ${renderPendingInvitation()}
+        </div>
 
         <div id="dnCampaignList">
           ${loading
@@ -570,6 +584,75 @@ export function mountCampaigns({ container, user } = {}) {
         showForm(campaign);
       }
     }
+  }
+
+  function getPendingInvitation() {
+    const url = new URL(window.location.href);
+    const campaignId = url.searchParams.get("dnCampaign") || "";
+    const invitationId = url.searchParams.get("dnInvite") || "";
+    const token = url.searchParams.get("dnToken") || "";
+    if (!campaignId || !invitationId || !token) return null;
+    if (campaignId.length > 128 || invitationId.length > 128 || token.length !== 64) return null;
+    return { campaignId, invitationId, token };
+  }
+
+  function renderPendingInvitation() {
+    const pending = getPendingInvitation();
+    if (!pending) return "";
+    return `
+      <div class="dn-campaign-form">
+        <h3>Convite para campanha</h3>
+        <p class="dn-campaign-muted">Você recebeu um convite para participar de uma campanha. Entre na sua conta e aceite para adicionar a campanha à sua lista.</p>
+        <button class="dn-campaign-primary" type="button" data-action="accept-invite">Aceitar convite</button>
+      </div>
+    `;
+  }
+
+  async function acceptPendingInvitation() {
+    const pending = getPendingInvitation();
+    const button = container.querySelector('[data-action="accept-invite"]');
+    if (!pending || !button) return;
+    button.disabled = true;
+    button.textContent = "Validando convite...";
+    try {
+      const result = await acceptCampaignInvitation({
+        ...pending,
+        userId: user.uid
+      });
+      const url = new URL(window.location.href);
+      ["dnCampaign", "dnInvite", "dnToken"].forEach(key => url.searchParams.delete(key));
+      window.history.replaceState(window.history.state, "", url.toString());
+      await refresh();
+      showMessage(`Convite aceito! Você entrou na campanha como ${result.role}.`, "success");
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = "Tentar novamente";
+      showMessage(error.message || "Não foi possível aceitar o convite.");
+    }
+  }
+
+  function manageCampaign(id) {
+    const campaign = campaigns.find(item => item.id === id);
+    if (!campaign || campaign.ownerId !== user.uid) {
+      showMessage("Campanha não encontrada ou sem permissão.");
+      return;
+    }
+    memberManager?.destroy?.();
+    memberManager = null;
+    const area = container.querySelector("#dnCampaignManagementArea");
+    const list = container.querySelector("#dnCampaignList");
+    if (!area || !list) return;
+    list.hidden = true;
+    memberManager = mountCampaignMembers({
+      container: area,
+      campaign,
+      user,
+      onBack() {
+        memberManager?.destroy?.();
+        memberManager = null;
+        list.hidden = false;
+      }
+    });
   }
 
   function showMessage(message, type = "error") {
@@ -635,22 +718,10 @@ export function mountCampaigns({ container, user } = {}) {
       message.textContent = "";
 
       if (editingId) {
-        const campaignRef = doc(db, COLLECTION, editingId);
-
-        await updateDoc(campaignRef, {
-          ...data,
-          updatedAt: serverTimestamp()
-        });
-
+        await updateCampaignForOwner(editingId, user.uid, data);
         showMessage("Campanha atualizada com sucesso!", "success");
       } else {
-        await addDoc(campaignCollection, {
-          ...data,
-          ownerId: user.uid,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        });
-
+        await createCampaignWithOwner(data, user);
         showMessage("Campanha criada com sucesso!", "success");
       }
 
@@ -699,9 +770,9 @@ export function mountCampaigns({ container, user } = {}) {
     if (!confirmed) return;
 
     try {
-      await deleteDoc(doc(db, COLLECTION, id));
+      await archiveCampaign(id, user.uid);
 
-      showMessage("Campanha excluída com sucesso!", "success");
+      showMessage("Campanha arquivada com sucesso. Os dados e o histórico foram preservados.", "success");
 
       if (editingId === id) {
         editingId = null;
@@ -737,6 +808,16 @@ export function mountCampaigns({ container, user } = {}) {
           deleteCampaign(button.dataset.id);
         });
       });
+
+    container.querySelectorAll('[data-action="manage"]')
+      .forEach(button => {
+        button.addEventListener("click", () => {
+          manageCampaign(button.dataset.id);
+        });
+      });
+
+    container.querySelector('[data-action="accept-invite"]')
+      ?.addEventListener("click", acceptPendingInvitation);
   }
 
   async function refresh() {
@@ -758,7 +839,7 @@ export function mountCampaigns({ container, user } = {}) {
       campaigns = snapshot.docs.map(item => ({
         id: item.id,
         ...item.data()
-      }));
+      })).filter(item => item.status !== "archived");
 
       campaigns.sort((a, b) => {
         const dateA = a.createdAt?.toMillis?.() || 0;
@@ -792,6 +873,8 @@ export function mountCampaigns({ container, user } = {}) {
 
     destroy() {
       destroyed = true;
+      memberManager?.destroy?.();
+      memberManager = null;
       campaigns = [];
       container.replaceChildren();
     }
