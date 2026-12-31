@@ -428,7 +428,24 @@ service cloud.firestore {
         }
 
         match /connections/{connectionId} {
-          allow get, list: if hasActiveMembership(campaignId)
+          allow get: if hasActiveMembership(campaignId)
+            && (
+              !exists(voiceConnectionPath(campaignId, roomId, connectionId))
+              || (
+                (
+                  resource.data.offerer == request.auth.uid
+                  || resource.data.answerer == request.auth.uid
+                )
+                && activeVoiceParticipant(
+                  campaignId, roomId, resource.data.offerer, resource.data.sessionId
+                )
+                && activeVoiceParticipant(
+                  campaignId, roomId, resource.data.answerer, resource.data.sessionId
+                )
+              )
+            );
+
+          allow list: if hasActiveMembership(campaignId)
             && (
               resource.data.offerer == request.auth.uid
               || resource.data.answerer == request.auth.uid
