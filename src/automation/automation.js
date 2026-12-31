@@ -78,12 +78,28 @@ function clone(value) {
 }
 
 function getPath(object, path) {
-  if (!path || typeof path !== "string") return undefined;
+  if (typeof path !== "string" || !path.trim()) return undefined;
 
-  return path.split(".").reduce((current, key) => {
-    if (current == null) return undefined;
-    return current[key];
+  const parts = path.split(".");
+  if (parts.length > 30 || parts.some(key =>
+    !key || ["__proto__", "prototype", "constructor"].includes(key)
+  )) return undefined;
+
+  return parts.reduce((current, key) => {
+    if (current == null || (typeof current !== "object" && typeof current !== "function")) {
+      return undefined;
+    }
+    return Object.hasOwn(current, key) ? current[key] : undefined;
   }, object);
+}
+
+function validatePropertyName(name) {
+  const value = String(name ?? "").trim();
+  if (!value || value.length > 100 ||
+      ["__proto__", "prototype", "constructor"].includes(value)) {
+    throw new Error("Nome de propriedade inválido.");
+  }
+  return value;
 }
 
 function setPath(object, path, value) {
@@ -229,9 +245,16 @@ export function createCondition(path, operator, value) {
     throw new Error("Operador de condição inválido.");
   }
 
+  if (typeof path !== "string" || !path.trim() || path.length > 300 ||
+      path.split(".").some(key =>
+        !key || ["__proto__", "prototype", "constructor"].includes(key)
+      )) {
+    throw new Error("Caminho de condição inválido.");
+  }
+
   return {
     id: createId(),
-    path,
+    path: path.trim(),
     operator,
     value
   };
@@ -399,7 +422,8 @@ export function executeAction(action, context = {}) {
       state.character ||= {};
       state.character.attributes ||= {};
 
-      state.character.attributes[params.name] = params.value;
+      const attributeName = validatePropertyName(params.name);
+      state.character.attributes[attributeName] = params.value;
 
       return { success: true };
     }
@@ -408,16 +432,17 @@ export function executeAction(action, context = {}) {
       state.character ||= {};
       state.character.attributes ||= {};
 
+      const attributeName = validatePropertyName(params.name);
       const current = ensureFinite(
-        state.character.attributes[params.name]
+        state.character.attributes[attributeName]
       );
 
-      state.character.attributes[params.name] =
+      state.character.attributes[attributeName] =
         current + ensureFinite(params.amount);
 
       return {
         success: true,
-        result: state.character.attributes[params.name]
+        result: state.character.attributes[attributeName]
       };
     }
 
@@ -459,6 +484,11 @@ export function executeAction(action, context = {}) {
 ===================================================== */
 
 export function runAutomation(automation, context = {}) {
+  const validation = validateAutomation(automation);
+  if (!validation.valid) {
+    throw new Error(validation.errors.join(" "));
+  }
+
   const rule = createAutomation(automation);
 
   if (!rule.enabled) {
