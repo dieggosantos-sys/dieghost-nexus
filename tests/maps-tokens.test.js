@@ -130,3 +130,11 @@ test("local collection storage is scoped, serializable and removable", () => {
     }
   }
 });
+
+
+test("default map layers keep tokens above the fog overlay", () => {
+  const map = createMap({ name: "Camada de teste" });
+  const tokensLayer = map.layers.find(layer => layer.type === "tokens");
+  const fogLayer = map.layers.find(layer => layer.type === "fog");
+  assert.ok(tokensLayer.zIndex > fogLayer.zIndex);
+});
