@@ -300,29 +300,33 @@ export function mountVoice({ container, user } = {}) {
       };
 
       const isOfferer = shouldInitiateOffer(user.uid, remoteUid);
-      peer.candidateUnsubscribe = onSnapshot(
-        query(candidateCollection, where("toUid", "==", user.uid), limit(100)),
-        snapshot => {
-          for (const item of snapshot.docs) {
-            if (peer.seenCandidates.has(item.id)) continue;
-            peer.seenCandidates.add(item.id);
-            const data = item.data();
-            if (data.fromUid !== remoteUid || !data.candidate) continue;
-            const candidate = new RTCIceCandidate(data.candidate);
-            if (pc.remoteDescription) {
-              pc.addIceCandidate(candidate).catch(() => {});
-            } else {
-              peer.pendingCandidates.push(candidate);
+      function watchPeerCandidates() {
+        if (peer.candidateUnsubscribe || destroyed) return;
+        peer.candidateUnsubscribe = onSnapshot(
+          query(candidateCollection, where("toUid", "==", user.uid), limit(100)),
+          snapshot => {
+            for (const item of snapshot.docs) {
+              if (peer.seenCandidates.has(item.id)) continue;
+              peer.seenCandidates.add(item.id);
+              const data = item.data();
+              if (data.fromUid !== remoteUid || !data.candidate) continue;
+              const candidate = new RTCIceCandidate(data.candidate);
+              if (pc.remoteDescription) {
+                pc.addIceCandidate(candidate).catch(() => {});
+              } else {
+                peer.pendingCandidates.push(candidate);
+              }
             }
+          },
+          error => {
+            if (!destroyed) setError(error.message || "Falha ao receber dados de conexão.");
           }
-        },
-        error => {
-          if (!destroyed) setError(error.message || "Falha ao receber dados de conexão.");
-        }
-      );
+        );
+      }
 
       peer.connectionUnsubscribe = onSnapshot(connectionRef, async snapshot => {
         if (destroyed || !peers.has(remoteUid) || !snapshot.exists()) return;
+        watchPeerCandidates();
         const data = snapshot.data();
         try {
           if (isOfferer) {
