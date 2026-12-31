@@ -70,3 +70,27 @@ test("board integrates persistent fog of war reveal and hide tools", () => {
   assert.match(source, /hideFogArea/);
   assert.match(source, /setFogCell/);
 });
+
+
+test("board renders saved map regions and points of interest", () => {
+  assert.match(source, /regionMarkup/);
+  assert.match(source, /pointMarkup/);
+  assert.match(source, /dn-board-region/);
+  assert.match(source, /dn-board-point/);
+  assert.match(source, /map\.regions/);
+  assert.match(source, /map\.points/);
+});
+
+test("board can create, edit and remove points of interest", () => {
+  assert.match(source, /dnBoardAddPoint/);
+  assert.match(source, /createPoint/);
+  assert.match(source, /data-map-point/);
+  assert.match(source, /contextmenu/);
+  assert.match(source, /maps\.update\(map\.id, \{ points \}\)/);
+});
+
+test("board can create positioned map regions", () => {
+  assert.match(source, /dnBoardAddRegion/);
+  assert.match(source, /createRegion/);
+  assert.match(source, /regions: \[\.\.\.\(current\.regions \|\| \[\]\), region\]/);
+});
