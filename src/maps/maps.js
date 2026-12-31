@@ -798,6 +798,24 @@ export function createMapCollection(initialMaps = [], onChange = () => {}) {
       return deleted;
     },
 
+    replaceAll(records, options = {}) {
+      if (!Array.isArray(records)) {
+        throw new TypeError("A coleção de mapas precisa ser uma lista.");
+      }
+      if (records.length > MAX_MAPS) {
+        throw new RangeError("A coleção excede o limite de mapas.");
+      }
+      const next = records.filter(map => validateMap(map).valid).map(clone);
+      const ids = new Set();
+      for (const map of next) {
+        if (ids.has(map.id)) throw new Error("Existem mapas com identificadores duplicados.");
+        ids.add(map.id);
+      }
+      maps = next;
+      if (options.persist === true) persist();
+      return maps.map(clone);
+    },
+
     clear() {
       maps = [];
       persist();
