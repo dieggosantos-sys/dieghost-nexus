@@ -61,7 +61,7 @@ test("storage object paths are scoped to users or campaigns and reject invalid i
       fileName: "regras.pdf",
       uniqueId: "file-2"
     }),
-    "campaigns/campaign-1/documents/file-2_regras.pdf"
+    "campaigns/campaign-1/users/user-1/documents/file-2_regras.pdf"
   );
   assert.throws(() => createStorageObjectPath({
     userId: "user/attacker",
