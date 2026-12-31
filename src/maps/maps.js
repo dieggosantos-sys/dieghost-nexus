@@ -143,25 +143,53 @@ export function snapCoordinate(value, gridSize, offset = 0) {
   ) * size + offset;
 }
 
+export function pixelToHex(position, grid) {
+  const size = Math.max(1, number(grid?.size, 50));
+  const x = number(position.x) - number(grid?.offsetX);
+  const y = number(position.y) - number(grid?.offsetY);
+  const flat = grid?.type === "hex_vertical";
+  const q = flat ? (2 / 3 * x) / size : (Math.sqrt(3) / 3 * x - y / 3) / size;
+  const r = flat ? (-x / 3 + Math.sqrt(3) / 3 * y) / size : (2 / 3 * y) / size;
+  let cubeX = q;
+  let cubeZ = r;
+  let cubeY = -cubeX - cubeZ;
+  let roundedX = Math.round(cubeX);
+  let roundedY = Math.round(cubeY);
+  let roundedZ = Math.round(cubeZ);
+  const diffX = Math.abs(roundedX - cubeX);
+  const diffY = Math.abs(roundedY - cubeY);
+  const diffZ = Math.abs(roundedZ - cubeZ);
+  if (diffX > diffY && diffX > diffZ) roundedX = -roundedY - roundedZ;
+  else if (diffY > diffZ) roundedY = -roundedX - roundedZ;
+  else roundedZ = -roundedX - roundedY;
+  return { q: roundedX, r: roundedZ };
+}
+
+export function hexToPixel(hex, grid) {
+  const size = Math.max(1, number(grid?.size, 50));
+  const q = number(hex.q);
+  const r = number(hex.r);
+  const flat = grid?.type === "hex_vertical";
+  return {
+    x: (flat ? size * 1.5 * q : size * Math.sqrt(3) * (q + r / 2)) + number(grid?.offsetX),
+    y: (flat ? size * Math.sqrt(3) * (r + q / 2) : size * 1.5 * r) + number(grid?.offsetY)
+  };
+}
+
 export function snapPosition(position, grid) {
   if (!grid?.enabled || !grid.snapToGrid) {
+    return { x: number(position.x), y: number(position.y) };
+  }
+  if (grid.type === "square") {
     return {
-      x: number(position.x),
-      y: number(position.y)
+      x: snapCoordinate(position.x, grid.size, grid.offsetX),
+      y: snapCoordinate(position.y, grid.size, grid.offsetY)
     };
   }
-
-  if (grid.type !== "square") {
-    return {
-      x: number(position.x),
-      y: number(position.y)
-    };
+  if (grid.type === "hex" || grid.type === "hex_vertical") {
+    return hexToPixel(pixelToHex(position, grid), grid);
   }
-
-  return {
-    x: snapCoordinate(position.x, grid.size, grid.offsetX),
-    y: snapCoordinate(position.y, grid.size, grid.offsetY)
-  };
+  return { x: number(position.x), y: number(position.y) };
 }
 
 export function pixelToGrid(position, grid) {
