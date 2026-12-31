@@ -25,7 +25,7 @@ test("token movement is clamped and can snap to the configured grid", () => {
 });
 
 test("locked tokens cannot be dragged and can be unlocked", () => {
-  assert.match(source, /if \(token\.locked\) return/);
+  assert.match(source, /!map\.settings\?\.allowMovement \|\| token\.locked/);
   assert.match(source, /tokens\.update\(token\.id, \{ locked: !token\.locked \}\)/);
 });
 
