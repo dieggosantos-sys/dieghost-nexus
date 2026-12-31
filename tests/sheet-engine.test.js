@@ -8,6 +8,7 @@ import {
   removeSheetField,
   setSheetValue,
   updateSheetField,
+  validateCharacterSheetData,
   validateSheetTemplate
 } from "../src/sheets/sheet-engine.js";
 
@@ -50,6 +51,20 @@ test("character sheet values use typed defaults and validation", () => {
   assert.throws(() => setSheetValue(model, sheet, "power", 99), /calculados/);
 });
 
+test("required sheet values are validated and select fields get a safe default", () => {
+  const model = createSheetTemplate({
+    name: "Required",
+    fields: [
+      { key: "name", label: "Nome", type: "text", required: true },
+      { key: "role", label: "Função", type: "select", options: ["Mage", "Scout"] }
+    ]
+  });
+  const sheet = createCharacterSheetData(model);
+  assert.equal(sheet.values.role, "Mage");
+  assert.equal(validateCharacterSheetData(model, sheet).valid, false);
+  const completed = setSheetValue(model, sheet, "name", "Ari");
+  assert.equal(validateCharacterSheetData(model, completed).valid, true);
+});
 test("resource fields are clamped and numeric fields respect bounds", () => {
   const model = createSheetTemplate({
     name: "Resources",
