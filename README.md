@@ -49,6 +49,8 @@ O motor de permissões é uma camada de aplicação e ainda precisa ser espelhad
 - As camadas de plano de fundo, terreno/grid e tokens controlam os respectivos elementos visuais do tabuleiro.
 - As alterações de visibilidade são persistidas no mapa local e restauradas ao reabrir a mesa.
 
+- Tokens também podem ser movidos pelo teclado (setas), respeitando bloqueio, grid e limites do mapa.
+
 ## Tecnologias
 - HTML, CSS e JavaScript nativo (ES Modules)
 - Firebase Authentication
