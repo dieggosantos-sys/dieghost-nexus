@@ -83,6 +83,10 @@ export function createEffect(data = {}) {
           Math.floor(number(data.remainingDuration, data.duration ?? 1))
         ),
 
+    tickPhase: ["turn_start", "turn_end", "round_start", "round_end", "combat_start", "combat_end", "manual"].includes(data.tickPhase)
+      ? data.tickPhase
+      : "turn_end",
+
     stacks: Math.max(1, Math.floor(number(data.stacks, 1))),
     maxStacks: Math.max(1, Math.floor(number(data.maxStacks, 1))),
 
@@ -117,9 +121,10 @@ export function calculateModifiers(effects = []) {
     if (!effect.active) continue;
 
     for (const modifier of effect.modifiers || []) {
-      const attribute = modifier.attribute;
+      const attribute = String(modifier.attribute || "").trim();
 
-      if (!attribute) continue;
+      if (!attribute || attribute.length > 100 ||
+          ["__proto__", "prototype", "constructor"].includes(attribute)) continue;
 
       result[attribute] ||= {
         flat: 0,
@@ -303,7 +308,7 @@ export function processEffects(target, phase = "turn_end") {
   const expired = [];
 
   for (const effect of [...target.effects]) {
-    if (!effect.active) continue;
+    if (!effect.active || (effect.tickPhase || "turn_end") !== phase) continue;
 
     damage += number(effect.damagePerTurn) *
       Math.max(1, number(effect.stacks, 1));
