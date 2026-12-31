@@ -131,3 +131,11 @@ test("board exposes a complete map layer manager", () => {
   assert.match(source, /removeMapLayer/);
   assert.match(source, /reorderMapLayers/);
 });
+
+test("fog of war supports drag painting and commits a single draft", () => {
+  assert.match(source, /let fogDraft = null/);
+  assert.match(source, /addEventListener\("pointerdown"/);
+  assert.match(source, /addEventListener\("pointerenter"/);
+  assert.match(source, /finishFogPaint/);
+  assert.match(source, /fogDraft\.state/);
+});
