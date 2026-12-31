@@ -12,8 +12,12 @@ import {
   updateDoc,
   writeBatch
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import {
+  getFunctions,
+  httpsCallable
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-functions.js";
 
-import { db } from "../firebase/config.js";
+import { app, db } from "../firebase/config.js";
 import {
   createMembership,
   normalizeMembership,
@@ -32,6 +36,8 @@ import {
 } from "./invitations.js";
 
 const CAMPAIGNS = "campaigns";
+const cloudFunctions = getFunctions(app, "us-central1");
+const acceptInvitationCallable = httpsCallable(cloudFunctions, "acceptCampaignInvitation");
 const cleanId = value => {
   if (typeof value !== "string") throw new TypeError("Identificador inválido.");
   const result = value.trim();
@@ -261,8 +267,10 @@ export async function listCampaignInvitations(campaignId, actorId) {
   if (actor.status !== "active") throw new Error("Sua participação nesta campanha está suspensa.");
   assertCanManage(actor);
   const snapshot = await getDocs(invitationCollection(campaignId));
-  return snapshot.docs.map(item => ({ id: item.id, ...item.data() }))
-    .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+  return snapshot.docs.map(item => {
+    const { tokenHash, ownerId, ...safeInvitation } = item.data();
+    return { id: item.id, ...safeInvitation };
+  }).sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
 }
 
 export async function revokeCampaignInvitation(campaignId, actorId, id) {
@@ -286,50 +294,22 @@ export async function revokeCampaignInvitation(campaignId, actorId, id) {
 
 export async function acceptCampaignInvitation(options) {
   const campaignId = cleanId(options?.campaignId);
-  const id = cleanId(options?.invitationId);
+  const invitationId = cleanId(options?.invitationId);
   const userId = cleanId(options?.userId);
   const token = options?.token;
-  const suppliedHash = await hashInvitationToken(token);
-  const inviteDocument = invitationRef(campaignId, id);
-  const campaignDocument = campaignRef(campaignId);
-  const memberDocument = memberRef(campaignId, userId);
-
-  return runTransaction(db, async transaction => {
-    const [campaignSnapshot, invitationSnapshot, memberSnapshot] = await Promise.all([
-      transaction.get(campaignDocument),
-      transaction.get(inviteDocument),
-      transaction.get(memberDocument)
-    ]);
-    const campaign = requireSnapshot(campaignSnapshot, "Campanha não encontrada.");
-    const invitation = requireSnapshot(invitationSnapshot, "Convite não encontrado.");
-    if (campaign.status === "archived") throw new Error("Esta campanha está arquivada.");
-    if (invitation.campaignId !== campaignId) throw new Error("Convite pertence a outra campanha.");
-    const validation = await validateInvitation(invitation, token);
-    if (!validation.valid || invitation.tokenHash !== suppliedHash) {
-      throw new Error("Convite inválido, expirado, revogado ou esgotado.");
-    }
-    if (memberSnapshot.exists()) {
-      throw new Error("Você já possui uma associação nesta campanha.");
-    }
-    const nextInvitation = await consumeInvitation(invitation, token);
-    const membership = createMembership({
-      campaignId,
-      userId,
-      role: validation.role,
-      invitedBy: invitation.createdBy
-    });
-    transaction.set(memberDocument, {
-      ...membership,
-      ownerId: campaign.ownerId,
-      createdBy: campaign.ownerId
-    });
-    transaction.update(inviteDocument, {
-      uses: nextInvitation.uses,
-      status: nextInvitation.status,
-      updatedAt: serverTimestamp()
-    });
-    return { campaignId, role: membership.role };
+  if (typeof token !== "string" || token.length !== 64) {
+    throw new TypeError("Token de convite inválido.");
+  }
+  const response = await acceptInvitationCallable({
+    campaignId,
+    invitationId,
+    token
   });
+  return {
+    campaignId: response.data.campaignId,
+    role: response.data.role,
+    userId
+  };
 }
 
 export async function listCampaignsForUser(userId) {
