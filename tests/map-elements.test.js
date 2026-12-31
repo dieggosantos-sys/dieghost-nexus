@@ -8,9 +8,9 @@ test("creates notes and objects with bounded coordinates and layer ownership",()
  assert.equal(next.elements[0].layerId,"layer_objects"); assert.equal(validateMapElements(next).valid,true);
 });
 test("creates freehand terrain strokes and rejects incomplete strokes",()=>{
- assert.throws(()=>addMapElement(map,{type:"terrain",points:[{x:1,y:2}]}),/dois pontos/);
- const next=addMapElement(map,{type:"terrain",points:[{x:-4,y:10},{x:40,y:50}]});
- assert.deepEqual(next.elements[0].points,[{x:0,y:10},{x:40,y:50}]);
+ assert.throws(()=>addMapElement(map,{type:"terrain",points:[{x:1,y:2},{x:4,y:5}]}),/três pontos/);
+ const next=addMapElement(map,{type:"terrain",points:[{x:-4,y:10},{x:40,y:50},{x:30,y:60}]});
+ assert.deepEqual(next.elements[0].points,[{x:0,y:10},{x:40,y:50},{x:30,y:60}]);
 });
 test("updates and deletes elements immutably",()=>{
  const next=addMapElement(map,{type:"note",content:"A"});
