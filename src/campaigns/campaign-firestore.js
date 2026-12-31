@@ -174,6 +174,33 @@ export async function listCampaignMembers(campaignId, actorId) {
   });
 }
 
+export async function listCampaignParticipants(campaignId, userId) {
+  campaignId = cleanId(campaignId);
+  userId = cleanId(userId);
+  const [campaignSnapshot, actorSnapshot] = await Promise.all([
+    getDoc(campaignRef(campaignId)),
+    getDoc(memberRef(campaignId, userId))
+  ]);
+  const campaign = requireSnapshot(campaignSnapshot, "Campanha não encontrada.");
+  if (campaign.status === "archived") throw new Error("Esta campanha está arquivada.");
+  if (!actorSnapshot.exists()) throw new Error("Você não participa desta campanha.");
+  const actor = normalizeStoredMember(actorSnapshot.data(), campaignId, userId);
+  if (actor.status !== "active") throw new Error("Sua participação nesta campanha está suspensa.");
+  const snapshot = await getDocs(collection(db, CAMPAIGNS, campaignId, "members"));
+  return snapshot.docs
+    .map(item => normalizeStoredMember(item.data(), campaignId, item.id))
+    .filter(member => member.status === "active")
+    .map(member => ({
+      userId: member.userId,
+      role: member.role,
+      isSelf: member.userId === userId
+    }))
+    .sort((a, b) => {
+      const order = { owner: 0, gm: 1, co_gm: 2, player: 3, spectator: 4 };
+      return order[a.role] - order[b.role] || a.userId.localeCompare(b.userId);
+    });
+}
+
 export async function changeCampaignMemberRole(campaignId, actorId, targetId, role) {
   campaignId = cleanId(campaignId);
   actorId = cleanId(actorId);
