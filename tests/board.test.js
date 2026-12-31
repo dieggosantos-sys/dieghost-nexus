@@ -37,6 +37,7 @@ test("board exposes persistent layer visibility controls", () => {
   assert.match(source, /isLayerVisible\("background"\)/);
   assert.match(source, /isLayerVisible\("tokens"\)/);
   assert.match(source, /isLayerVisible\("terrain"\)/);
+  assert.match(source, /map\.settings\?\.showGrid !== false/);
 });
 
 test("board preserves an explicit zero token opacity as the minimum visible opacity", () => {
