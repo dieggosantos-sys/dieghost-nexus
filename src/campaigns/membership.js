@@ -109,6 +109,8 @@ export function canAssignRole(memberships, actorId, targetRole, targetUserId = "
   if (targetUserId && targetUserId === actorId && targetRole !== actor.role) return false;
   const permissions = getMembershipPermissions(memberships, actorId);
   if (permissions["campaign.manageRoles"]) return true;
+  const target = targetUserId ? findMembership(memberships, targetUserId) : null;
+  if (target && ["owner", "gm", "co_gm"].includes(target.role)) return false;
   return permissions["campaign.manageMembers"] && ["player", "spectator"].includes(targetRole);
 }
 
@@ -178,6 +180,10 @@ export function addMembership(memberships, actorId, data) {
   if (!canManageMembers(list, actorId)) throw new Error("Você não pode gerenciar membros desta campanha.");
   const member = createMembership(data);
   if (member.role === "owner") throw new Error("O cargo de proprietário não pode ser concedido.");
+  if (Object.keys(member.overrides).length &&
+      !getMembershipPermissions(list, actorId)["campaign.manageRoles"]) {
+    throw new Error("Somente quem gerencia cargos pode conceder permissões personalizadas.");
+  }
   if (list.some(item => item.userId === member.userId)) throw new Error("Usuário já participa da campanha.");
   if (!canAssignRole(list, actorId, member.role, member.userId)) throw new Error("Você não pode conceder esse cargo.");
   list.push(member);
@@ -191,6 +197,10 @@ export function setMembershipStatus(memberships, actorId, targetUserId, status) 
   const target = list.find(item => item.userId === targetUserId);
   if (!target) throw new Error("Membro não encontrado.");
   if (target.role === "owner") throw new Error("O proprietário não pode ser suspenso.");
+  if (["gm", "co_gm"].includes(target.role) &&
+      !getMembershipPermissions(list, actorId)["campaign.manageRoles"]) {
+    throw new Error("Somente o proprietário pode suspender mestres e co-mestres.");
+  }
   if (targetUserId === actorId) throw new Error("Você não pode alterar seu próprio status.");
   target.status = status;
   target.updatedAt = Date.now();
@@ -204,5 +214,9 @@ export function removeMembership(memberships, actorId, targetUserId) {
   const target = list.find(item => item.userId === targetUserId);
   if (!target) throw new Error("Membro não encontrado.");
   if (target.role === "owner") throw new Error("O proprietário não pode ser removido.");
+  if (["gm", "co_gm"].includes(target.role) &&
+      !getMembershipPermissions(list, actorId)["campaign.manageRoles"]) {
+    throw new Error("Somente o proprietário pode remover mestres e co-mestres.");
+  }
   return list.filter(item => item.userId !== targetUserId);
 }
