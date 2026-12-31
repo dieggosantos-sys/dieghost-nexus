@@ -13,7 +13,7 @@ const imageUrl = value => {
     return ["http:", "https:"].includes(url.protocol) ? url.href : "";
   } catch { return ""; }
 };
-const CSS = ".dn-board{color:#f5f3ff}.dn-board *{box-sizing:border-box}.dn-board-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}.dn-board-head h2{font-size:21px;margin:0 0 6px}.dn-board-muted{color:#a5a2bb;font-size:12px;line-height:1.6}.dn-board-toolbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:15px 0}.dn-board-toolbar select,.dn-board-toolbar button,.dn-board-panel button{padding:10px 12px;border:1px solid #ffffff20;border-radius:8px;background:#211f32;color:white;font-size:12px}.dn-board-toolbar button,.dn-board-panel button{cursor:pointer}.dn-board-wrap{width:100%;overflow:auto;padding:10px;border:1px solid #ffffff18;border-radius:12px;background:#0b0b13}.dn-board-canvas{position:relative;width:100%;min-width:420px;max-height:75vh;overflow:hidden;border-radius:8px;background:#27243a;touch-action:pan-x pan-y}.dn-board-background,.dn-board-grid{position:absolute;inset:0;pointer-events:none}.dn-board-grid{opacity:.35}.dn-board-token{position:absolute;z-index:2;display:grid;place-items:center;padding:0;border:2px solid white;border-radius:50%;color:white;cursor:grab;touch-action:none;transform:translate(-50%,-50%);overflow:hidden;box-shadow:0 3px 12px #0009;font-size:22px}.dn-board-token:active{cursor:grabbing}.dn-board-token.locked{cursor:not-allowed;border-style:dashed}.dn-board-token img{width:100%;height:100%;object-fit:cover}.dn-board-panel{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:12px;padding:12px;border:1px solid #ffffff15;border-radius:9px;background:#191927;color:#d8d1ed;font-size:12px}.dn-board-empty{padding:30px 18px;text-align:center;border:1px dashed #ffffff25;border-radius:10px;color:#aaa5bf;font-size:12px;line-height:1.7}.dn-board-status{font-size:11px;color:#bda5ff;margin-left:auto}.dn-board-layers{margin:10px 0;padding:10px 12px;border:1px solid #ffffff18;border-radius:9px;background:#151522;color:#e7e2f5;font-size:12px}.dn-board-layers summary{cursor:pointer;font-weight:700}.dn-board-layer-list{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}.dn-board-layer-list label{display:flex;align-items:center;gap:6px;color:#c9c4dd}.dn-board-layer-list input{accent-color:#9670ff}.dn-board-fog-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0;padding:10px 12px;border:1px solid #ffffff18;border-radius:9px;background:#151522;color:#e7e2f5;font-size:12px}.dn-board-fog-tools label{display:flex;align-items:center;gap:6px}.dn-board-fog-tools input,.dn-board-fog-tools select,.dn-board-fog-tools button{max-width:120px;padding:7px;border:1px solid #ffffff25;border-radius:7px;background:#211f32;color:white}.dn-board-fog-tools button{cursor:pointer}.dn-board-fog-grid{position:absolute;inset:0;z-index:1;display:grid;pointer-events:none}.dn-board-fog-cell{min-width:0;min-height:0;padding:0;border:1px solid #ffffff0c;background:#080812e8;pointer-events:auto;cursor:crosshair}.dn-board-fog-cell.revealed{background:transparent;border-color:transparent}.dn-board-fog-cell:focus-visible{outline:2px solid #bda5ff;outline-offset:-2px}.dn-board-fog-stats{color:#bda5ff;margin-left:auto}.dn-board-region{position:absolute;z-index:1;pointer-events:none;border:2px dashed;display:grid;place-items:center;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000}.dn-board-point{position:absolute;z-index:2;transform:translate(-50%,-50%);display:grid;place-items:center;min-width:30px;height:30px;padding:3px;border:1px solid #fff;border-radius:50%;background:#29243dcc;color:#fff;cursor:pointer;box-shadow:0 2px 8px #0009}.dn-board-point span{position:absolute;top:32px;left:50%;transform:translateX(-50%);padding:3px 6px;border-radius:4px;background:#111c;color:#fff;font-size:10px;white-space:nowrap;pointer-events:none}";
+const CSS = ".dn-board{color:#f5f3ff}.dn-board *{box-sizing:border-box}.dn-board-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}.dn-board-head h2{font-size:21px;margin:0 0 6px}.dn-board-muted{color:#a5a2bb;font-size:12px;line-height:1.6}.dn-board-toolbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:15px 0}.dn-board-toolbar select,.dn-board-toolbar button,.dn-board-panel button{padding:10px 12px;border:1px solid #ffffff20;border-radius:8px;background:#211f32;color:white;font-size:12px}.dn-board-toolbar button,.dn-board-panel button{cursor:pointer}.dn-board-wrap{width:100%;overflow:auto;padding:10px;border:1px solid #ffffff18;border-radius:12px;background:#0b0b13}.dn-board-canvas{position:relative;width:100%;min-width:420px;max-height:75vh;overflow:hidden;border-radius:8px;background:#27243a;touch-action:pan-x pan-y}.dn-board-background,.dn-board-grid{position:absolute;inset:0;pointer-events:none}.dn-board-grid{opacity:.35}.dn-board-token{position:absolute;z-index:2;display:grid;place-items:center;padding:0;border:2px solid white;border-radius:50%;color:white;cursor:grab;touch-action:none;transform:translate(-50%,-50%);overflow:hidden;box-shadow:0 3px 12px #0009;font-size:22px}.dn-board-token:active{cursor:grabbing}.dn-board-token.locked{cursor:not-allowed;border-style:dashed}.dn-board-token img{width:100%;height:100%;object-fit:cover}.dn-board-panel{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:12px;padding:12px;border:1px solid #ffffff15;border-radius:9px;background:#191927;color:#d8d1ed;font-size:12px}.dn-board-empty{padding:30px 18px;text-align:center;border:1px dashed #ffffff25;border-radius:10px;color:#aaa5bf;font-size:12px;line-height:1.7}.dn-board-status{font-size:11px;color:#bda5ff;margin-left:auto}.dn-board-layers{margin:10px 0;padding:10px 12px;border:1px solid #ffffff18;border-radius:9px;background:#151522;color:#e7e2f5;font-size:12px}.dn-board-layers summary{cursor:pointer;font-weight:700}.dn-board-layer-list{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}.dn-board-layer-list label{display:flex;align-items:center;gap:6px;color:#c9c4dd}.dn-board-layer-list input{accent-color:#9670ff}.dn-board-fog-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0;padding:10px 12px;border:1px solid #ffffff18;border-radius:9px;background:#151522;color:#e7e2f5;font-size:12px}.dn-board-fog-tools label{display:flex;align-items:center;gap:6px}.dn-board-fog-tools input,.dn-board-fog-tools select,.dn-board-fog-tools button{max-width:120px;padding:7px;border:1px solid #ffffff25;border-radius:7px;background:#211f32;color:white}.dn-board-fog-tools button{cursor:pointer}.dn-board-fog-grid{position:absolute;inset:0;z-index:1;display:grid;pointer-events:none}.dn-board-fog-cell{min-width:0;min-height:0;padding:0;border:1px solid #ffffff0c;background:#080812e8;pointer-events:auto;cursor:crosshair}.dn-board-fog-cell.revealed{background:transparent;border-color:transparent}.dn-board-fog-cell:focus-visible{outline:2px solid #bda5ff;outline-offset:-2px}.dn-board-fog-stats{color:#bda5ff;margin-left:auto}.dn-board-region{position:absolute;z-index:1;pointer-events:auto;cursor:move;touch-action:none;border:2px dashed;display:grid;place-items:center;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000}.dn-board-point{position:absolute;z-index:2;transform:translate(-50%,-50%);touch-action:none;display:grid;place-items:center;min-width:30px;height:30px;padding:3px;border:1px solid #fff;border-radius:50%;background:#29243dcc;color:#fff;cursor:pointer;box-shadow:0 2px 8px #0009}.dn-board-point span{position:absolute;top:32px;left:50%;transform:translateX(-50%);padding:3px 6px;border-radius:4px;background:#111c;color:#fff;font-size:10px;white-space:nowrap;pointer-events:none}";
 
 export function mountBoard({ container, user } = {}) {
   if (!(container instanceof HTMLElement) || !user?.uid) {
@@ -89,7 +89,7 @@ export function mountBoard({ container, user } = {}) {
       const width = Math.max(1, Number(region.width) || 1) / map.dimensions.width * 100;
       const height = Math.max(1, Number(region.height) || 1) / map.dimensions.height * 100;
       const regionColor = color(region.color);
-      return '<div class="dn-board-region" title="' + esc(region.description || region.name) + '" style="left:' + left + '%;top:' + top + '%;width:' + width + '%;height:' + height + '%;border-color:' + regionColor + ';background:' + regionColor + '33;color:white">' + esc(region.name) + '</div>';
+      return '<div class="dn-board-region" data-map-region="' + esc(region.id) + '" title="' + esc(region.description || region.name) + '" style="left:' + left + '%;top:' + top + '%;width:' + width + '%;height:' + height + '%;border-color:' + regionColor + ';background:' + regionColor + '33;color:white">' + esc(region.name) + '</div>';
     }).join("");
     const pointMarkup = (map.points || []).filter(point => point.visible !== false).map(point => {
       const left = Number(point.position?.x || 0) / map.dimensions.width * 100;
@@ -220,8 +220,46 @@ export function mountBoard({ container, user } = {}) {
       maps.update(map.id, { regions: [...(current.regions || []), region] });
       render();
     });
+    let suppressPointClick = false;
     root.querySelectorAll("[data-map-point]").forEach(button => {
+      let drag = null;
+      button.addEventListener("pointerdown", event => {
+        if (event.button !== 0) return;
+        const point = (maps.get(map.id)?.points || []).find(item => item.id === button.dataset.mapPoint);
+        if (!point) return;
+        event.preventDefault();
+        button.setPointerCapture(event.pointerId);
+        drag = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, origin: { ...point.position }, moved: false };
+      });
+      button.addEventListener("pointermove", event => {
+        if (!drag || drag.pointerId !== event.pointerId) return;
+        const rect = canvas.getBoundingClientRect();
+        const dx = event.clientX - drag.startX, dy = event.clientY - drag.startY;
+        if (Math.hypot(dx, dy) > 4) drag.moved = true;
+        if (!drag.moved) return;
+        const position = clampPosition(map, {
+          x: drag.origin.x + dx / rect.width * map.dimensions.width,
+          y: drag.origin.y + dy / rect.height * map.dimensions.height
+        });
+        button.style.left = position.x / map.dimensions.width * 100 + "%";
+        button.style.top = position.y / map.dimensions.height * 100 + "%";
+        drag.position = position;
+      });
+      const finishPointDrag = event => {
+        if (!drag || drag.pointerId !== event.pointerId) return;
+        const finished = drag;
+        drag = null;
+        if (!finished.moved) return;
+        suppressPointClick = true;
+        const current = maps.get(map.id);
+        const points = (current.points || []).map(item => item.id === button.dataset.mapPoint ? { ...item, position: finished.position || finished.origin } : item);
+        maps.update(map.id, { points });
+        render();
+      };
+      button.addEventListener("pointerup", finishPointDrag);
+      button.addEventListener("pointercancel", finishPointDrag);
       button.addEventListener("click", () => {
+        if (suppressPointClick) { suppressPointClick = false; return; }
         const point = (maps.get(map.id)?.points || []).find(item => item.id === button.dataset.mapPoint);
         if (!point) return;
         const name = globalThis.prompt("Nome do ponto:", point.name);
@@ -237,6 +275,26 @@ export function mountBoard({ container, user } = {}) {
         if (!globalThis.confirm("Excluir este ponto de interesse?")) return;
         const current = maps.get(map.id);
         maps.update(map.id, { points: (current.points || []).filter(item => item.id !== button.dataset.mapPoint) });
+        render();
+      });
+    });
+    root.querySelectorAll(".dn-board-region").forEach(element => {
+      element.dataset.mapRegion = element.getAttribute("data-map-region") || "";
+      const region = (maps.get(map.id)?.regions || []).find(item => item.id === element.dataset.mapRegion);
+      if (!region) return;
+      element.addEventListener("click", () => {
+        const name = globalThis.prompt("Nome da região:", region.name);
+        if (name === null) return;
+        const description = globalThis.prompt("Descrição da região:", region.description || "") ?? region.description;
+        const current = maps.get(map.id);
+        maps.update(map.id, { regions: (current.regions || []).map(item => item.id === region.id ? { ...item, name: name.trim() || item.name, description } : item) });
+        render();
+      });
+      element.addEventListener("contextmenu", event => {
+        event.preventDefault();
+        if (!globalThis.confirm("Excluir esta região?")) return;
+        const current = maps.get(map.id);
+        maps.update(map.id, { regions: (current.regions || []).filter(item => item.id !== region.id) });
         render();
       });
     });
