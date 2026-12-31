@@ -45,8 +45,75 @@ export function createFogState(data = {}) {
     columns,
     rows,
     revealed,
+    visibilityMode: data.visibilityMode === "individual" ? "individual" : "shared",
+    revealedByUser: normalizeUserReveals(data.revealedByUser, columns, rows),
     updatedAt: finite(data.updatedAt, Date.now())
   };
+}
+
+function normalizeUserReveals(value, columns, rows) {
+  if (!isPlainObject(value)) return {};
+  const result = {};
+  for (const [userId, keys] of Object.entries(value).slice(0, 200)) {
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(userId) || !Array.isArray(keys)) continue;
+    result[userId] = [...new Set(keys.filter(key =>
+      typeof key === "string" && /^\\d+:\\d+$/.test(key) &&
+      Number(key.split(":")[0]) < columns &&
+      Number(key.split(":")[1]) < rows
+    ))].slice(0, FOG_LIMITS.maxCells);
+  }
+  return result;
+}
+
+/**
+ * Returns the visibility state for one viewer.
+ * GM/owner/co-GM roles always see the complete map; player/spectator
+ * visibility is selected by the map's shared or individual mode.
+ */
+export function getFogView(state, userId, role = "player") {
+  const current = createFogState(state);
+  if (["owner", "gm", "co_gm"].includes(role)) return revealAllFog(current);
+  if (current.visibilityMode === "shared") return current;
+  const id = String(userId || "");
+  return { ...current, revealed: current.revealedByUser[id] || [] };
+}
+
+export function setFogVisibilityMode(state, mode) {
+  if (!["shared", "individual"].includes(mode)) throw new TypeError("Modo de visibilidade inválido.");
+  return { ...createFogState(state), visibilityMode: mode, updatedAt: Date.now() };
+}
+
+function updateUserFog(state, userId, operation) {
+  const current = createFogState(state);
+  const id = String(userId || "");
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw new TypeError("Identificador de jogador inválido.");
+  const userState = { ...current, revealed: [...(current.revealedByUser[id] || [])] };
+  const updated = operation(userState);
+  return {
+    ...current,
+    revealedByUser: { ...current.revealedByUser, [id]: updated.revealed },
+    updatedAt: Date.now()
+  };
+}
+
+export function setFogCellForUser(state, userId, x, y, revealed = true) {
+  return updateUserFog(state, userId, current => setFogCell(current, x, y, revealed));
+}
+
+export function revealFogAreaForUser(state, userId, centerX, centerY, radius) {
+  return updateUserFog(state, userId, current => revealFogArea(current, centerX, centerY, radius));
+}
+
+export function hideFogAreaForUser(state, userId, centerX, centerY, radius) {
+  return updateUserFog(state, userId, current => hideFogArea(current, centerX, centerY, radius));
+}
+
+export function resetFogForUser(state, userId) {
+  return updateUserFog(state, userId, current => resetFog(current));
+}
+
+export function getFogStatsForUser(state, userId, role = "player") {
+  return getFogStats(getFogView(state, userId, role));
 }
 
 function normalizeCell(state, x, y) {
