@@ -12,6 +12,8 @@ import {
   validateMap
 } from "../src/maps/maps.js";
 
+import { addMapElement } from "../src/maps/map-elements.js";
+
 import {
   createToken,
   createTokenCollection,
@@ -137,4 +139,23 @@ test("default map layers keep tokens above the fog overlay", () => {
   const tokensLayer = map.layers.find(layer => layer.type === "tokens");
   const fogLayer = map.layers.find(layer => layer.type === "fog");
   assert.ok(tokensLayer.zIndex > fogLayer.zIndex);
+});
+
+test("map collection preserves validated notes and terrain elements on update", () => {
+  const base = createMap({ name: "Mapa com elementos", ownerId: "user-a" });
+  const withNote = addMapElement(base, { type: "note", name: "Pista", content: "A porta está selada." });
+  const withTerrain = addMapElement(withNote, { type: "terrain", name: "Pântano", points: [{ x: 10, y: 10 }, { x: 80, y: 20 }, { x: 50, y: 90 }] });
+  const collection = createMapCollection([withTerrain]);
+  collection.update(base.id, { description: "Mapa atualizado" });
+  const saved = collection.get(base.id);
+  assert.equal(saved.elements.length, 2);
+  assert.equal(saved.elements[0].content, "A porta está selada.");
+  assert.equal(saved.elements[1].type, "terrain");
+  assert.equal(validateMap(saved).valid, true);
+});
+
+test("map validation rejects malformed freehand terrain data", () => {
+  const map = createMap({ name: "Mapa inválido" });
+  map.elements = [{ id: "bad", type: "terrain", points: [{ x: 1, y: 1 }, { x: 2, y: 2 }] }];
+  assert.equal(validateMap(map).valid, false);
 });
