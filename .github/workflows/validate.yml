@@ -19,4 +19,4 @@ jobs:
         with:
           node-version: 22
       - name: Check JavaScript syntax
-        run: npm run check:js
+        run: npm run check
