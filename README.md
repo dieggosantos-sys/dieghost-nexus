@@ -2,6 +2,16 @@
 
 Plataforma modular de mesa virtual e criação de RPG, construída com JavaScript ES Modules e Firebase.
 
+## Sistemas adicionais em desenvolvimento
+
+- Dashboard reorganizado por áreas, com busca, favoritos e histórico local de módulos.
+- Espaços de trabalho com pesquisa, duplicação e importação/exportação JSON validada.
+- Motor de permissões de campanha com proprietário, mestre, co-mestre, jogador e espectador, além de permissões granulares e visibilidade de conteúdo.
+- Mesa virtual restaura o último mapa selecionado no navegador.
+- Motores de facções, relações sociais, viagens e ambientes com testes automatizados.
+
+O motor de permissões é uma camada de aplicação e ainda precisa ser espelhado nas regras do Firestore antes de campanhas compartilhadas serem ativadas em produção.
+
 ## Estrutura atual
 - Autenticação Firebase
 - Campanhas, personagens e novas áreas navegáveis para sessões, diário, calendário, tabelas aleatórias e encontros; planejamento e ciclo de vida de sessões, agenda, presença, anotações privadas, diário de campanha, capítulos, lore, pistas, segredos e pesquisa de conteúdo, receitas de fabricação, consumo de materiais, custos em moedas, requisitos de nível e perícias, missões com pré-requisitos, objetivos obrigatórios e opcionais, progresso e recompensas, calendários fictícios configuráveis, relógio do mundo, estações, dias e passagem de tempo, tabelas aleatórias ponderadas para encontros, loot, eventos, rumores e sorteios com ou sem reposição, preparação de encontros, equipes, iniciativa, rodadas, turnos e condições de vitória, facções, reputação, diplomacia, influência e membros de organizações, viagens, rotas, consumo de suprimentos, tempo estimado e progresso de jornadas, relações direcionais entre personagens, confiança, afeição, medo, respeito e reputação social, ambientes, clima, terreno, visibilidade, iluminação e perigos ambientais, convites, cargos e permissões granulares (motor de política local pronto para integração com regras do Firestore)
