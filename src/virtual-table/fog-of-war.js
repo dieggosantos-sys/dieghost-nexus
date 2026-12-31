@@ -219,3 +219,36 @@ export function revealAllFog(state) {
   }
   return { ...current, revealed, updatedAt: Date.now() };
 }
+
+
+/**
+ * Applies an authorized GM fog command. This is an application-level guard;
+ * the same authorization must also be enforced by the campaign backend rules.
+ */
+export function applyFogCommand(state, command = {}) {
+  if (!["owner", "gm", "co_gm"].includes(command.actorRole)) {
+    throw new Error("Somente o mestre pode alterar o Fog of War.");
+  }
+  const action = command.action;
+  const targetUserId = command.targetUserId;
+  if (action === "set_mode") return setFogVisibilityMode(state, command.mode);
+  if (action === "reveal_all") return revealAllFog(state);
+  if (action === "reset_all") return resetFog(state);
+  if (action === "reset_player") return resetFogForUser(state, targetUserId);
+  if (action === "set_cell") {
+    return targetUserId
+      ? setFogCellForUser(state, targetUserId, command.x, command.y, command.revealed !== false)
+      : setFogCell(state, command.x, command.y, command.revealed !== false);
+  }
+  if (action === "reveal_area") {
+    return targetUserId
+      ? revealFogAreaForUser(state, targetUserId, command.x, command.y, command.radius)
+      : revealFogArea(state, command.x, command.y, command.radius);
+  }
+  if (action === "hide_area") {
+    return targetUserId
+      ? hideFogAreaForUser(state, targetUserId, command.x, command.y, command.radius)
+      : hideFogArea(state, command.x, command.y, command.radius);
+  }
+  throw new TypeError("Comando de Fog of War desconhecido.");
+}
