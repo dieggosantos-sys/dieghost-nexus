@@ -139,7 +139,10 @@ const FEATURES = [
   {id:"virtualTable",title:"Mesa virtual",description:"Prepare mapas, tokens e cenas de jogo.",icon:"▦",group:"Prepare sua sessão"},
   {id:"dice",title:"Dados personalizados",description:"Crie dados com faces, pesos e resultados próprios.",icon:"⚄",group:"Prepare sua sessão"},
   {id:"combat",title:"Central de combate",description:"Organize participantes, turnos e efeitos.",icon:"⚔",group:"Prepare sua sessão"},
-  {id:"systems",title:"Construtor de sistemas",description:"Estruture regras e mecânicas para seu RPG.",icon:"✧",group:"Crie seu RPG"}
+  {id:"systems",title:"Construtor de sistemas",description:"Estruture regras e mecânicas para seu RPG.",icon:"✧",group:"Crie seu RPG"},
+  {id:"sheets",title:"Construtor de fichas",description:"Crie modelos com campos e cálculos personalizados.",icon:"▤",group:"Crie seu RPG"},
+  {id:"characterSheets",title:"Fichas de personagens",description:"Aplique modelos e edite atributos dos personagens.",icon:"♙",group:"Crie seu RPG"},
+  {id:"board",title:"Tabuleiro",description:"Mova tokens diretamente sobre os mapas.",icon:"▣",group:"Prepare sua sessão"}
 ];
 
 const CSS = `
