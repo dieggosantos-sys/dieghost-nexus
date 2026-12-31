@@ -110,3 +110,12 @@ test("map regions expose edit and delete controls", () => {
   assert.match(source, /Excluir esta região\?/);
   assert.match(source, /regions: \(current\.regions \|\| \[\]\)\.filter/);
 });
+
+
+test("map regions can be repositioned by pointer dragging", () => {
+  assert.match(source, /data-map-region/);
+  assert.match(source, /let regionDrag = null/);
+  assert.match(source, /finishRegionDrag/);
+  assert.match(source, /position: finished\.position \|\| finished\.origin/);
+  assert.match(source, /Math\.max\(0, Math\.min\(maxX/);
+});
