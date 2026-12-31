@@ -23,8 +23,8 @@ export const CAMPAIGN_PERMISSIONS = Object.freeze([
   "sessions.manage", "economy.manage", "library.manage", "reports.view"
 ]);
 
-const ALL = Object.fromEntries(CAMPAIGN_PERMISSIONS.map(key => [key, true]));
-const NONE = Object.fromEntries(CAMPAIGN_PERMISSIONS.map(key => [key, false]));
+const ALL = Object.freeze(Object.fromEntries(CAMPAIGN_PERMISSIONS.map(key => [key, true])));
+const NONE = Object.freeze(Object.fromEntries(CAMPAIGN_PERMISSIONS.map(key => [key, false])));
 
 export const CAMPAIGN_ROLES = Object.freeze({
   owner: ALL,
