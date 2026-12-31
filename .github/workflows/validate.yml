@@ -24,3 +24,12 @@ jobs:
         run: npm install --prefix functions --no-audit --no-fund
       - name: Validate Cloud Functions package
         run: npm run --prefix functions check
+      - name: Set up Java for Firebase Emulator
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Install Firestore rules test tooling
+        run: npm install --no-save --no-package-lock firebase@13.5.1 @firebase/rules-unit-testing@6.0.0 firebase-tools@16.0.1
+      - name: Test Firestore security rules in emulator
+        run: npm run test:rules
