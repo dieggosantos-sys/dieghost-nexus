@@ -354,11 +354,13 @@ export function addMilestone(progression, milestone) {
 export function updateAttribute(progression, name, value) {
   const profile = createProgression(progression);
 
-  if (!name?.trim()) {
+  const attributeName = String(name ?? "").trim();
+  if (!attributeName || attributeName.length > 100 ||
+      ["__proto__", "prototype", "constructor"].includes(attributeName)) {
     throw new Error("Nome do atributo inválido.");
   }
 
-  profile.attributes[name.trim()] = value;
+  profile.attributes[attributeName] = value;
 
   return profile;
 }
