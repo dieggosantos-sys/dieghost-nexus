@@ -107,7 +107,7 @@ export async function connectFirestoreCollection(options = {}) {
 
     const localPending = [...latestLocal.values()].filter(record => {
       const previous = lastSynced.get(record.id);
-      return previous && JSON.stringify(record) !== JSON.stringify(previous);
+      return !previous || JSON.stringify(record) !== JSON.stringify(previous);
     });
     const merged = new Map(incoming);
     for (const record of localPending) {
