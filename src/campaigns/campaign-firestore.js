@@ -1,0 +1,368 @@
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  writeBatch
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+import { db } from "../firebase/config.js";
+import {
+  createMembership,
+  normalizeMembership,
+  canManageMembers,
+  canAssignRole,
+  updateMembershipRole,
+  setMembershipStatus,
+  removeMembership
+} from "./membership.js";
+import {
+  createInvitation,
+  validateInvitation,
+  consumeInvitation,
+  revokeInvitation,
+  hashInvitationToken
+} from "./invitations.js";
+
+const CAMPAIGNS = "campaigns";
+const cleanId = value => {
+  if (typeof value !== "string") throw new TypeError("Identificador inválido.");
+  const result = value.trim();
+  if (!result || result.length > 128 || /[/.#?\[\]]/.test(result)) {
+    throw new TypeError("Identificador inválido.");
+  }
+  return result;
+};
+const memberRef = (campaignId, userId) =>
+  doc(db, CAMPAIGNS, cleanId(campaignId), "members", cleanId(userId));
+const campaignRef = campaignId => doc(db, CAMPAIGNS, cleanId(campaignId));
+const invitationCollection = campaignId =>
+  collection(db, CAMPAIGNS, cleanId(campaignId), "invitations");
+const invitationRef = (campaignId, invitationId) =>
+  doc(db, CAMPAIGNS, cleanId(campaignId), "invitations", cleanId(invitationId));
+
+function requireSnapshot(snapshot, message) {
+  if (!snapshot.exists()) throw new Error(message);
+  return snapshot.data();
+}
+
+function normalizeStoredMember(data, campaignId, userId) {
+  return normalizeMembership({
+    ...data,
+    campaignId,
+    userId
+  }, { campaignId, userId });
+}
+
+async function readActor(transaction, campaignId, actorId) {
+  const [campaignSnapshot, actorSnapshot] = await Promise.all([
+    transaction.get(campaignRef(campaignId)),
+    transaction.get(memberRef(campaignId, actorId))
+  ]);
+  const campaign = requireSnapshot(campaignSnapshot, "Campanha não encontrada.");
+  if (campaign.status === "archived") throw new Error("Esta campanha está arquivada.");
+  if (!actorSnapshot.exists()) throw new Error("Você não participa desta campanha.");
+  const actor = normalizeStoredMember(actorSnapshot.data(), campaignId, actorId);
+  if (actor.status !== "active") throw new Error("Sua participação nesta campanha está suspensa.");
+  return { campaign, actor };
+}
+
+function assertCanManage(actor) {
+  if (!canManageMembers([actor], actor.userId)) {
+    throw new Error("Você não tem permissão para gerenciar membros.");
+  }
+}
+
+export async function createCampaignWithOwner(data, user) {
+  const userId = cleanId(user?.uid);
+  if (!data || typeof data !== "object") throw new TypeError("Dados da campanha inválidos.");
+  const campaignDocument = {
+    name: String(data.name || "").trim(),
+    genre: String(data.genre || "").trim(),
+    theme: String(data.theme || "").trim(),
+    system: String(data.system || "").trim(),
+    visibility: ["private", "public", "invite"].includes(data.visibility)
+      ? data.visibility : "private",
+    description: String(data.description || "").trim(),
+    ownerId: userId,
+    status: "active",
+    schemaVersion: 2,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  };
+  if (campaignDocument.name.length < 3 || campaignDocument.name.length > 70) {
+    throw new Error("O nome da campanha deve ter entre 3 e 70 caracteres.");
+  }
+  if (campaignDocument.description.length > 1500 ||
+      campaignDocument.theme.length > 100 ||
+      campaignDocument.system.length > 100 ||
+      campaignDocument.genre.length > 80) {
+    throw new Error("Um dos campos da campanha ultrapassou o limite permitido.");
+  }
+  if (!campaignDocument.genre) throw new Error("Selecione o gênero da campanha.");
+
+  const newCampaignRef = doc(collection(db, CAMPAIGNS));
+  const ownerMembership = createMembership({
+    campaignId: newCampaignRef.id,
+    userId,
+    role: "owner"
+  });
+  const batch = writeBatch(db);
+  batch.set(newCampaignRef, campaignDocument);
+  batch.set(memberRef(newCampaignRef.id, userId), {
+    ...ownerMembership,
+    ownerId: userId,
+    createdBy: userId
+  });
+  await batch.commit();
+  return { id: newCampaignRef.id, ...campaignDocument };
+}
+
+export async function ensureOwnerMembership(campaignId, userId) {
+  campaignId = cleanId(campaignId);
+  userId = cleanId(userId);
+  await runTransaction(db, async transaction => {
+    const campaignSnapshot = await transaction.get(campaignRef(campaignId));
+    const campaign = requireSnapshot(campaignSnapshot, "Campanha não encontrada.");
+    if (campaign.ownerId !== userId) return;
+    const ownerRef = memberRef(campaignId, userId);
+    const ownerSnapshot = await transaction.get(ownerRef);
+    if (ownerSnapshot.exists()) return;
+    const membership = createMembership({
+      campaignId,
+      userId,
+      role: "owner"
+    });
+    transaction.set(ownerRef, {
+      ...membership,
+      ownerId: userId,
+      createdBy: userId
+    });
+  });
+}
+
+export async function listCampaignMembers(campaignId, actorId) {
+  campaignId = cleanId(campaignId);
+  actorId = cleanId(actorId);
+  await ensureOwnerMembership(campaignId, actorId);
+  const campaignSnapshot = await getDoc(campaignRef(campaignId));
+  const campaign = requireSnapshot(campaignSnapshot, "Campanha não encontrada.");
+  const actorSnapshot = await getDoc(memberRef(campaignId, actorId));
+  if (!actorSnapshot.exists()) throw new Error("Você não participa desta campanha.");
+  const actor = normalizeStoredMember(actorSnapshot.data(), campaignId, actorId);
+  if (actor.status !== "active") throw new Error("Sua participação nesta campanha está suspensa.");
+  assertCanManage(actor);
+  const snapshot = await getDocs(collection(db, CAMPAIGNS, campaignId, "members"));
+  return snapshot.docs.map(item => normalizeStoredMember(
+    item.data(), campaignId, item.id
+  )).sort((a, b) => {
+    const order = { owner: 0, gm: 1, co_gm: 2, player: 3, spectator: 4 };
+    return order[a.role] - order[b.role] || a.userId.localeCompare(b.userId);
+  });
+}
+
+export async function changeCampaignMemberRole(campaignId, actorId, targetId, role) {
+  campaignId = cleanId(campaignId);
+  actorId = cleanId(actorId);
+  targetId = cleanId(targetId);
+  await runTransaction(db, async transaction => {
+    await readActor(transaction, campaignId, actorId);
+    const targetSnapshot = await transaction.get(memberRef(campaignId, targetId));
+    if (!targetSnapshot.exists()) throw new Error("Membro não encontrado.");
+    const target = normalizeStoredMember(targetSnapshot.data(), campaignId, targetId);
+    const updated = updateMembershipRole([target], actorId, targetId, role);
+    const next = updated.find(item => item.userId === targetId);
+    transaction.update(memberRef(campaignId, targetId), {
+      role: next.role,
+      overrides: next.overrides,
+      updatedAt: serverTimestamp()
+    });
+  });
+}
+
+export async function changeCampaignMemberStatus(campaignId, actorId, targetId, status) {
+  campaignId = cleanId(campaignId);
+  actorId = cleanId(actorId);
+  targetId = cleanId(targetId);
+  await runTransaction(db, async transaction => {
+    const { actor } = await readActor(transaction, campaignId, actorId);
+    const targetSnapshot = await transaction.get(memberRef(campaignId, targetId));
+    if (!targetSnapshot.exists()) throw new Error("Membro não encontrado.");
+    const target = normalizeStoredMember(targetSnapshot.data(), campaignId, targetId);
+    const updated = setMembershipStatus([actor, target], actorId, targetId, status);
+    const next = updated.find(item => item.userId === targetId);
+    transaction.update(memberRef(campaignId, targetId), {
+      status: next.status,
+      updatedAt: serverTimestamp()
+    });
+  });
+}
+
+export async function removeCampaignMember(campaignId, actorId, targetId) {
+  campaignId = cleanId(campaignId);
+  actorId = cleanId(actorId);
+  targetId = cleanId(targetId);
+  await runTransaction(db, async transaction => {
+    const { actor } = await readActor(transaction, campaignId, actorId);
+    const targetSnapshot = await transaction.get(memberRef(campaignId, targetId));
+    if (!targetSnapshot.exists()) throw new Error("Membro não encontrado.");
+    const target = normalizeStoredMember(targetSnapshot.data(), campaignId, targetId);
+    removeMembership([actor, target], actorId, targetId);
+    transaction.delete(memberRef(campaignId, targetId));
+  });
+}
+
+export async function createCampaignInvitation(options) {
+  const campaignId = cleanId(options?.campaignId);
+  const actorId = cleanId(options?.actorId);
+  const role = options?.role || "player";
+  const maxUses = Number(options?.maxUses ?? 1);
+  const ttlDays = Number(options?.ttlDays ?? 7);
+  if (!Number.isInteger(ttlDays) || ttlDays < 1 || ttlDays > 90) {
+    throw new RangeError("A validade deve estar entre 1 e 90 dias.");
+  }
+  const now = Date.now();
+  const { invitation, token } = await createInvitation({
+    campaignId,
+    createdBy: actorId,
+    role,
+    maxUses,
+    expiresAt: now + ttlDays * 24 * 60 * 60 * 1000
+  }, { now });
+  const ref = doc(invitationCollection(campaignId));
+  await runTransaction(db, async transaction => {
+    const { campaign, actor } = await readActor(transaction, campaignId, actorId);
+    assertCanManage(actor);
+    if (!canAssignRole([actor], actorId, role)) {
+      throw new Error("Seu cargo não pode conceder esse papel.");
+    }
+    transaction.set(ref, {
+      ...invitation,
+      ownerId: campaign.ownerId,
+      invitationId: ref.id
+    });
+  });
+  return { invitationId: ref.id, campaignId, role, token, expiresAt: invitation.expiresAt };
+}
+
+export async function listCampaignInvitations(campaignId, actorId) {
+  campaignId = cleanId(campaignId);
+  actorId = cleanId(actorId);
+  const actorSnapshot = await getDoc(memberRef(campaignId, actorId));
+  if (!actorSnapshot.exists()) throw new Error("Você não participa desta campanha.");
+  const actor = normalizeStoredMember(actorSnapshot.data(), campaignId, actorId);
+  if (actor.status !== "active") throw new Error("Sua participação nesta campanha está suspensa.");
+  assertCanManage(actor);
+  const snapshot = await getDocs(invitationCollection(campaignId));
+  return snapshot.docs.map(item => ({ id: item.id, ...item.data() }))
+    .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+}
+
+export async function revokeCampaignInvitation(campaignId, actorId, id) {
+  campaignId = cleanId(campaignId);
+  actorId = cleanId(actorId);
+  id = cleanId(id);
+  await runTransaction(db, async transaction => {
+    const { actor } = await readActor(transaction, campaignId, actorId);
+    assertCanManage(actor);
+    const ref = invitationRef(campaignId, id);
+    const snapshot = await transaction.get(ref);
+    const invitation = requireSnapshot(snapshot, "Convite não encontrado.");
+    const next = revokeInvitation(invitation, actorId);
+    transaction.update(ref, {
+      status: next.status,
+      revokedAt: next.revokedAt,
+      updatedAt: serverTimestamp()
+    });
+  });
+}
+
+export async function acceptCampaignInvitation(options) {
+  const campaignId = cleanId(options?.campaignId);
+  const id = cleanId(options?.invitationId);
+  const userId = cleanId(options?.userId);
+  const token = options?.token;
+  const suppliedHash = await hashInvitationToken(token);
+  const inviteDocument = invitationRef(campaignId, id);
+  const campaignDocument = campaignRef(campaignId);
+  const memberDocument = memberRef(campaignId, userId);
+
+  return runTransaction(db, async transaction => {
+    const [campaignSnapshot, invitationSnapshot, memberSnapshot] = await Promise.all([
+      transaction.get(campaignDocument),
+      transaction.get(inviteDocument),
+      transaction.get(memberDocument)
+    ]);
+    const campaign = requireSnapshot(campaignSnapshot, "Campanha não encontrada.");
+    const invitation = requireSnapshot(invitationSnapshot, "Convite não encontrado.");
+    if (campaign.status === "archived") throw new Error("Esta campanha está arquivada.");
+    if (invitation.campaignId !== campaignId) throw new Error("Convite pertence a outra campanha.");
+    const validation = await validateInvitation(invitation, token);
+    if (!validation.valid || invitation.tokenHash !== suppliedHash) {
+      throw new Error("Convite inválido, expirado, revogado ou esgotado.");
+    }
+    if (memberSnapshot.exists()) {
+      throw new Error("Você já possui uma associação nesta campanha.");
+    }
+    const nextInvitation = await consumeInvitation(invitation, token);
+    const membership = createMembership({
+      campaignId,
+      userId,
+      role: validation.role,
+      invitedBy: invitation.createdBy
+    });
+    transaction.set(memberDocument, {
+      ...membership,
+      ownerId: campaign.ownerId,
+      createdBy: campaign.ownerId
+    });
+    transaction.update(inviteDocument, {
+      uses: nextInvitation.uses,
+      status: nextInvitation.status,
+      updatedAt: serverTimestamp()
+    });
+    return { campaignId, role: membership.role };
+  });
+}
+
+export async function archiveCampaign(campaignId, ownerId) {
+  campaignId = cleanId(campaignId);
+  ownerId = cleanId(ownerId);
+  await runTransaction(db, async transaction => {
+    const snapshot = await transaction.get(campaignRef(campaignId));
+    const campaign = requireSnapshot(snapshot, "Campanha não encontrada.");
+    if (campaign.ownerId !== ownerId) {
+      throw new Error("Somente o proprietário pode arquivar a campanha.");
+    }
+    if (campaign.status === "archived") return;
+    transaction.update(campaignRef(campaignId), {
+      status: "archived",
+      archivedAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+  });
+}
+
+export async function updateCampaignForOwner(campaignId, ownerId, changes) {
+  campaignId = cleanId(campaignId);
+  ownerId = cleanId(ownerId);
+  const allowed = ["name", "genre", "theme", "system", "visibility", "description"];
+  const payload = {};
+  for (const key of allowed) {
+    if (Object.hasOwn(changes || {}, key)) payload[key] = changes[key];
+  }
+  await runTransaction(db, async transaction => {
+    const snapshot = await transaction.get(campaignRef(campaignId));
+    const campaign = requireSnapshot(snapshot, "Campanha não encontrada.");
+    if (campaign.ownerId !== ownerId) throw new Error("Somente o proprietário pode editar a campanha.");
+    if (campaign.status === "archived") throw new Error("Campanhas arquivadas não podem ser editadas.");
+    transaction.update(campaignRef(campaignId), {
+      ...payload,
+      updatedAt: serverTimestamp()
+    });
+  });
+}
