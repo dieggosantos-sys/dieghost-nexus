@@ -254,7 +254,7 @@ export async function connectCampaignCollection(options = {}) {
   let localRecords = new Map((options.initialRecords || [])
     .filter(record => record?.campaignId === campaignId
       && record?.ownerId === ownerId
-      && record?.createdBy === userId)
+      && canSyncLocal(record))
     .map(record => [record.id, clone(record)]));
 
   const canEditAll = ["owner", "gm", "co_gm"].includes(role);
@@ -294,7 +294,7 @@ export async function connectCampaignCollection(options = {}) {
     const next = new Map(records
       .filter(record => record?.campaignId === campaignId
         && record?.ownerId === ownerId
-        && record?.createdBy === userId
+        && canSyncLocal(record)
         && typeof record.id === "string"
         && record.id.length > 0
         && !record.id.includes("/"))
