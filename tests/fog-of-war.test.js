@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   createFogState, setFogCell, revealFogArea, hideFogArea,
-  isFogRevealed, getFogStats, resetFog, revealAllFog
+  isFogRevealed, getFogStats, resetFog, revealAllFog,
+  getFogView, setFogVisibilityMode, setFogCellForUser,
+  revealFogAreaForUser, hideFogAreaForUser, resetFogForUser, applyFogCommand
 } from "../src/virtual-table/fog-of-war.js";
 
 test("fog state creates a bounded cell grid", () => {
@@ -69,6 +71,26 @@ test("fog can be reset or fully revealed", () => {
 test("imported fog state discards malformed and out-of-range cell keys", () => {
   const fog = createFogState({ width: 100, height: 100, cellSize: 50, revealed: ["0:0", "bad", "9:9", "__proto__"] });
   assert.deepEqual(fog.revealed, ["0:0"]);
+});
+
+test("GM fog commands enforce role permissions and support targeted player visibility", () => {
+  const fog = setFogVisibilityMode(createFogState({ width: 200, height: 100, cellSize: 50 }), "individual");
+  assert.throws(() => applyFogCommand(fog, { actorRole: "player", action: "reveal_all" }), /Somente o mestre/);
+  const revealed = applyFogCommand(fog, { actorRole: "gm", action: "reveal_area", targetUserId: "playerA", x: 25, y: 25, radius: 1 });
+  assert.equal(getFogView(revealed, "playerA").revealed.length, 1);
+  assert.equal(getFogView(revealed, "playerB").revealed.length, 0);
+  const cleared = applyFogCommand(revealed, { actorRole: "owner", action: "reset_player", targetUserId: "playerA" });
+  assert.equal(getFogView(cleared, "playerA").revealed.length, 0);
+});
+
+test("personal fog area reveal and hide affect only the selected player", () => {
+  const base = setFogVisibilityMode(createFogState({ width: 300, height: 300, cellSize: 50 }), "individual");
+  const revealed = revealFogAreaForUser(base, "playerA", 150, 150, 80);
+  assert.ok(getFogView(revealed, "playerA").revealed.length > 1);
+  assert.equal(getFogView(revealed, "playerB").revealed.length, 0);
+  const hidden = hideFogAreaForUser(revealed, "playerA", 150, 150, 80);
+  assert.equal(getFogView(hidden, "playerA").revealed.length, 0);
+  assert.equal(resetFogForUser(revealed, "playerA").revealedByUser.playerA, undefined);
 });
 
 test("individual visibility keeps player exploration separate", async () => {
