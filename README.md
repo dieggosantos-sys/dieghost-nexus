@@ -12,6 +12,7 @@ Plataforma modular de mesa virtual e criação de RPG, construída com JavaScrip
 - Tabuleiro interativo com tokens arrastáveis, ajuste ao grid, bloqueio de movimento e persistência local por usuário.
 - Construtor e executor de tabelas aleatórias ponderadas, com sorteios com/sem reposição, histórico de resultados e exportação JSON.
 - Inventários com pilhas, peso, capacidade, moedas e transferências; fabricação com receitas, materiais, estação e requisito de perícia.
+- Motor de calendário de mundo com meses e semanas personalizados, anos bissextos, estações, relógio próprio e avanço de tempo.
 - Motores de facções, relações sociais, viagens e ambientes com testes automatizados.
 
 O motor de permissões é uma camada de aplicação e ainda precisa ser espelhado nas regras do Firestore antes de campanhas compartilhadas serem ativadas em produção.
