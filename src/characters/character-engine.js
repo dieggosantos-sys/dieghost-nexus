@@ -168,7 +168,10 @@ export function updateCharacterRecord(existing, input, {
     throw new TypeError("O personagem não pertence a esta conta.");
   }
 
-  const validation = validateCharacterInput(input, { ownerId, campaigns });
+  const validation = validateCharacterInput({
+    ...input,
+    sheetData: input.sheetData ?? existing.sheetData ?? {}
+  }, { ownerId, campaigns });
   if (!validation.valid) {
     throw new TypeError(validation.errors.join(" "));
   }
