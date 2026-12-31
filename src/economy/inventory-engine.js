@@ -180,13 +180,28 @@ export function craftRecipe(inventory, recipe, options = {}) {
   if (!validation.valid) throw new Error(validation.errors.join(" "));
   if (recipe.station && options.station !== recipe.station) throw new Error("Estação de fabricação necessária: " + recipe.station + ".");
   if (finite(options.skillLevel, 0) < recipe.minimumSkill) throw new Error("Nível de perícia insuficiente.");
-  const missing = recipe.ingredients.map(ingredient => {
-    const available = inventory.items.filter(item => item.itemId === ingredient.itemId).reduce((sum, item) => sum + item.quantity, 0);
-    return { ...ingredient, available, missing: Math.max(0, ingredient.quantity - available) };
+  const requirements = new Map();
+  for (const ingredient of recipe.ingredients) {
+    const itemId = clean(ingredient.itemId, 160);
+    requirements.set(itemId, (requirements.get(itemId) || 0) + ingredient.quantity);
+  }
+
+  const missing = [...requirements].map(([itemId, required]) => {
+    const available = inventory.items
+      .filter(item => item.itemId === itemId)
+      .reduce((sum, item) => sum + item.quantity, 0);
+    return { itemId, available, missing: Math.max(0, required - available) };
   }).filter(item => item.missing > 0);
-  if (missing.length) throw new Error("Materiais insuficientes: " + missing.map(item => item.itemId + " (" + item.missing + ")").join(", ") + ".");
+
+  if (missing.length) {
+    throw new Error("Materiais insuficientes: " +
+      missing.map(item => item.itemId + " (" + item.missing + ")").join(", ") + ".");
+  }
+
   let result = clone(inventory);
-  for (const ingredient of recipe.ingredients) result = removeInventoryItem(result, ingredient.itemId, ingredient.quantity);
+  for (const [itemId, quantity] of requirements) {
+    result = removeInventoryItem(result, itemId, quantity);
+  }
   result = addInventoryItem(result, recipe.output);
   return result;
 }
