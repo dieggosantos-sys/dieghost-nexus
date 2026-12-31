@@ -156,6 +156,7 @@ const FEATURES = [
   { id: "progression", title: "Progressão", description: "Controle níveis e experiência.", icon: "✦" },
   { id: "maps", title: "Mapas", description: "Crie cenários para suas aventuras.", icon: "▦" },
   { id: "tokens", title: "Tokens", description: "Gerencie personagens e criaturas.", icon: "♟" },
+  { id: "virtualTable", title: "Mesa virtual", description: "Conecte mapas e tokens para preparar seus cenários.", icon: "▦" },
   { id: "systems", title: "Sistemas", description: "Construa regras e mecânicas.", icon: "✧" }
 ];
 
