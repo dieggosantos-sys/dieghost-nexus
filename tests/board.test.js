@@ -149,8 +149,8 @@ test("map layer opacity and z-index are applied to rendered board elements", () 
   assert.match(source, /layerOpacity\("objects"\)/);
   assert.match(source, /layerOpacity\("tokens"\)/);
   assert.match(source, /layerOpacity\("fog"\)/);
-  assert.match(source, /layerZIndex\("tokens", 3\)/);
-  assert.match(source, /layerZIndex\("fog", 4\)/);
+  assert.match(source, /layerZIndex\("tokens", 4\)/);
+  assert.match(source, /layerZIndex\("fog", 3\)/);
 });
 
 test("hiding the objects layer also hides map regions and points", () => {
