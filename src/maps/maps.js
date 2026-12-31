@@ -603,6 +603,10 @@ export function createMap(data = {}) {
       ? data.points.map(createPoint)
       : [],
 
+    elements: Array.isArray(data.elements)
+      ? clone(data.elements)
+      : [],
+
     layers: Array.isArray(data.layers)
       ? data.layers.map(createMapLayer)
       : [
@@ -693,6 +697,7 @@ export function updateMap(map, changes = {}) {
 
     regions: changes.regions ?? map.regions,
     points: changes.points ?? map.points,
+    elements: changes.elements ?? map.elements ?? [],
     layers: changes.layers ?? map.layers,
 
     id: map.id,
@@ -718,6 +723,8 @@ export function duplicateMap(map, newName) {
     ...point,
     id: makeId("point")
   }));
+
+  copy.elements = (copy.elements || []).map(element => ({ ...element, id: makeId("element") }));
 
   copy.layers = copy.layers.map(layer => ({
     ...layer,
