@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   addInventoryItem, changeInventoryCurrency, createCraftingRecipe,
   createInventory, craftRecipe, getInventoryCapacity, getInventoryWeight,
-  removeInventoryItem, transferInventoryItems, validateCraftingRecipe
+  removeInventoryItem, transferInventoryItems, validateCraftingRecipe, validateInventory
 } from "../src/economy/inventory-engine.js";
 
 function bag(data = {}) {
