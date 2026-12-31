@@ -914,6 +914,22 @@ export function validateMap(map) {
     errors.push("Existem regiões inválidas.");
   }
 
+  if (map.elements !== undefined && !Array.isArray(map.elements)) {
+    errors.push("A propriedade elements precisa ser uma lista.");
+  }
+  if ((map.elements?.length || 0) > 5000) errors.push("O mapa possui elementos demais.");
+  const elementIds = new Set();
+  for (const element of map.elements || []) {
+    if (!isObject(element) || !["terrain", "note", "object"].includes(element.type)) {
+      errors.push("Existe um elemento de mapa inválido.");
+      continue;
+    }
+    if (!validText(element.id, 100) || elementIds.has(element.id)) errors.push("ID de elemento ausente ou duplicado.");
+    elementIds.add(element.id);
+    if (String(element.content || "").length > 2000) errors.push("O conteúdo de um elemento excede o limite.");
+    if (element.type === "terrain" && (!Array.isArray(element.points) || element.points.length < 2 || element.points.length > 2000)) errors.push("Um desenho de terreno possui pontos inválidos.");
+  }
+
   if (map.layers?.some(layer => !isObject(layer))) {
     errors.push("Existem camadas inválidas.");
   }
