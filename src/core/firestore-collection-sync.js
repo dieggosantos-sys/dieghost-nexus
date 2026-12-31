@@ -69,6 +69,7 @@ export async function connectFirestoreCollection(options = {}) {
   let latestLocal = mapById(options.initialRecords || [], userId);
   let lastSynced = new Map();
   let remoteRecords = new Map();
+  const deletedLocally = new Set();
   let ready = false;
   let closed = false;
   let writeQueue = Promise.resolve();
@@ -96,6 +97,7 @@ export async function connectFirestoreCollection(options = {}) {
         mergeInitialRecords([...latestLocal.values()], [...incoming.values()], userId),
         userId
       );
+      for (const id of deletedLocally) merged.delete(id);
       const remoteBaseline = new Map(incoming);
       publish([...merged.values()]);
       lastSynced = remoteBaseline;
@@ -110,6 +112,7 @@ export async function connectFirestoreCollection(options = {}) {
       return !previous || JSON.stringify(record) !== JSON.stringify(previous);
     });
     const merged = new Map(incoming);
+    for (const id of deletedLocally) merged.delete(id);
     for (const record of localPending) {
       const remote = merged.get(record.id);
       if (!remote || timestampValue(record.updatedAt) > timestampValue(remote.updatedAt)) {
@@ -118,7 +121,7 @@ export async function connectFirestoreCollection(options = {}) {
     }
     publish([...merged.values()]);
     lastSynced = new Map(incoming);
-    if (localPending.length) scheduleSync([...merged.values()]);
+    if (localPending.length || deletedLocally.size) scheduleSync([...merged.values()]);
   }
 
   function scheduleSync(records) {
@@ -149,6 +152,7 @@ export async function connectFirestoreCollection(options = {}) {
         await deleteDoc(doc(reference, id));
         lastSynced.delete(id);
         remoteRecords.delete(id);
+        deletedLocally.delete(id);
       }
     }).catch(reportError);
     return writeQueue;
@@ -158,7 +162,11 @@ export async function connectFirestoreCollection(options = {}) {
 
   return {
     sync(records) {
-      latestLocal = mapById(records, userId);
+      const next = mapById(records, userId);
+      for (const id of latestLocal.keys()) {
+        if (!next.has(id)) deletedLocally.add(id);
+      }
+      latestLocal = next;
       if (!ready || closed) return Promise.resolve();
       return scheduleSync([...latestLocal.values()]);
     },
