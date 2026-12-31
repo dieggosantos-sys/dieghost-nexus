@@ -32,6 +32,12 @@ O motor de permissões é uma camada de aplicação e ainda precisa ser espelhad
 - Mapas e tokens
 - Ferramentas de criação: sistemas, fichas, atributos, perícias, poderes, inventário, equipamentos, itens, missões, NPCs, criaturas, bestiário, exploração, eventos, mundo, linha do tempo, economia, fabricação, lojas, moedas, modelos, biblioteca, cenas, camadas, névoa de guerra, mensagens e notificações.
 
+## Personagens e fichas personalizadas
+- Cadastro de personagens com validação de dados, vínculo opcional com campanhas e preservação dos dados personalizados da ficha ao editar o perfil.
+- Busca por nome, conceito, raça, classe, descrição e campanha, sem diferenciar acentos.
+- Filtro de personagens por campanha.
+- Modelos de ficha com campos tipados, recursos, opções e atributos derivados calculados sem execução de código arbitrário.
+
 ## Tecnologias
 - HTML, CSS e JavaScript nativo (ES Modules)
 - Firebase Authentication
