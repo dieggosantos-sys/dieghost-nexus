@@ -185,9 +185,18 @@ export async function listCampaignMembers(campaignId, actorId) {
   if (actor.status !== "active") throw new Error("Sua participação nesta campanha está suspensa.");
   assertCanManage(actor);
   const snapshot = await getDocs(collection(db, CAMPAIGNS, campaignId, "members"));
-  return snapshot.docs.map(item => normalizeStoredMember(
+  const memberRows = snapshot.docs.map(item => normalizeStoredMember(
     item.data(), campaignId, item.id
-  )).sort((a, b) => {
+  ));
+  // Backfill the minimal participant directory for campaigns created before schema v2.
+  for (let offset = 0; offset < memberRows.length; offset += 400) {
+    const batch = writeBatch(db);
+    for (const member of memberRows.slice(offset, offset + 400)) {
+      batch.set(participantRef(campaignId, member.userId), participantRecord(member));
+    }
+    await batch.commit();
+  }
+  return memberRows.sort((a, b) => {
     const order = { owner: 0, gm: 1, co_gm: 2, player: 3, spectator: 4 };
     return order[a.role] - order[b.role] || a.userId.localeCompare(b.userId);
   });
