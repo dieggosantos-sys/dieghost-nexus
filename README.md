@@ -20,5 +20,14 @@ Plataforma modular de mesa virtual e criação de RPG, construída com JavaScrip
 ## Segurança do Firestore
 O arquivo `firestore.rules` fornece uma base de regras para coleções pessoais que armazenam `ownerId`. Revise as regras atuais no Firebase Console antes de publicar: este arquivo não é aplicado automaticamente e uma regra genérica não substitui regras específicas para campanhas compartilhadas, convites ou permissões de grupo.
 
+## Persistência atual
+- Mapas e tokens são salvos localmente por conta no navegador, com validação e limite de armazenamento.
+- Essa persistência é provisória: a sincronização entre dispositivos e jogadores será feita pelo Cloud Firestore após concluir a configuração do projeto Firebase.
+
+## Verificações
+- `npm run check:js` valida a sintaxe dos módulos e testes.
+- `npm test` executa os testes automatizados de mapas, tokens e armazenamento local.
+- `npm run check` executa as duas verificações.
+
 ## Desenvolvimento
 A branch `development/dieghost-nexus-expansion` contém o trabalho de expansão. A branch `main` permanece preservada até revisão e testes.
