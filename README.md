@@ -21,7 +21,7 @@ O motor de permissões é uma camada de aplicação e ainda precisa ser espelhad
 
 - O motor `src/characters/character-engine.js` centraliza normalização e validação de personagens, limites de campos, associação a campanhas disponíveis e proteção dos dados personalizados da ficha.
 - A criação e atualização preservam o proprietário e a data original de criação; os testes cobrem dados inválidos, associação de campanha e propriedades perigosas.
-- O motor é independente da interface e está preparado para ser integrado ao formulário de personagens e a futuros adaptadores de sincronização.
+- O motor é independente da interface e já está integrado ao formulário de personagens; também serve de base para futuros adaptadores de sincronização.
 
 ## Estrutura atual
 - Autenticação Firebase
