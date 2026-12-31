@@ -1,27 +1,314 @@
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() {
       return request.auth != null;
     }
-    function ownsExisting() {
-      return signedIn() && resource.data.ownerId == request.auth.uid;
-    }
-    function ownsNew() {
-      return signedIn() && request.resource.data.ownerId == request.auth.uid;
-    }
-    function keepsOwnership() {
-      return signedIn()
-        && resource.data.ownerId == request.auth.uid
-        && request.resource.data.ownerId == request.auth.uid;
+
+    function campaignPath(campaignId) {
+      return /databases/$(database)/documents/campaigns/$(campaignId);
     }
 
-    // Coleções de conteúdo pessoal: cada usuário só acessa seus próprios registros.
+    function memberPath(campaignId, userId) {
+      return /databases/$(database)/documents/campaigns/$(campaignId)/members/$(userId);
+    }
+
+    function invitationPath(campaignId, invitationId) {
+      return /databases/$(database)/documents/campaigns/$(campaignId)/invitations/$(invitationId);
+    }
+
+    function campaignExists(campaignId) {
+      return exists(campaignPath(campaignId));
+    }
+
+    function campaignOwnerId(campaignId) {
+      return get(campaignPath(campaignId)).data.ownerId;
+    }
+
+    function isCampaignOwner(campaignId) {
+      return signedIn()
+        && campaignExists(campaignId)
+        && campaignOwnerId(campaignId) == request.auth.uid;
+    }
+
+    function hasActiveMembership(campaignId) {
+      return signedIn()
+        && exists(memberPath(campaignId, request.auth.uid))
+        && get(memberPath(campaignId, request.auth.uid)).data.userId == request.auth.uid
+        && get(memberPath(campaignId, request.auth.uid)).data.status == 'active';
+    }
+
+    function campaignRole(campaignId) {
+      return isCampaignOwner(campaignId)
+        ? 'owner'
+        : get(memberPath(campaignId, request.auth.uid)).data.role;
+    }
+
+    function roleAllows(role, permission) {
+      return role == 'owner'
+        || (role == 'gm'
+          && permission != 'campaign.manageRoles'
+          && permission != 'campaign.delete')
+        || (role == 'co_gm' && permission in [
+          'campaign.view', 'campaign.edit', 'campaign.manageMembers',
+          'campaign.manageSettings', 'content.viewPublic', 'content.viewPrivate',
+          'content.create', 'content.edit', 'content.delete', 'content.revealSecrets',
+          'characters.viewAll', 'characters.create', 'characters.editAll',
+          'characters.deleteAll', 'maps.view', 'maps.edit', 'tokens.moveOwn',
+          'tokens.moveAll', 'tokens.create', 'tokens.delete', 'combat.manage',
+          'combat.act', 'dice.roll', 'dice.viewHistory', 'chat.send',
+          'chat.moderate', 'sessions.manage', 'economy.manage', 'library.manage',
+          'reports.view'
+        ])
+        || (role == 'player' && permission in [
+          'campaign.view', 'content.viewPublic', 'content.create',
+          'characters.editOwn', 'characters.deleteOwn', 'maps.view',
+          'tokens.moveOwn', 'combat.act', 'dice.roll', 'chat.send', 'reports.view'
+        ])
+        || (role == 'spectator' && permission in [
+          'campaign.view', 'content.viewPublic', 'maps.view', 'dice.roll', 'chat.send'
+        ]);
+    }
+
+    function hasCampaignPermission(campaignId, permission) {
+      return isCampaignOwner(campaignId)
+        || (hasActiveMembership(campaignId)
+          && (
+            get(memberPath(campaignId, request.auth.uid)).data
+              .get('overrides', {}).keys().hasAny([permission])
+              ? get(memberPath(campaignId, request.auth.uid)).data.overrides[permission] == true
+              : roleAllows(campaignRole(campaignId), permission)
+          ));
+    }
+
+    function canManageMembers(campaignId) {
+      return hasCampaignPermission(campaignId, 'campaign.manageMembers');
+    }
+
+    function canManageRoles(campaignId) {
+      return hasCampaignPermission(campaignId, 'campaign.manageRoles');
+    }
+
+    function isPublicCampaign(campaignId) {
+      return campaignExists(campaignId)
+        && get(campaignPath(campaignId)).data.status != 'archived'
+        && get(campaignPath(campaignId)).data.visibility == 'public';
+    }
+
+    function campaignWasCreatedByCaller(campaignId) {
+      return existsAfter(campaignPath(campaignId))
+        && getAfter(campaignPath(campaignId)).data.ownerId == request.auth.uid
+        && getAfter(campaignPath(campaignId)).data.status == 'active';
+    }
+
+    function validMemberShape(campaignId, memberId) {
+      return request.resource.data.campaignId == campaignId
+        && request.resource.data.userId == memberId
+        && request.resource.data.ownerId == campaignOwnerId(campaignId)
+        && request.resource.data.status in ['active', 'suspended']
+        && request.resource.data.role in ['owner', 'gm', 'co_gm', 'player', 'spectator']
+        && request.resource.data.overrides is map;
+    }
+
+    function contentVisibilityAllowed(campaignId, visibility, allowedUserIds) {
+      return hasActiveMembership(campaignId)
+        && (
+          (campaignRole(campaignId) in ['owner', 'gm', 'co_gm']
+            && (visibility != 'private'
+              || hasCampaignPermission(campaignId, 'content.viewPrivate')))
+          || (visibility == 'public'
+            && hasCampaignPermission(campaignId, 'content.viewPublic'))
+          || (visibility == 'players'
+            && campaignRole(campaignId) in ['owner', 'gm', 'co_gm', 'player', 'spectator'])
+          || (visibility == 'gm'
+            && campaignRole(campaignId) in ['owner', 'gm', 'co_gm'])
+          || (visibility == 'private'
+            && allowedUserIds is list
+            && allowedUserIds.hasAny([request.auth.uid]))
+        );
+    }
+
+    match /campaigns/{campaignId} {
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.status == 'active'
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 3
+        && request.resource.data.name.size() <= 70
+        && request.resource.data.visibility in ['private', 'public', 'invite'];
+
+      allow get: if isCampaignOwner(campaignId)
+        || hasActiveMembership(campaignId)
+        || isPublicCampaign(campaignId);
+
+      allow list: if signedIn()
+        && (resource.data.ownerId == request.auth.uid
+          || (resource.data.visibility == 'public' && resource.data.status != 'archived'));
+
+      allow update: if isCampaignOwner(campaignId)
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'genre', 'theme', 'system', 'visibility', 'description',
+          'status', 'archivedAt', 'updatedAt'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 3
+        && request.resource.data.name.size() <= 70
+        && request.resource.data.visibility in ['private', 'public', 'invite']
+        && request.resource.data.status in ['active', 'archived'];
+
+      allow delete: if false;
+
+      match /members/{memberId} {
+        allow get: if signedIn()
+          && (memberId == request.auth.uid || canManageMembers(campaignId));
+
+        // Managers can inspect the roster. Collection-group queries are limited
+        // to the caller's own active membership document.
+        allow list: if signedIn()
+          && (canManageMembers(campaignId)
+            || (resource.data.userId == request.auth.uid
+              && resource.data.status == 'active'));
+
+        allow create: if signedIn()
+          && validMemberShape(campaignId, memberId)
+          && (
+            (memberId == request.auth.uid
+              && request.resource.data.role == 'owner'
+              && request.resource.data.status == 'active'
+              && request.resource.data.ownerId == request.auth.uid
+              && request.resource.data.createdBy == request.auth.uid
+              && campaignWasCreatedByCaller(campaignId))
+            || (canManageMembers(campaignId)
+              && memberId != campaignOwnerId(campaignId)
+              && request.resource.data.role != 'owner'
+              && (
+                canManageRoles(campaignId)
+                || request.resource.data.role in ['player', 'spectator']
+              )
+              && (
+                canManageRoles(campaignId)
+                || request.resource.data.overrides.size() == 0
+              ))
+          );
+
+        allow update: if signedIn()
+          && canManageMembers(campaignId)
+          && memberId != request.auth.uid
+          && memberId != campaignOwnerId(campaignId)
+          && validMemberShape(campaignId, memberId)
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.invitedBy == resource.data.invitedBy
+          && request.resource.data.joinedAt == resource.data.joinedAt
+          && (
+            canManageRoles(campaignId)
+            || (
+              request.resource.data.role in ['player', 'spectator']
+              && resource.data.role in ['player', 'spectator']
+              && request.resource.data.overrides == resource.data.overrides
+            )
+          )
+          && (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['overrides'])
+            || canManageRoles(campaignId)
+          );
+
+        allow delete: if signedIn()
+          && canManageMembers(campaignId)
+          && memberId != request.auth.uid
+          && memberId != campaignOwnerId(campaignId)
+          && (
+            canManageRoles(campaignId)
+            || resource.data.role in ['player', 'spectator']
+          );
+      }
+
+      match /invitations/{invitationId} {
+        allow get, list: if canManageMembers(campaignId)
+          && resource.data.campaignId == campaignId
+          && resource.data.ownerId == campaignOwnerId(campaignId);
+
+        allow create: if signedIn()
+          && canManageMembers(campaignId)
+          && request.resource.data.campaignId == campaignId
+          && request.resource.data.ownerId == campaignOwnerId(campaignId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.role in ['gm', 'co_gm', 'player', 'spectator']
+          && (
+            canManageRoles(campaignId)
+            || request.resource.data.role in ['player', 'spectator']
+          )
+          && request.resource.data.status == 'active'
+          && request.resource.data.uses == 0
+          && request.resource.data.maxUses is int
+          && request.resource.data.maxUses >= 1
+          && request.resource.data.maxUses <= 1000
+          && request.resource.data.tokenHash is string
+          && request.resource.data.tokenHash.size() == 64
+          && request.resource.data.expiresAt is int
+          && request.resource.data.expiresAt > request.time.toMillis()
+          && request.resource.data.expiresAt <= request.time.toMillis() + 7776000000;
+
+        // Invitation acceptance is performed by an authenticated callable
+        // function using the Admin SDK and a Firestore transaction.
+        allow update: if signedIn()
+          && canManageMembers(campaignId)
+          && resource.data.createdBy == request.auth.uid
+          && resource.data.status == 'active'
+          && request.resource.data.status == 'revoked'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'revokedAt', 'updatedAt'
+          ]);
+
+        allow delete: if false;
+      }
+    }
+
+    // Personal documents remain owner-scoped. Campaign documents use the
+    // explicit rules above and cannot inherit these broad permissions.
     match /{collection}/{document=**} {
-      allow read: if ownsExisting();
-      allow create: if ownsNew();
-      allow update: if keepsOwnership();
-      allow delete: if ownsExisting();
+      allow read: if collection != 'campaigns'
+        && (
+          (signedIn() && resource.data.ownerId == request.auth.uid)
+          || (signedIn()
+            && resource.data.campaignId is string
+            && contentVisibilityAllowed(
+              resource.data.campaignId,
+              resource.data.get('visibility', 'private'),
+              resource.data.get('allowedUserIds', [])
+            ))
+        );
+
+      allow create: if collection != 'campaigns'
+        && (
+          (signedIn() && request.resource.data.ownerId == request.auth.uid)
+          || (signedIn()
+            && request.resource.data.campaignId is string
+            && request.resource.data.ownerId == campaignOwnerId(request.resource.data.campaignId)
+            && hasCampaignPermission(request.resource.data.campaignId, 'content.create')
+            && request.resource.data.createdBy == request.auth.uid)
+        );
+
+      allow update: if collection != 'campaigns'
+        && (
+          (signedIn()
+            && resource.data.ownerId == request.auth.uid
+            && request.resource.data.ownerId == resource.data.ownerId)
+          || (signedIn()
+            && resource.data.campaignId is string
+            && request.resource.data.campaignId == resource.data.campaignId
+            && request.resource.data.ownerId == resource.data.ownerId
+            && hasCampaignPermission(resource.data.campaignId, 'content.edit'))
+        );
+
+      allow delete: if collection != 'campaigns'
+        && (
+          (signedIn() && resource.data.ownerId == request.auth.uid)
+          || (signedIn()
+            && resource.data.campaignId is string
+            && hasCampaignPermission(resource.data.campaignId, 'content.delete'))
+        );
     }
   }
 }
