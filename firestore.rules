@@ -317,6 +317,45 @@ service cloud.firestore {
 
     // Personal documents remain owner-scoped. Campaign documents use the
     // explicit rules above and cannot inherit these broad permissions.
+    function tokenMoveFieldsOnly(oldData, newData) {
+      return newData.diff(oldData).affectedKeys().hasOnly([
+        'position', 'rotation', 'updatedAt'
+      ])
+        && newData.campaignId == oldData.campaignId
+        && newData.ownerId == oldData.ownerId
+        && newData.createdBy == oldData.createdBy
+        && newData.visibility == oldData.visibility
+        && newData.locked == oldData.locked
+        && newData.mapId == oldData.mapId;
+    }
+
+    function canMoveOwnToken(oldData, newData) {
+      return signedIn()
+        && hasCampaignScope(oldData)
+        && hasActiveMembership(oldData.campaignId)
+        && hasCampaignPermission(oldData.campaignId, 'tokens.moveOwn')
+        && oldData.locked != true
+        && (
+          oldData.createdBy == request.auth.uid
+          || oldData.get('controlledBy', []).hasAny([request.auth.uid])
+        )
+        && tokenMoveFieldsOnly(oldData, newData);
+    }
+
+    function canMoveAllToken(oldData, newData) {
+      return signedIn()
+        && hasCampaignScope(oldData)
+        && hasCampaignPermission(oldData.campaignId, 'tokens.moveAll')
+        && oldData.locked != true
+        && tokenMoveFieldsOnly(oldData, newData);
+    }
+
+    match /tokens/{tokenId} {
+      allow update: if canMoveOwnToken(resource.data, request.resource.data)
+        || canMoveAllToken(resource.data, request.resource.data)
+        || canUpdateContentDocument(resource.data, request.resource.data);
+    }
+
     match /{collection}/{document=**} {
       allow read: if collection != 'campaigns'
         && canReadContentDocument(resource.data);
