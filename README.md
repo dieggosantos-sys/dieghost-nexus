@@ -46,6 +46,7 @@ O motor de permissões é uma camada de aplicação e ainda precisa ser espelhad
 
 ## Mesa virtual e camadas
 - O tabuleiro permite alternar a visibilidade das camadas salvas no mapa.
+- Fog of War integrado ao tabuleiro: o mestre pode ativar/desativar a névoa, revelar ou ocultar células, aplicar pincel circular por raio, revelar todo o mapa ou ocultá-lo novamente. O estado fica salvo nos metadados do mapa no navegador.
 - As camadas de plano de fundo, terreno/grid e tokens controlam os respectivos elementos visuais do tabuleiro.
 - As alterações de visibilidade são persistidas no mapa local e restauradas ao reabrir a mesa.
 
