@@ -8,8 +8,9 @@ Plataforma modular de mesa virtual e criação de RPG, construída com JavaScrip
 - Espaços de trabalho com pesquisa, duplicação e importação/exportação JSON validada.
 - Motor de permissões de campanha com proprietário, mestre, co-mestre, jogador e espectador, além de permissões granulares e visibilidade de conteúdo.
 - Construtor de fichas dinâmicas com campos tipados, recursos, seleções, validação e atributos derivados; espaço separado para aplicar modelos e salvar os dados nos personagens.
-- Mesa virtual restaura o último mapa selecionado no navegador.
-- Tabuleiro interativo com tokens arrastáveis, ajuste ao grid, bloqueio de movimento e persistência local por usuário.
+- Mesa virtual restaura o último mapa selecionado e sincroniza mapas e tokens pessoais e de campanhas ativas.
+- Mapas e tokens compartilhados respeitam a visibilidade e os cargos de cada membro.
+- Tabuleiro interativo com tokens arrastáveis, ajuste ao grid, bloqueio de movimento e atualização em tempo real quando o Firebase está configurado.
 - Construtor e executor de tabelas aleatórias ponderadas, com sorteios com/sem reposição, histórico de resultados e exportação JSON.
 - Inventários com pilhas, peso, capacidade, moedas e transferências; fabricação com receitas, materiais, estação e requisito de perícia.
 - Motor de calendário de mundo com meses e semanas personalizados, anos bissextos, estações, relógio próprio e avanço de tempo. O módulo também permite salvar e ajustar o relógio da campanha.
@@ -45,6 +46,10 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 - Fabricação atômica: todos os ingredientes são conferidos e agregados antes do consumo, inclusive quando o mesmo material aparece em várias linhas da receita.
 
 ## Mesa virtual e camadas
+- A tela de Mapas permite alternar entre mapas pessoais e mapas de campanhas ativas; a visibilidade e a edição são limitadas pelo cargo e pelo criador do mapa.
+- A tela de Tokens pode listar e criar tokens pessoais ou dentro de uma campanha, com controle de edição por cargo e criador.
+- A sincronização usa snapshots do Firestore e mantém cópia local para recuperação durante períodos sem conexão.
+- O tabuleiro integra mapas e tokens compartilhados, mas operações avançadas de edição de camadas e névoa ainda precisam ser verificadas em uma campanha Firebase real.
 - O tabuleiro inclui um gerenciador visual de camadas: criar, renomear, trocar tipo, ajustar opacidade, alternar visibilidade, excluir e reordenar camadas. As alterações são salvas no mapa.\n- O tabuleiro permite alternar a visibilidade das camadas salvas no mapa.
 - Fog of War integrado ao tabuleiro: o mestre pode ativar/desativar a névoa, pintar áreas arrastando o ponteiro, revelar ou ocultar células, aplicar pincel circular por raio, revelar todo o mapa ou ocultá-lo novamente. O estado fica salvo nos metadados do mapa no navegador.
 - As camadas de plano de fundo, terreno/grid e tokens controlam os respectivos elementos visuais do tabuleiro.
@@ -63,23 +68,29 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 
 ## Chat e comunicação
 - Chat de campanha em tempo real com histórico limitado para carregamento eficiente.
-- Mensagens privadas em conversas individuais, com acesso restrito aos dois participantes.
+- Mensagens privadas em conversas individuais, com acesso restrito aos dois participantes e controles de leitura.
 - Rolagens compartilhadas por comandos como `/roll 2d6+3`, processadas com gerador criptograficamente seguro e limites de dados.
 - Regras do Firestore validam associação ativa, cargo, remetente e participantes antes de permitir leitura ou envio.
-- O módulo usa os mesmos identificadores de campanha e participantes do sistema de convites e permissões.
+- O módulo usa o diretório seguro de participantes de cada campanha.
 
 ## Persistência e sincronização
-- Mapas e tokens continuam sendo salvos localmente por conta como camada de recuperação.
-- O módulo `src/core/firestore-collection-sync.js` sincroniza mapas e tokens pessoais com o Cloud Firestore, acompanha atualizações remotas e reconcilia alterações locais.
-- As telas Mapas, Tokens e Tabuleiro usam o mesmo adaptador de sincronização.
-- A sincronização em nuvem é ativada automaticamente quando `firebaseConfigReady` confirma que os identificadores do Firebase foram preenchidos. Até lá, a experiência local continua funcionando.
-- A sincronização compartilhada de mapas e tokens por campanha ainda exige uma etapa própria de escopo e autorização; não deve ser confundida com a sincronização pessoal.
+- Mapas e tokens são salvos localmente por conta como camada de recuperação.
+- O módulo `src/core/firestore-collection-sync.js` sincroniza mapas e tokens pessoais e de campanhas, acompanha alterações em tempo real e reconcilia mudanças locais.
+- A sincronização compartilhada consulta documentos por visibilidade, respeita o cargo e diferencia registros editáveis dos registros apenas visíveis.
+- As telas Mapas, Tokens e Tabuleiro usam o adaptador de sincronização; até a configuração do Firebase, os dados locais continuam disponíveis.
+- A exclusão de conteúdo compartilhado e a troca de permissões são verificadas pelas regras Firestore, não apenas pela interface.
+
+## Biblioteca e arquivos
+- A biblioteca usa Firebase Storage para arquivos pessoais e de campanha: imagens, mapas, documentos, áudio e vídeo com limite de 50 MB.
+- Upload com indicador de progresso, listagem, download e exclusão.
+- Arquivos de campanha são armazenados em caminhos privados por remetente. O acesso de outros membros é concedido por links assinados e temporários emitidos por Cloud Functions após validar associação e visibilidade no Firestore.
+- Metadados de arquivos de campanha são protegidos por regras Firestore; somente gestores ou o remetente podem excluir.
 
 ## Verificações
 - `npm run check:js` valida a sintaxe de todos os arquivos JavaScript, incluindo as Cloud Functions.
 - `npm test` executa os testes unitários dos motores, interfaces e sincronização local.
-- `npm run test:rules` inicia o emulador Firestore e verifica as regras de segurança com cenários de proprietário, mestre, jogador, espectador, convites e documentos compartilhados.
-- `npm run check` executa a validação de sintaxe e os testes unitários. O workflow do GitHub também instala os emuladores e executa os testes das regras.
+- `npm run test:rules` inicia os emuladores Firestore e Storage e verifica campanhas, permissões, chat, metadados e caminhos de arquivos.
+- O workflow do GitHub executa as verificações de sintaxe, testes unitários, Cloud Functions e regras nos emuladores.
 
 ## Desenvolvimento
 A branch `development/dieghost-nexus-expansion` contém o trabalho de expansão. A branch `main` permanece preservada até revisão e testes.
@@ -103,21 +114,22 @@ A branch `development/dieghost-nexus-expansion` contém o trabalho de expansão.
 ## Associação e autorização de campanhas
 - `src/campaigns/membership.js` define o contrato de associação por campanha e usuário, com cargos, status ativo/suspenso e permissões personalizadas validadas.
 - A camada de política verifica acesso à campanha, gestão de membros, atribuição segura de cargos, visibilidade de conteúdo, edição e acesso a segredos.
-- A associação é validada contra os identificadores esperados de campanha e usuário; o modelo exige exatamente um proprietário ativo e impede duplicidade de membros.
-- Os testes unitários cobrem os cinco cargos, suspensão, escalonamento de privilégios, conteúdo privado e invariantes do proprietário.
-- Esta é uma camada pura de autorização para orientar a integração. A aplicação ainda não deve tratar campanhas compartilhadas como seguras até que repositórios, consultas e regras do Firestore imponham a mesma política no servidor.
+- O repositório Firestore integra campanhas, membros, convites e um diretório de participantes com campos mínimos.
+- A associação exige exatamente um proprietário ativo e impede duplicidade; alterações nos cargos e status atualizam a associação e o diretório na mesma transação.
+- As regras do Firestore aplicam a política no servidor e são verificadas por testes do emulador antes da publicação.
+- A implantação no projeto Firebase real ainda está pendente; campanhas compartilhadas só devem ser ativadas após a validação do projeto e publicação das regras.
 
 
 ### Gestão do ciclo de vida dos membros
-- Operações puras para adicionar membros, suspender, reativar, remover e alterar cargos.
-- Mestres podem administrar jogadores e espectadores, mas não podem conceder cargos elevados, alterar outros mestres ou conceder permissões personalizadas.
-- Apenas o proprietário pode administrar cargos de mestre/co-mestre; o proprietário não pode ser suspenso, removido ou rebaixado por essas operações.
-- Cargos e status desconhecidos, além de identificadores acima do limite, são rejeitados em vez de convertidos silenciosamente para valores padrão.
-- As operações estão cobertas por testes de escalonamento de privilégios. Ainda falta conectar o fluxo a convites, documentos de membros e regras correspondentes do Firestore.
+- Operações transacionais Firestore para adicionar, suspender, reativar, remover e alterar cargos.
+- Mestres e co-mestres podem administrar jogadores e espectadores, mas não podem conceder cargos elevados ou alterar outros gestores.
+- Somente o proprietário pode administrar cargos de mestre/co-mestre; o proprietário não pode ser suspenso, removido ou rebaixado.
+- O diretório de participantes expõe apenas ID, cargo e status; os documentos completos permanecem protegidos.
+- Testes unitários e de emulador cobrem escalonamento, suspensão, remoção e os invariantes do proprietário.
 
 
 ### Convites seguros de campanha
-- `src/campaigns/invitations.js` gera tokens de convite com criptografia segura do navegador e armazena somente o hash SHA-256 no registro.
-- Convites têm cargo limitado (sem transferência de propriedade), validade máxima de 90 dias, limite de utilizações e estados ativo, revogado ou esgotado.
-- A validação verifica token, validade e limite de usos; o criador é o único autorizado pelo motor a revogar o convite.
-- O consumo é uma operação pura para testes. Na integração Firestore, validar o token, criar a associação e incrementar usos deverá ocorrer em uma única transação para impedir uso simultâneo acima do limite.
+- `src/campaigns/invitations.js` gera tokens aleatórios seguros e armazena somente o hash SHA-256 no registro.
+- Convites têm cargos limitados (sem transferência de propriedade), validade máxima de 90 dias, limite de utilizações e estados ativo, revogado ou esgotado.
+- A aceitação ocorre por Cloud Function autenticada, que valida o token no servidor e cria o membro, o índice de participantes e o consumo do convite em uma transação atômica.
+- O criador ou o proprietário da campanha pode revogar o convite, conforme as regras de autorização do Firestore.
