@@ -58,7 +58,7 @@ function sanitizeValue(value, depth, budget) {
   }
 
   const entries = Object.entries(value);
-  const result = Object.create(null);
+  const result = {};
 
   for (const [key, item] of entries) {
     budget.count += 1;
