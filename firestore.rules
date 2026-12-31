@@ -22,6 +22,20 @@ service cloud.firestore {
       return /databases/$(database)/documents/campaigns/$(campaignId)/participants/$(userId);
     }
 
+    function voicePresencePath(campaignId, roomId, userId) {
+      return /databases/$(database)/documents/campaigns/$(campaignId)/voiceRooms/$(roomId)/participants/$(userId);
+    }
+
+    function activeVoiceParticipant(campaignId, roomId, userId, sessionId) {
+      return exists(voicePresencePath(campaignId, roomId, userId))
+        && get(voicePresencePath(campaignId, roomId, userId)).data.userId == userId
+        && get(voicePresencePath(campaignId, roomId, userId)).data.sessionId == sessionId;
+    }
+
+    function voiceConnectionPath(campaignId, roomId, connectionId) {
+      return /databases/$(database)/documents/campaigns/$(campaignId)/voiceRooms/$(roomId)/connections/$(connectionId);
+    }
+
     function participantMirrorMatchesAfter(campaignId, userId) {
       return existsAfter(participantPath(campaignId, userId))
         && getAfter(participantPath(campaignId, userId)).data.campaignId == campaignId
@@ -343,6 +357,168 @@ service cloud.firestore {
         allow delete: if signedIn()
           && canManageMembers(campaignId)
           && !existsAfter(memberPath(campaignId, participantId));
+      }
+
+      match /voiceRooms/{roomId} {
+        allow get, list: if hasActiveMembership(campaignId);
+
+        allow create: if hasActiveMembership(campaignId)
+          && hasCampaignPermission(campaignId, 'chat.send')
+          && request.resource.data.campaignId == campaignId
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.status == 'active'
+          && request.resource.data.sessionId is string
+          && request.resource.data.sessionId.size() >= 16
+          && request.resource.data.keys().hasOnly([
+            'campaignId', 'createdBy', 'status', 'sessionId', 'updatedAt'
+          ])
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if hasActiveMembership(campaignId)
+          && hasCampaignPermission(campaignId, 'chat.send')
+          && request.resource.data.campaignId == resource.data.campaignId
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'sessionId', 'updatedAt'])
+          && request.resource.data.updatedAt == request.time
+          && (
+            request.resource.data.sessionId == resource.data.sessionId
+            || resource.data.status == 'idle'
+            || resource.data.updatedAt.toMillis() < request.time.toMillis() - 45000
+          )
+          && request.resource.data.status in ['active', 'idle'];
+
+        allow delete: if hasCampaignPermission(campaignId, 'chat.moderate');
+
+        match /participants/{participantId} {
+          allow get, list: if hasActiveMembership(campaignId);
+
+          allow create: if hasActiveMembership(campaignId)
+            && hasCampaignPermission(campaignId, 'chat.send')
+            && participantId == request.auth.uid
+            && request.resource.data.userId == request.auth.uid
+            && request.resource.data.role == campaignRole(campaignId)
+            && request.resource.data.sessionId is string
+            && request.resource.data.sessionId
+              == get(/databases/$(database)/documents/campaigns/$(campaignId)/voiceRooms/$(roomId)).data.sessionId
+            && request.resource.data.muted is bool
+            && request.resource.data.joinedAt == request.time
+            && request.resource.data.lastSeen == request.time
+            && request.resource.data.keys().hasOnly([
+              'userId', 'role', 'sessionId', 'muted', 'joinedAt', 'lastSeen'
+            ]);
+
+          allow update: if hasActiveMembership(campaignId)
+            && participantId == request.auth.uid
+            && request.resource.data.userId == resource.data.userId
+            && request.resource.data.role == resource.data.role
+            && request.resource.data.sessionId == resource.data.sessionId
+            && request.resource.data.joinedAt == resource.data.joinedAt
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['muted', 'lastSeen'])
+            && request.resource.data.muted is bool
+            && request.resource.data.lastSeen == request.time;
+
+          allow delete: if hasActiveMembership(campaignId)
+            && (
+              participantId == request.auth.uid
+              || resource.data.lastSeen.toMillis()
+                < request.time.toMillis() - 45000
+            );
+        }
+
+        match /connections/{connectionId} {
+          allow get, list: if hasActiveMembership(campaignId)
+            && (
+              resource.data.offerer == request.auth.uid
+              || resource.data.answerer == request.auth.uid
+            )
+            && activeVoiceParticipant(
+              campaignId, roomId, resource.data.offerer, resource.data.sessionId
+            )
+            && activeVoiceParticipant(
+              campaignId, roomId, resource.data.answerer, resource.data.sessionId
+            );
+
+          allow create: if hasActiveMembership(campaignId)
+            && request.resource.data.campaignId == campaignId
+            && request.resource.data.roomId == roomId
+            && request.resource.data.offerer == request.auth.uid
+            && request.resource.data.answerer != request.auth.uid
+            && request.resource.data.sessionId
+              == get(/databases/$(database)/documents/campaigns/$(campaignId)/voiceRooms/$(roomId)).data.sessionId
+            && activeVoiceParticipant(
+              campaignId, roomId, request.auth.uid, request.resource.data.sessionId
+            )
+            && activeVoiceParticipant(
+              campaignId, roomId, request.resource.data.answerer, request.resource.data.sessionId
+            )
+            && request.resource.data.offer is map
+            && request.resource.data.createdAt == request.time
+            && request.resource.data.keys().hasOnly([
+              'campaignId', 'roomId', 'sessionId', 'offerer',
+              'answerer', 'offer', 'createdAt'
+            ]);
+
+          allow update: if hasActiveMembership(campaignId)
+            && resource.data.answerer == request.auth.uid
+            && resource.data.sessionId ==
+              get(/databases/$(database)/documents/campaigns/$(campaignId)/voiceRooms/$(roomId)).data.sessionId
+            && activeVoiceParticipant(
+              campaignId, roomId, resource.data.offerer, resource.data.sessionId
+            )
+            && activeVoiceParticipant(
+              campaignId, roomId, request.auth.uid, resource.data.sessionId
+            )
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['answer', 'answeredAt'])
+            && request.resource.data.answer is map
+            && request.resource.data.answeredAt == request.time;
+
+          allow delete: if hasActiveMembership(campaignId)
+            && (
+              resource.data.offerer == request.auth.uid
+              || resource.data.answerer == request.auth.uid
+            );
+
+          match /candidates/{candidateId} {
+            function parentConnection() {
+              return get(voiceConnectionPath(campaignId, roomId, connectionId)).data;
+            }
+
+            allow get, list: if hasActiveMembership(campaignId)
+              && exists(voiceConnectionPath(campaignId, roomId, connectionId))
+              && (
+                parentConnection().offerer == request.auth.uid
+                || parentConnection().answerer == request.auth.uid
+              )
+              && (
+                resource.data.toUid == request.auth.uid
+                || resource.data.fromUid == request.auth.uid
+              );
+
+            allow create: if hasActiveMembership(campaignId)
+              && exists(voiceConnectionPath(campaignId, roomId, connectionId))
+              && (
+                parentConnection().offerer == request.auth.uid
+                || parentConnection().answerer == request.auth.uid
+              )
+              && request.resource.data.fromUid == request.auth.uid
+              && request.resource.data.toUid != request.auth.uid
+              && (
+                request.resource.data.toUid == parentConnection().offerer
+                || request.resource.data.toUid == parentConnection().answerer
+              )
+              && request.resource.data.candidate is map
+              && request.resource.data.createdAt == request.time
+              && request.resource.data.keys().hasOnly([
+                'fromUid', 'toUid', 'candidate', 'createdAt'
+              ]);
+
+            allow delete: if hasActiveMembership(campaignId)
+              && resource.data.fromUid == request.auth.uid;
+          }
+        }
       }
 
       match /files/{fileId} {
