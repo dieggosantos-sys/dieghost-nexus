@@ -148,25 +148,46 @@ export function mountBoard({ container, user } = {}) {
     root.querySelector("#dnFogReset").addEventListener("click", () => {
       saveFog(resetFog({ ...fog, enabled: true }));
     });
+    let fogDraft = null;
+    const paintFogCell = cell => {
+      if (!fogDraft || !cell?.dataset?.fogCell) return;
+      const [x, y] = cell.dataset.fogCell.split(":").map(Number);
+      const centerX = (x + 0.5) * fog.cellSize;
+      const centerY = (y + 0.5) * fog.cellSize;
+      try {
+        fogDraft.state = fogDraft.radius > 0
+          ? (fogDraft.mode === "reveal"
+              ? revealFogArea(fogDraft.state, centerX, centerY, fogDraft.radius)
+              : hideFogArea(fogDraft.state, centerX, centerY, fogDraft.radius))
+          : setFogCell(fogDraft.state, x, y, fogDraft.mode === "reveal");
+      } catch (error) {
+        console.error("Tabuleiro: falha ao pintar Fog of War.", error);
+      }
+    };
+    const finishFogPaint = event => {
+      if (!fogDraft || (event?.pointerId !== undefined && event.pointerId !== fogDraft.pointerId)) return;
+      const completed = fogDraft;
+      fogDraft = null;
+      saveFog({ ...completed.state, enabled: true });
+    };
     root.querySelectorAll("[data-fog-cell]").forEach(cell => {
-      cell.addEventListener("click", () => {
-        const [x, y] = cell.dataset.fogCell.split(":").map(Number);
-        const mode = root.querySelector("#dnFogMode").value;
-        const radius = Math.max(0, Number(root.querySelector("#dnFogRadius").value) || 0);
-        const centerX = (x + 0.5) * fog.cellSize;
-        const centerY = (y + 0.5) * fog.cellSize;
-        try {
-          const next = radius > 0
-            ? (mode === "reveal"
-                ? revealFogArea(fog, centerX, centerY, radius)
-                : hideFogArea(fog, centerX, centerY, radius))
-            : setFogCell(fog, x, y, mode === "reveal");
-          saveFog({ ...next, enabled: true });
-        } catch (error) {
-          console.error("Tabuleiro: falha ao alterar Fog of War.", error);
-        }
+      cell.addEventListener("pointerdown", event => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        fogDraft = {
+          pointerId: event.pointerId,
+          mode: root.querySelector("#dnFogMode").value,
+          radius: Math.max(0, Number(root.querySelector("#dnFogRadius").value) || 0),
+          state: { ...fog, revealed: [...fog.revealed] }
+        };
+        paintFogCell(cell);
+      });
+      cell.addEventListener("pointerenter", event => {
+        if (fogDraft && event.pointerId === fogDraft.pointerId) paintFogCell(cell);
       });
     });
+    root.addEventListener("pointerup", finishFogPaint);
+    root.addEventListener("pointercancel", finishFogPaint);
 
     const saveLayers = nextLayers => {
       try { maps.update(map.id, { layers: nextLayers }); render(); }
