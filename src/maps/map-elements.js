@@ -10,6 +10,7 @@ export const MAP_ELEMENT_TYPES = Object.freeze(["terrain","note","object"]);
 export function createMapElement(data={}, map) {
   if (!validMap(map)) throw new Error("Mapa inválido.");
   const type = MAP_ELEMENT_TYPES.includes(data.type) ? data.type : "object";
+  if (String(data.content ?? "").length > MAX_TEXT) throw new Error("Texto do elemento muito longo.");
   const width=Number(map.dimensions.width), height=Number(map.dimensions.height);
   const points = Array.isArray(data.points) ? data.points.slice(0,MAX_POINTS).map(p=>({x:clamp(p?.x,0,width),y:clamp(p?.y,0,height)})) : [];
   if (type==="terrain" && points.length<2) throw new Error("Um desenho precisa de pelo menos dois pontos.");
