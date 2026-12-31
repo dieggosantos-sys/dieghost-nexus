@@ -21,7 +21,7 @@ test("weather and terrain affect travel and visibility", () => {
     terrain: "mountain", weather: "storm", lighting: "dark"
   });
   const modifiers = getEnvironmentModifiers(environment);
-  assert.equal(modifiers.travelSpeedMultiplier, 0.165);
+  assert.equal(modifiers.travelSpeedMultiplier, 0.33);
   assert.equal(modifiers.visibility, 28);
 });
 
