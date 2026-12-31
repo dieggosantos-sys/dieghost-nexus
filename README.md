@@ -10,6 +10,7 @@ Plataforma modular de mesa virtual e criação de RPG, construída com JavaScrip
 - Construtor de fichas dinâmicas com campos tipados, recursos, seleções, validação e atributos derivados; espaço separado para aplicar modelos e salvar os dados nos personagens.
 - Mesa virtual restaura o último mapa selecionado no navegador.
 - Tabuleiro interativo com tokens arrastáveis, ajuste ao grid, bloqueio de movimento e persistência local por usuário.
+- Construtor e executor de tabelas aleatórias ponderadas, com sorteios com/sem reposição, histórico de resultados e exportação JSON.
 - Motores de facções, relações sociais, viagens e ambientes com testes automatizados.
 
 O motor de permissões é uma camada de aplicação e ainda precisa ser espelhado nas regras do Firestore antes de campanhas compartilhadas serem ativadas em produção.
