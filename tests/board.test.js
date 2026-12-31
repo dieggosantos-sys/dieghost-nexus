@@ -119,3 +119,15 @@ test("map regions can be repositioned by pointer dragging", () => {
   assert.match(source, /position: finished\.position \|\| finished\.origin/);
   assert.match(source, /Math\.max\(0, Math\.min\(maxX/);
 });
+
+test("board exposes a complete map layer manager", () => {
+  assert.match(source, /dnLayerAdd/);
+  assert.match(source, /data-layer-edit/);
+  assert.match(source, /data-layer-delete/);
+  assert.match(source, /data-layer-up/);
+  assert.match(source, /data-layer-down/);
+  assert.match(source, /updateMapLayer/);
+  assert.match(source, /addMapLayer/);
+  assert.match(source, /removeMapLayer/);
+  assert.match(source, /reorderMapLayers/);
+});
