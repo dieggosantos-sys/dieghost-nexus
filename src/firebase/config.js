@@ -2,6 +2,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { getFirestore } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { getStorage } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-storage.js";
 
 // Configuração do projeto DieGhost Nexus
 const firebaseConfig = {
@@ -29,4 +30,5 @@ const app = initializeApp(firebaseConfig);
 // Serviços
 export const auth = getAuth(app);
 export const db = getFirestore(app);
+export const storage = getStorage(app);
 export { app };
