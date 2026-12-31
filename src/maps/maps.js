@@ -1,3 +1,5 @@
+import { loadLocalCollection, saveLocalCollection } from "../core/local-store.js";
+
 
 /**
  * DieGhost Nexus
@@ -700,8 +702,18 @@ export function duplicateMap(map, newName) {
   return copy;
 }
 
-export function createMapCollection() {
-  let maps = [];
+export function createMapCollection(initialMaps = [], onChange = () => {}) {
+  let maps = Array.isArray(initialMaps)
+    ? initialMaps.filter(map => validateMap(map).valid).map(clone)
+    : [];
+
+  const persist = () => {
+    try {
+      onChange(maps.map(clone));
+    } catch (error) {
+      console.error("Maps: não foi possível persistir a coleção.", error);
+    }
+  };
 
   return {
     create(data = {}) {
@@ -710,8 +722,10 @@ export function createMapCollection() {
       }
 
       const map = createMap(data);
+      const validation = validateMap(map);
+      if (!validation.valid) throw new Error(validation.errors.join("; "));
       maps.push(map);
-
+      persist();
       return clone(map);
     },
 
@@ -722,41 +736,40 @@ export function createMapCollection() {
 
     getAll(filters = {}) {
       return maps
-        .filter(map =>
-          !filters.ownerId || map.ownerId === filters.ownerId
-        )
-        .filter(map =>
-          !filters.campaignId ||
-          map.campaignId === filters.campaignId
-        )
-        .filter(map =>
-          !filters.type || map.type === filters.type
-        )
+        .filter(map => !filters.ownerId || map.ownerId === filters.ownerId)
+        .filter(map => !filters.campaignId || map.campaignId === filters.campaignId)
+        .filter(map => !filters.type || map.type === filters.type)
         .map(clone);
     },
 
     update(id, changes) {
       const index = maps.findIndex(map => map.id === id);
+      if (index === -1) throw new Error("Mapa não encontrado.");
 
-      if (index === -1) {
-        throw new Error("Mapa não encontrado.");
-      }
+      const updated = updateMap(maps[index], changes);
+      const validation = validateMap(updated);
+      if (!validation.valid) throw new Error(validation.errors.join("; "));
 
-      maps[index] = updateMap(maps[index], changes);
-
-      return clone(maps[index]);
+      maps[index] = updated;
+      persist();
+      return clone(updated);
     },
 
     delete(id) {
       const previousLength = maps.length;
-
       maps = maps.filter(map => map.id !== id);
-
-      return maps.length < previousLength;
+      const deleted = maps.length < previousLength;
+      if (deleted) persist();
+      return deleted;
     },
 
     clear() {
       maps = [];
+      persist();
+    },
+
+    count() {
+      return maps.length;
     }
   };
 }
@@ -943,7 +956,11 @@ export function mountMaps({ container, user = null }) {
     throw new Error("Container não encontrado.");
   }
 
-  const collection = createMapCollection();
+  const storageKey = `maps:${user?.uid || "guest"}`;
+  const collection = createMapCollection(
+    loadLocalCollection(storageKey),
+    records => saveLocalCollection(storageKey, records)
+  );
 
   let selectedMapId = null;
 
