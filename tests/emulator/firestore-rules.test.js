@@ -1,0 +1,241 @@
+import test, { before, beforeEach, after } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import {
+  initializeTestEnvironment,
+  assertSucceeds,
+  assertFails
+} from "@firebase/rules-unit-testing";
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch
+} from "firebase/firestore";
+
+const PROJECT_ID = "demo-dieghost-nexus";
+const CAMPAIGN_ID = "campaign-emulator";
+let env;
+
+const campaign = {
+  name: "Campaign Emulator",
+  ownerId: "owner-1",
+  visibility: "private",
+  status: "active",
+  schemaVersion: 2
+};
+
+function membership(userId, role, status = "active") {
+  return {
+    campaignId: CAMPAIGN_ID,
+    userId,
+    ownerId: "owner-1",
+    role,
+    status,
+    overrides: {},
+    createdBy: "owner-1",
+    invitedBy: "",
+    joinedAt: 1000,
+    updatedAt: 1000
+  };
+}
+
+async function seed(data = {}) {
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, "campaigns", CAMPAIGN_ID), data.campaign || campaign);
+    for (const member of data.members || [
+      membership("owner-1", "owner"),
+      membership("gm-1", "gm"),
+      membership("player-1", "player"),
+      membership("suspended-1", "player", "suspended")
+    ]) {
+      await setDoc(
+        doc(db, "campaigns", CAMPAIGN_ID, "members", member.userId),
+        member
+      );
+    }
+    for (const invitation of data.invitations || []) {
+      await setDoc(
+        doc(db, "campaigns", CAMPAIGN_ID, "invitations", invitation.id),
+        invitation.value
+      );
+    }
+    for (const content of data.content || []) {
+      await setDoc(doc(db, content.path), content.value);
+    }
+  });
+}
+
+function dbFor(uid) {
+  return env.authenticatedContext(uid).firestore();
+}
+
+before(async () => {
+  const rules = await readFile(new URL("../../firestore.rules", import.meta.url), "utf8");
+  env = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: { rules }
+  });
+});
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await seed();
+});
+
+after(async () => {
+  await env?.cleanup();
+});
+
+test("initial campaign and owner membership must be created atomically", async () => {
+  const db = dbFor("new-owner");
+  const batch = writeBatch(db);
+  const campaignRef = doc(db, "campaigns", "new-campaign");
+  const memberRef = doc(db, "campaigns", "new-campaign", "members", "new-owner");
+  batch.set(campaignRef, {
+    name: "New Campaign",
+    ownerId: "new-owner",
+    visibility: "private",
+    status: "active",
+    schemaVersion: 2
+  });
+  batch.set(memberRef, {
+    campaignId: "new-campaign",
+    userId: "new-owner",
+    ownerId: "new-owner",
+    role: "owner",
+    status: "active",
+    overrides: {},
+    createdBy: "new-owner",
+    invitedBy: "",
+    joinedAt: 1000,
+    updatedAt: 1000
+  });
+  await assertSucceeds(batch.commit());
+});
+
+test("campaign reads require an active member unless the campaign is public", async () => {
+  await assertSucceeds(getDoc(doc(dbFor("player-1"), "campaigns", CAMPAIGN_ID)));
+  await assertFails(getDoc(doc(dbFor("suspended-1"), "campaigns", CAMPAIGN_ID)));
+  await assertFails(getDoc(doc(dbFor("outsider"), "campaigns", CAMPAIGN_ID)));
+});
+
+test("members can read their own membership, but not another player's record", async () => {
+  const db = dbFor("player-1");
+  await assertSucceeds(getDoc(doc(db, "campaigns", CAMPAIGN_ID, "members", "player-1")));
+  await assertFails(getDoc(doc(db, "campaigns", CAMPAIGN_ID, "members", "gm-1")));
+});
+
+test("collection-group membership lookup is restricted to the caller's own record", async () => {
+  const db = dbFor("player-1");
+  const ownQuery = query(
+    collection(db, "campaigns", CAMPAIGN_ID, "members"),
+    where("userId", "==", "player-1")
+  );
+  await assertSucceeds(getDocs(ownQuery));
+  const broadQuery = collection(db, "campaigns", CAMPAIGN_ID, "members");
+  await assertFails(getDocs(broadQuery));
+});
+
+test("GM can manage players but cannot promote them or create a second owner", async () => {
+  const db = dbFor("gm-1");
+  const playerRef = doc(db, "campaigns", CAMPAIGN_ID, "members", "player-1");
+  const player = (await getDoc(playerRef)).data();
+  await assertSucceeds(updateDoc(playerRef, { ...player, status: "suspended" }));
+  await assertFails(updateDoc(playerRef, { ...player, role: "co_gm" }));
+  await assertFails(updateDoc(playerRef, { ...player, role: "owner" }));
+
+  const newOwnerRef = doc(db, "campaigns", CAMPAIGN_ID, "members", "attacker");
+  await assertFails(setDoc(newOwnerRef, membership("attacker", "owner")));
+});
+
+test("GM cannot change or remove another GM or the campaign owner", async () => {
+  const db = dbFor("gm-1");
+  const otherGmRef = doc(db, "campaigns", CAMPAIGN_ID, "members", "other-gm");
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(otherGmRef, membership("other-gm", "gm"));
+  });
+  const otherGm = (await getDoc(otherGmRef)).data();
+  await assertFails(updateDoc(otherGmRef, { ...otherGm, status: "suspended" }));
+  await assertFails(updateDoc(
+    doc(db, "campaigns", CAMPAIGN_ID, "members", "owner-1"),
+    { ...membership("owner-1", "owner"), status: "suspended" }
+  ));
+});
+
+test("campaign-scoped content requires membership and permission, even for its creator", async () => {
+  const db = dbFor("player-1");
+  const mapRef = doc(db, "maps", "campaign-map");
+  await assertSucceeds(setDoc(mapRef, {
+    id: "campaign-map",
+    name: "Shared Map",
+    campaignId: CAMPAIGN_ID,
+    ownerId: "owner-1",
+    createdBy: "player-1",
+    visibility: "campaign"
+  }));
+  await assertSucceeds(getDoc(mapRef));
+
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), "campaigns", CAMPAIGN_ID, "members", "player-1"), {
+      ...membership("player-1", "player"),
+      status: "suspended"
+    });
+  });
+  await assertFails(getDoc(mapRef));
+});
+
+test("token visibility hides hidden and GM-only tokens from players", async () => {
+  await seed({
+    content: [
+      { path: "tokens/visible", value: { campaignId: CAMPAIGN_ID, ownerId: "owner-1", createdBy: "owner-1", visibility: "visible" } },
+      { path: "tokens/hidden", value: { campaignId: CAMPAIGN_ID, ownerId: "owner-1", createdBy: "owner-1", visibility: "hidden" } },
+      { path: "tokens/gm-only", value: { campaignId: CAMPAIGN_ID, ownerId: "owner-1", createdBy: "owner-1", visibility: "gm_only" } }
+    ]
+  });
+  const playerDb = dbFor("player-1");
+  await assertSucceeds(getDoc(doc(playerDb, "tokens", "visible")));
+  await assertFails(getDoc(doc(playerDb, "tokens", "hidden")));
+  await assertFails(getDoc(doc(playerDb, "tokens", "gm-only")));
+  const gmDb = dbFor("gm-1");
+  await assertSucceeds(getDoc(doc(gmDb, "tokens", "hidden")));
+  await assertSucceeds(getDoc(doc(gmDb, "tokens", "gm-only")));
+});
+
+test("invitation records cannot be read by ordinary players or outsiders", async () => {
+  const invitation = {
+    id: "invite-1",
+    value: {
+      campaignId: CAMPAIGN_ID,
+      ownerId: "owner-1",
+      createdBy: "owner-1",
+      role: "player",
+      tokenHash: "a".repeat(64),
+      status: "active",
+      uses: 0,
+      maxUses: 1,
+      expiresAt: Date.now() + 86400000
+    }
+  };
+  await seed({ invitations: [invitation] });
+  await assertSucceeds(getDoc(doc(dbFor("gm-1"), "campaigns", CAMPAIGN_ID, "invitations", "invite-1")));
+  await assertFails(getDoc(doc(dbFor("player-1"), "campaigns", CAMPAIGN_ID, "invitations", "invite-1")));
+  await assertFails(getDoc(doc(dbFor("outsider"), "campaigns", CAMPAIGN_ID, "invitations", "invite-1")));
+});
+
+test("personal documents remain private and campaign metadata cannot be changed by a member", async () => {
+  const db = dbFor("player-1");
+  const personalRef = doc(db, "notes", "private-note");
+  await assertSucceeds(setDoc(personalRef, { ownerId: "player-1", title: "My note" }));
+  await assertFails(getDoc(doc(dbFor("outsider"), "notes", "private-note")));
+
+  const campaignRef = doc(db, "campaigns", CAMPAIGN_ID);
+  const original = (await getDoc(campaignRef)).data();
+  await assertFails(updateDoc(campaignRef, { ...original, ownerId: "player-1" }));
+});
