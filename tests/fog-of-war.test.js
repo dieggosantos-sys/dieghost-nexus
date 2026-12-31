@@ -1,0 +1,72 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  createFogState, setFogCell, revealFogArea, hideFogArea,
+  isFogRevealed, getFogStats, resetFog, revealAllFog
+} from "../src/virtual-table/fog-of-war.js";
+
+test("fog state creates a bounded cell grid", () => {
+  const fog = createFogState({ width: 250, height: 150, cellSize: 50 });
+  assert.equal(fog.columns, 5);
+  assert.equal(fog.rows, 3);
+  assert.equal(fog.revealed.length, 0);
+});
+
+test("fog state rejects grids above the cell limit", () => {
+  assert.throws(() => createFogState({ width: 100000, height: 100000, cellSize: 1 }), /limite de células/);
+});
+
+test("revealing and hiding a single cell is immutable", () => {
+  const original = createFogState({ width: 200, height: 200, cellSize: 50 });
+  const revealed = setFogCell(original, 1, 2, true);
+  assert.deepEqual(original.revealed, []);
+  assert.equal(isFogRevealed(revealed, 1, 2), true);
+  const hidden = setFogCell(revealed, 1, 2, false);
+  assert.equal(isFogRevealed(hidden, 1, 2), false);
+});
+
+test("fog cell operations reject coordinates outside the map", () => {
+  const fog = createFogState({ width: 100, height: 100, cellSize: 50 });
+  assert.throws(() => setFogCell(fog, 2, 0), /fora dos limites/);
+  assert.throws(() => isFogRevealed(fog, -1, 0), /fora dos limites/);
+});
+
+test("radius reveal exposes cells whose centers are inside the radius", () => {
+  const fog = createFogState({ width: 300, height: 300, cellSize: 50 });
+  const revealed = revealFogArea(fog, 75, 75, 1);
+  assert.equal(revealed.revealed.length, 1);
+  assert.equal(isFogRevealed(revealed, 1, 1), true);
+  assert.equal(isFogRevealed(revealed, 2, 1), false);
+});
+
+test("radius reveal and hide are bounded and reversible", () => {
+  const fog = createFogState({ width: 300, height: 300, cellSize: 50 });
+  const revealed = revealFogArea(fog, 150, 150, 80);
+  assert.ok(revealed.revealed.length > 1);
+  const hidden = hideFogArea(revealed, 150, 150, 80);
+  assert.equal(hidden.revealed.length, 0);
+});
+
+test("disabled fog treats all cells as visible without changing stored reveals", () => {
+  const fog = createFogState({ width: 100, height: 100, cellSize: 50, enabled: false });
+  assert.equal(isFogRevealed(fog, 1, 1), true);
+  assert.equal(getFogStats(fog).percentage, 100);
+});
+
+test("fog statistics report visible and hidden cells", () => {
+  const fog = createFogState({ width: 200, height: 100, cellSize: 50 });
+  const next = setFogCell(fog, 0, 0);
+  assert.deepEqual(getFogStats(next), { total: 8, revealed: 1, hidden: 7, percentage: 13 });
+});
+
+test("fog can be reset or fully revealed", () => {
+  const fog = createFogState({ width: 100, height: 100, cellSize: 50 });
+  const all = revealAllFog(fog);
+  assert.equal(getFogStats(all).percentage, 100);
+  assert.equal(resetFog(all).revealed.length, 0);
+});
+
+test("imported fog state discards malformed and out-of-range cell keys", () => {
+  const fog = createFogState({ width: 100, height: 100, cellSize: 50, revealed: ["0:0", "bad", "9:9", "__proto__"] });
+  assert.deepEqual(fog.revealed, ["0:0"]);
+});
