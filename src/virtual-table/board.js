@@ -64,9 +64,16 @@ export function mountBoard({ container, user } = {}) {
     ).join("");
     const image = imageUrl(map.background?.imageUrl);
     const grid = map.grid || {};
-    const gridStyle = grid.enabled && grid.type === "square"
-      ? "background-image:linear-gradient(to right," + color(grid.color) + " 1px,transparent 1px),linear-gradient(to bottom," + color(grid.color) + " 1px,transparent 1px);background-size:" + Math.max(1, Number(grid.size) || 50) + "px " + Math.max(1, Number(grid.size) || 50) + "px;"
-      : "";
+    const gridSize = Math.max(1, Number(grid.size) || 50);
+    const gridColor = color(grid.color);
+    let gridStyle = "";
+    if (grid.enabled && grid.type === "square") {
+      gridStyle = "background-image:linear-gradient(to right," + gridColor + " 1px,transparent 1px),linear-gradient(to bottom," + gridColor + " 1px,transparent 1px);background-size:" + gridSize + "px " + gridSize + "px;";
+    } else if (grid.enabled && grid.type === "hex") {
+      gridStyle = "background-image:linear-gradient(30deg," + gridColor + " 1px,transparent 1px),linear-gradient(150deg," + gridColor + " 1px,transparent 1px),linear-gradient(90deg," + gridColor + " 1px,transparent 1px);background-size:" + (gridSize * 1.5) + "px " + (Math.sqrt(3) * gridSize) + "px;";
+    } else if (grid.enabled && grid.type === "hex_vertical") {
+      gridStyle = "background-image:linear-gradient(0deg," + gridColor + " 1px,transparent 1px),linear-gradient(60deg," + gridColor + " 1px,transparent 1px),linear-gradient(120deg," + gridColor + " 1px,transparent 1px);background-size:" + (Math.sqrt(3) * gridSize) + "px " + (gridSize * 1.5) + "px;";
+    }
 
     root.innerHTML = '<div class="dn-board-toolbar"><select id="dnBoardMap" aria-label="Mapa ativo">' + options + '</select><button type="button" id="dnBoardCreate">＋ Criar token</button><span class="dn-board-status">' + boardTokens.length + ' token(s)</span></div>' +
       '<div class="dn-board-wrap"><div class="dn-board-canvas" id="dnBoardCanvas" style="aspect-ratio:' + map.dimensions.width + '/' + map.dimensions.height + ';">' +
