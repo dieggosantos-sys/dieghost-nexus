@@ -38,6 +38,12 @@ O motor de permissões é uma camada de aplicação e ainda precisa ser espelhad
 - Filtro de personagens por campanha.
 - Modelos de ficha com campos tipados, recursos, opções e atributos derivados calculados sem execução de código arbitrário.
 
+## Inventário e fabricação
+- Inventários associados a personagens, com pilhas, itens empilháveis ou únicos, peso, capacidade e moedas.
+- Transferência e remoção de itens com validação de quantidade e capacidade.
+- Receitas configuráveis com ingredientes, estação e nível mínimo de perícia.
+- Fabricação atômica: todos os ingredientes são conferidos e agregados antes do consumo, inclusive quando o mesmo material aparece em várias linhas da receita.
+
 ## Tecnologias
 - HTML, CSS e JavaScript nativo (ES Modules)
 - Firebase Authentication
