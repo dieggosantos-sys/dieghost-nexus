@@ -62,6 +62,16 @@ test("journey arrives when total distance is reached", () => {
   assert.equal(getJourneyProgress(result.journey).percentage, 100);
 });
 
+test("arrival consumes supplies only for the remaining distance", () => {
+  const journey = startJourney(createJourney({
+    distance: 25, speedPerHour: 10,
+    supplies: { food: 5 }, consumptionPerHour: { food: 1 }
+  }));
+  const result = advanceJourney(journey, 40);
+  assert.equal(result.journey.supplies.food, 2.5);
+  assert.match(result.journey.events[0].description, /25 unidades/);
+});
+
 test("journey events are recorded", () => {
   const journey = addJourneyEvent(createJourney(), {
     type: "encounter", description: "A storm blocks the road"
