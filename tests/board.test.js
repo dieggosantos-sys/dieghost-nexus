@@ -94,3 +94,19 @@ test("board can create positioned map regions", () => {
   assert.match(source, /createRegion/);
   assert.match(source, /regions: \[\.\.\.\(current\.regions \|\| \[\]\), region\]/);
 });
+
+
+test("map points can be repositioned by pointer dragging", () => {
+  assert.match(source, /data-map-point/);
+  assert.match(source, /setPointerCapture/);
+  assert.match(source, /pointermove/);
+  assert.match(source, /finished\.position/);
+  assert.match(source, /clampPosition\(map, \{/);
+});
+
+test("map regions expose edit and delete controls", () => {
+  assert.match(source, /data-map-region/);
+  assert.match(source, /Nome da região:/);
+  assert.match(source, /Excluir esta região\?/);
+  assert.match(source, /regions: \(current\.regions \|\| \[\]\)\.filter/);
+});
