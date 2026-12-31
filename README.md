@@ -51,7 +51,7 @@ O motor de permissões é uma camada de aplicação e ainda precisa ser espelhad
 
 - Tokens também podem ser movidos pelo teclado (setas), respeitando bloqueio, grid e limites do mapa.
 
-## Tecnologias
+## Fog of War\n- Motor independente em `src/virtual-table/fog-of-war.js` para visibilidade por células, com revelação manual, por raio, ocultação de áreas e revelação total.\n- Grade dimensionada pelo tamanho do mapa, validação de coordenadas, limites de células e estatísticas de exploração.\n- Estado puro e imutável, preparado para persistência local ou sincronização posterior; a interface visual de pintura/revelação no tabuleiro ainda será integrada.\n\n## Tecnologias
 - HTML, CSS e JavaScript nativo (ES Modules)
 - Firebase Authentication
 - Cloud Firestore
