@@ -5,9 +5,13 @@
 const FIRESTORE_VERSION = "13.5.1";
 
 function clone(value) {
-  return typeof structuredClone === "function"
-    ? structuredClone(value)
-    : JSON.parse(JSON.stringify(value));
+  if (value && typeof value.toMillis === "function") return value.toMillis();
+  if (value instanceof Date) return value.getTime();
+  if (Array.isArray(value)) return value.map(clone);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, clone(item)]));
+  }
+  return value;
 }
 
 function validRecord(record, userId) {
@@ -75,7 +79,7 @@ export async function connectFirestoreCollection(options = {}) {
   function applySnapshot(snapshot) {
     const incoming = new Map();
     for (const item of snapshot.docs) {
-      const record = { id: item.id, ...item.data() };
+      const record = clone({ id: item.id, ...item.data() });
       if (validRecord(record, userId)) incoming.set(item.id, record);
     }
     remoteRecords = incoming;
