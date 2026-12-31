@@ -29,8 +29,16 @@ export function mountBoard({ container, user } = {}) {
 
   const mapKey = "maps:" + user.uid;
   const tokenKey = "tokens:" + user.uid;
-  const maps = createMapCollection(loadLocalCollection(mapKey), records => saveLocalCollection(mapKey, records));
-  const tokens = createTokenCollection(loadLocalCollection(tokenKey), records => saveLocalCollection(tokenKey, records));
+  let mapsCloudSync = null;
+  let tokensCloudSync = null;
+  const maps = createMapCollection(loadLocalCollection(mapKey), records => {
+    saveLocalCollection(mapKey, records);
+    mapsCloudSync?.sync(records).catch(error => console.warn("Tabuleiro: sincronização de mapas pendente.", error));
+  });
+  const tokens = createTokenCollection(loadLocalCollection(tokenKey), records => {
+    saveLocalCollection(tokenKey, records);
+    tokensCloudSync?.sync(records).catch(error => console.warn("Tabuleiro: sincronização de tokens pendente.", error));
+  });
   const selectionKey = "dieghost-nexus:v1:active-map:" + encodeURIComponent(user.uid);
   let selectedMapId = "";
   let selectedTokenId = "";
@@ -652,10 +660,65 @@ export function mountBoard({ container, user } = {}) {
   }
 
   render();
+
+  async function startCloudSync() {
+    try {
+      const { connectFirestoreCollection } = await import("../core/firestore-collection-sync.js");
+      if (destroyed) return;
+      const [mapSync, tokenSync] = await Promise.all([
+        connectFirestoreCollection({
+          collectionName: "maps",
+          user,
+          initialRecords: maps.getAll(),
+          onRecords(records) {
+            if (destroyed) return;
+            maps.replaceAll(records);
+            saveLocalCollection(mapKey, records);
+            if (selectedMapId && !records.some(map => map.id === selectedMapId)) selectedMapId = "";
+            render();
+          },
+          onError(error) {
+            if (!destroyed) console.warn("Tabuleiro: falha ao sincronizar mapas.", error);
+          }
+        }),
+        connectFirestoreCollection({
+          collectionName: "tokens",
+          user,
+          initialRecords: tokens.getAll(),
+          onRecords(records) {
+            if (destroyed) return;
+            tokens.replaceAll(records);
+            saveLocalCollection(tokenKey, records);
+            if (selectedTokenId && !records.some(token => token.id === selectedTokenId)) selectedTokenId = "";
+            render();
+          },
+          onError(error) {
+            if (!destroyed) console.warn("Tabuleiro: falha ao sincronizar tokens.", error);
+          }
+        })
+      ]);
+      if (destroyed) {
+        mapSync.close();
+        tokenSync.close();
+        return;
+      }
+      mapsCloudSync = mapSync;
+      tokensCloudSync = tokenSync;
+    } catch (error) {
+      console.info("Tabuleiro em modo local até a configuração do Firebase.", error);
+    }
+  }
+
+  startCloudSync();
+
   return {
     refresh: render,
     destroy() {
       destroyed = true;
+      mapsCloudSync?.close?.();
+      tokensCloudSync?.close?.();
+      mapsCloudSync = null;
+      tokensCloudSync = null;
       container.replaceChildren();
     }
   };
