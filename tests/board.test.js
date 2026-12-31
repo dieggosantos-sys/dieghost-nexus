@@ -157,3 +157,16 @@ test("hiding the objects layer also hides map regions and points", () => {
   assert.match(source, /isLayerVisible\("objects"\) \? \(map\.regions/);
   assert.match(source, /isLayerVisible\("objects"\) \? \(map\.points/);
 });
+
+
+test("board applies configured grid opacity, line width and offsets", () => {
+  assert.match(source, /const gridLineWidth = Math\.max\(0\.1/);
+  assert.match(source, /const gridOpacity = Math\.max\(0/);
+  assert.match(source, /background-position:'?\s*\+ gridOffsetX/);
+  assert.match(source, /gridOpacity \* layerOpacity\("terrain"\)/);
+  assert.match(source, /gridLine \+ ",transparent " \+ gridLine/);
+});
+
+test("board supports all configured background image fit modes", () => {
+  assert.match(source, /\["contain","cover","fill"\]\.includes\(map\.background\?\.fit\)/);
+});
