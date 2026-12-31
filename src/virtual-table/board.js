@@ -343,13 +343,13 @@ export function mountBoard({ container, user } = {}) {
     const finishTerrain = event => {
       if (drawingPointer !== event.pointerId) return;
       drawingPointer = null;
-      if (drawingPoints.length < 2) { drawingPoints.length = 0; return; }
+      if (drawingPoints.length < 3) { drawingPoints.length = 0; globalThis.alert?.("Desenhe uma área com pelo menos três pontos."); return; }
       const name = globalThis.prompt("Nome do terreno/desenho:", "Área de terreno");
       if (!name?.trim()) { drawingPoints.length = 0; return; }
       try {
         const current = maps.get(map.id);
         const layerId = (current.layers || []).find(layer => layer.type === "terrain")?.id || "layer_terrain";
-        const next = addMapElement(current, { type: "terrain", name: name.trim(), layerId, points: [...drawingPoints], color: "#6caa78", size: 14, opacity: 0.8 });
+        const next = addMapElement(current, { type: "terrain", name: name.trim(), layerId, points: [...drawingPoints], color: "#6caa78", size: 4, opacity: 0.25 });
         maps.update(map.id, { elements: next.elements });
         drawingPoints.length = 0;
         terrainDrawing = false;
