@@ -444,6 +444,32 @@ service cloud.firestore {
         && tokenMoveFieldsOnly(oldData, newData);
     }
 
+    function canManageTokenDocument(oldData, newData) {
+      return signedIn()
+        && hasCampaignScope(oldData)
+        && hasActiveMembership(oldData.campaignId)
+        && hasCampaignPermission(oldData.campaignId, 'content.edit')
+        && newData.campaignId == oldData.campaignId
+        && newData.ownerId == oldData.ownerId
+        && newData.createdBy == oldData.createdBy
+        && (
+          oldData.locked != true
+          || !newData.diff(oldData).affectedKeys().hasAny(['position', 'rotation'])
+        );
+    }
+
+    function canUpdateTokenDocument(oldData, newData) {
+      return hasCampaignScope(oldData)
+        ? (
+          canMoveOwnToken(oldData, newData)
+          || canMoveAllToken(oldData, newData)
+          || canManageTokenDocument(oldData, newData)
+        )
+        : signedIn()
+          && oldData.ownerId == request.auth.uid
+          && newData.ownerId == oldData.ownerId;
+    }
+
     function canMoveAllToken(oldData, newData) {
       return signedIn()
         && hasCampaignScope(oldData)
@@ -453,9 +479,7 @@ service cloud.firestore {
     }
 
     match /tokens/{tokenId} {
-      allow update: if canMoveOwnToken(resource.data, request.resource.data)
-        || canMoveAllToken(resource.data, request.resource.data)
-        || canUpdateContentDocument(resource.data, request.resource.data);
+      allow update: if canUpdateTokenDocument(resource.data, request.resource.data);
     }
 
     match /{collection}/{document=**} {
@@ -466,6 +490,7 @@ service cloud.firestore {
         && canCreateContentDocument(request.resource.data);
 
       allow update: if collection != 'campaigns'
+        && collection != 'tokens'
         && canUpdateContentDocument(resource.data, request.resource.data);
 
       allow delete: if collection != 'campaigns'
