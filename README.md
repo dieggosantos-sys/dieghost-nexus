@@ -4,7 +4,7 @@ Plataforma modular de mesa virtual e criação de RPG, construída com JavaScrip
 
 ## Estrutura atual
 - Autenticação Firebase
-- Campanhas e personagens
+- Campanhas, personagens, convites, cargos e permissões granulares (motor de política local pronto para integração com regras do Firestore)
 - Motor universal de dados e presets personalizados
 - Combate, progressão, efeitos, condições e status
 - Motor declarativo de regras
@@ -26,7 +26,7 @@ O arquivo `firestore.rules` fornece uma base de regras para coleções pessoais 
 
 ## Verificações
 - `npm run check:js` valida a sintaxe dos módulos e testes.
-- `npm test` executa os testes automatizados de mapas, tokens e armazenamento local.
+- `npm test` executa os testes automatizados de mapas, tokens, armazenamento local, automações, efeitos, condições, status e permissões de campanha.
 - `npm run check` executa as duas verificações.
 
 ## Desenvolvimento
