@@ -188,3 +188,39 @@ export function updateCharacterRecord(existing, input, {
     updatedAt: now
   };
 }
+
+/**
+ * Filters a character collection without mutating the original array.
+ * Search is accent-insensitive and includes profile and campaign metadata.
+ */
+export function filterCharacters(characters = [], {
+  query = "",
+  campaignId = ""
+} = {}) {
+  if (!Array.isArray(characters)) return [];
+
+  const normalize = value => String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\\u0300-\\u036f]/g, "")
+    .toLocaleLowerCase("pt-BR")
+    .trim();
+
+  const term = normalize(query);
+
+  return characters.filter(character => {
+    if (!character || typeof character !== "object") return false;
+    if (campaignId && character.campaignId !== campaignId) return false;
+    if (!term) return true;
+
+    const searchable = [
+      character.name,
+      character.concept,
+      character.race,
+      character.className,
+      character.description,
+      character.campaignName
+    ].map(normalize).join(" ");
+
+    return searchable.includes(term);
+  });
+}
