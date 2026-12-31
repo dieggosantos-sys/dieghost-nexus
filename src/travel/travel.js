@@ -85,8 +85,12 @@ export function advanceJourney(journey, distance, hours = null) {
   const traveled = Math.max(0, finite(distance, 0));
   if (traveled <= 0) throw new RangeError("A distância percorrida precisa ser positiva.");
 
+  const remainingDistance = Math.max(0, result.distance - result.traveled);
+  const actualDistance = Math.min(traveled, remainingDistance);
+  if (actualDistance <= 0) throw new Error("A viagem já chegou ao destino.");
+
   const actualHours = hours == null
-    ? estimateTravelHours(traveled, result.speedPerHour)
+    ? estimateTravelHours(actualDistance, result.speedPerHour)
     : Math.max(0, finite(hours, 0));
 
   const required = Object.fromEntries(Object.entries(result.consumptionPerHour)
@@ -104,11 +108,11 @@ export function advanceJourney(journey, distance, hours = null) {
   for (const [resource, amount] of Object.entries(required)) {
     result.supplies[resource] = Math.max(0, result.supplies[resource] - amount);
   }
-  result.traveled = Math.min(result.distance, result.traveled + traveled);
+  result.traveled = Math.min(result.distance, result.traveled + actualDistance);
   result.events.push({
     id: makeId("travel-event"),
     type: "progress",
-    description: `O grupo percorreu ${Math.min(traveled, result.distance - (result.traveled - Math.min(traveled, result.distance)))} unidades de distância.`,
+    description: `O grupo percorreu ${actualDistance} unidades de distância.`,
     distance: result.traveled,
     createdAt: Date.now()
   });
