@@ -40,6 +40,19 @@ test("enforces token matching, expiry, revocation and use limits", async () => {
   assert.throws(() => revokeInvitation(invitation, "intruder"));
   const revoked = revokeInvitation(invitation, "owner", { now: 1500 });
   assert.equal(revoked.status, "revoked");
+
+  const managerCreated = await createInvitation({
+    campaignId: "campaign-1", createdBy: "gm-1", role: "player"
+  });
+  assert.throws(() => revokeInvitation(managerCreated.invitation, "owner"));
+  const ownerRevoked = revokeInvitation(managerCreated.invitation, "owner", {
+    isOwner: true,
+    now: 1600
+  });
+  assert.equal(ownerRevoked.status, "revoked");
+  assert.throws(() => revokeInvitation(managerCreated.invitation, "intruder", {
+    isOwner: false
+  }));
 });
 
 test("invitation records never store a raw token", async () => {
