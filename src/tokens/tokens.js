@@ -1,3 +1,5 @@
+import { loadLocalCollection, saveLocalCollection } from "../core/local-store.js";
+
 
 /**
  * DieGhost Nexus
@@ -477,105 +479,87 @@ export function getTokensAtPosition(tokens, position, tolerance = 25) {
    TOKEN COLLECTION
 ====================================================== */
 
-export function createTokenCollection() {
-  let tokens = [];
+export function createTokenCollection(initialTokens = [], onChange = () => {}) {
+  let tokens = Array.isArray(initialTokens)
+    ? initialTokens.filter(token => validateToken(token).valid).map(clone)
+    : [];
+
+  const persist = () => {
+    try {
+      onChange(tokens.map(clone));
+    } catch (error) {
+      console.error("Tokens: não foi possível persistir a coleção.", error);
+    }
+  };
 
   return {
     create(data = {}) {
-      if (tokens.length >= MAX_TOKENS) {
-        throw new Error("Limite de tokens atingido.");
-      }
-
+      if (tokens.length >= MAX_TOKENS) throw new Error("Limite de tokens atingido.");
       const token = createToken(data);
-
-      if (tokens.some(item => item.id === token.id)) {
-        throw new Error("Token com ID duplicado.");
-      }
-
+      if (tokens.some(item => item.id === token.id)) throw new Error("Token com ID duplicado.");
+      const validation = validateToken(token);
+      if (!validation.valid) throw new Error(validation.errors.join("; "));
       tokens.push(token);
-
+      persist();
       return clone(token);
     },
 
     get(id) {
       const token = tokens.find(item => item.id === id);
-
       return token ? clone(token) : null;
     },
 
     getAll(filters = {}) {
       return tokens
-        .filter(token =>
-          !filters.mapId || token.mapId === filters.mapId
-        )
-        .filter(token =>
-          !filters.campaignId ||
-          token.campaignId === filters.campaignId
-        )
-        .filter(token =>
-          !filters.ownerId || token.ownerId === filters.ownerId
-        )
-        .filter(token =>
-          !filters.type || token.type === filters.type
-        )
-        .filter(token =>
-          !filters.team || token.team === filters.team
-        )
-        .filter(token =>
-          !filters.visibleOnly ||
-          token.visibility === "visible"
-        )
+        .filter(token => !filters.mapId || token.mapId === filters.mapId)
+        .filter(token => !filters.campaignId || token.campaignId === filters.campaignId)
+        .filter(token => !filters.ownerId || token.ownerId === filters.ownerId)
+        .filter(token => !filters.type || token.type === filters.type)
+        .filter(token => !filters.team || token.team === filters.team)
+        .filter(token => !filters.visibleOnly || token.visibility === "visible")
         .map(clone);
     },
 
     update(id, changes) {
       const index = tokens.findIndex(item => item.id === id);
-
-      if (index === -1) {
-        throw new Error("Token não encontrado.");
-      }
-
-      tokens[index] = updateToken(tokens[index], changes);
-
-      return clone(tokens[index]);
+      if (index === -1) throw new Error("Token não encontrado.");
+      const updated = updateToken(tokens[index], changes);
+      const validation = validateToken(updated);
+      if (!validation.valid) throw new Error(validation.errors.join("; "));
+      tokens[index] = updated;
+      persist();
+      return clone(updated);
     },
 
     delete(id) {
       const previousLength = tokens.length;
-
       tokens = tokens.filter(item => item.id !== id);
-
-      return tokens.length < previousLength;
+      const deleted = tokens.length < previousLength;
+      if (deleted) persist();
+      return deleted;
     },
 
     deleteByMap(mapId) {
       const previousLength = tokens.length;
-
       tokens = tokens.filter(item => item.mapId !== mapId);
-
-      return previousLength - tokens.length;
+      const deleted = previousLength - tokens.length;
+      if (deleted) persist();
+      return deleted;
     },
 
     duplicate(id, options = {}) {
       const original = tokens.find(item => item.id === id);
-
-      if (!original) {
-        throw new Error("Token não encontrado.");
-      }
-
-      if (tokens.length >= MAX_TOKENS) {
-        throw new Error("Limite de tokens atingido.");
-      }
-
+      if (!original) throw new Error("Token não encontrado.");
+      if (tokens.length >= MAX_TOKENS) throw new Error("Limite de tokens atingido.");
       const copy = duplicateToken(original, options);
-
       tokens.push(copy);
-
+      persist();
       return clone(copy);
     },
 
     clear() {
       tokens = [];
+      persist();
     },
 
     count() {
@@ -900,7 +884,11 @@ export function mountTokens({ container, user = null, map = null }) {
     throw new Error("Container não encontrado.");
   }
 
-  const collection = createTokenCollection();
+  const storageKey = `tokens:${user?.uid || "guest"}`;
+  const collection = createTokenCollection(
+    loadLocalCollection(storageKey),
+    records => saveLocalCollection(storageKey, records)
+  );
 
   let selectedTokenId = null;
 
