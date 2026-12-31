@@ -120,19 +120,63 @@ service cloud.firestore {
     function contentVisibilityAllowed(campaignId, visibility, allowedUserIds) {
       return hasActiveMembership(campaignId)
         && (
-          (campaignRole(campaignId) in ['owner', 'gm', 'co_gm']
-            && (visibility != 'private'
-              || hasCampaignPermission(campaignId, 'content.viewPrivate')))
+          (visibility in ['campaign', 'players', 'visible'])
           || (visibility == 'public'
             && hasCampaignPermission(campaignId, 'content.viewPublic'))
-          || (visibility == 'players'
-            && campaignRole(campaignId) in ['owner', 'gm', 'co_gm', 'player', 'spectator'])
-          || (visibility == 'gm'
+          || (visibility in ['gm', 'hidden', 'gm_only']
             && campaignRole(campaignId) in ['owner', 'gm', 'co_gm'])
           || (visibility == 'private'
-            && allowedUserIds is list
-            && allowedUserIds.hasAny([request.auth.uid]))
+            && (
+              (campaignRole(campaignId) in ['owner', 'gm', 'co_gm']
+                && hasCampaignPermission(campaignId, 'content.viewPrivate'))
+              || (allowedUserIds is list
+                && allowedUserIds.hasAny([request.auth.uid]))
+            ))
         );
+    }
+
+    function hasCampaignScope(data) {
+      return data.get('campaignId', null) is string;
+    }
+
+    function canReadContentDocument(data) {
+      return hasCampaignScope(data)
+        ? contentVisibilityAllowed(
+            data.campaignId,
+            data.get('visibility', 'private'),
+            data.get('allowedUserIds', [])
+          )
+        : signedIn() && data.ownerId == request.auth.uid;
+    }
+
+    function canCreateContentDocument(data) {
+      return hasCampaignScope(data)
+        ? signedIn()
+          && data.ownerId == campaignOwnerId(data.campaignId)
+          && hasCampaignPermission(data.campaignId, 'content.create')
+          && data.createdBy == request.auth.uid
+        : signedIn() && data.ownerId == request.auth.uid;
+    }
+
+    function canUpdateContentDocument(oldData, newData) {
+      return hasCampaignScope(oldData)
+        ? signedIn()
+          && hasActiveMembership(oldData.campaignId)
+          && hasCampaignPermission(oldData.campaignId, 'content.edit')
+          && newData.campaignId == oldData.campaignId
+          && newData.ownerId == oldData.ownerId
+          && newData.createdBy == oldData.createdBy
+        : signedIn()
+          && oldData.ownerId == request.auth.uid
+          && newData.ownerId == oldData.ownerId;
+    }
+
+    function canDeleteContentDocument(data) {
+      return hasCampaignScope(data)
+        ? signedIn()
+          && hasActiveMembership(data.campaignId)
+          && hasCampaignPermission(data.campaignId, 'content.delete')
+        : signedIn() && data.ownerId == request.auth.uid;
     }
 
     match /campaigns/{campaignId} {
@@ -174,8 +218,7 @@ service cloud.firestore {
         // to the caller's own active membership document.
         allow list: if signedIn()
           && (canManageMembers(campaignId)
-            || (resource.data.userId == request.auth.uid
-              && resource.data.status == 'active'));
+            || resource.data.userId == request.auth.uid);
 
         allow create: if signedIn()
           && validMemberShape(campaignId, memberId)
@@ -204,6 +247,7 @@ service cloud.firestore {
           && memberId != request.auth.uid
           && memberId != campaignOwnerId(campaignId)
           && validMemberShape(campaignId, memberId)
+          && request.resource.data.role != 'owner'
           && request.resource.data.createdBy == resource.data.createdBy
           && request.resource.data.invitedBy == resource.data.invitedBy
           && request.resource.data.joinedAt == resource.data.joinedAt
@@ -275,46 +319,16 @@ service cloud.firestore {
     // explicit rules above and cannot inherit these broad permissions.
     match /{collection}/{document=**} {
       allow read: if collection != 'campaigns'
-        && (
-          (signedIn() && resource.data.ownerId == request.auth.uid)
-          || (signedIn()
-            && resource.data.campaignId is string
-            && contentVisibilityAllowed(
-              resource.data.campaignId,
-              resource.data.get('visibility', 'private'),
-              resource.data.get('allowedUserIds', [])
-            ))
-        );
+        && canReadContentDocument(resource.data);
 
       allow create: if collection != 'campaigns'
-        && (
-          (signedIn() && request.resource.data.ownerId == request.auth.uid)
-          || (signedIn()
-            && request.resource.data.campaignId is string
-            && request.resource.data.ownerId == campaignOwnerId(request.resource.data.campaignId)
-            && hasCampaignPermission(request.resource.data.campaignId, 'content.create')
-            && request.resource.data.createdBy == request.auth.uid)
-        );
+        && canCreateContentDocument(request.resource.data);
 
       allow update: if collection != 'campaigns'
-        && (
-          (signedIn()
-            && resource.data.ownerId == request.auth.uid
-            && request.resource.data.ownerId == resource.data.ownerId)
-          || (signedIn()
-            && resource.data.campaignId is string
-            && request.resource.data.campaignId == resource.data.campaignId
-            && request.resource.data.ownerId == resource.data.ownerId
-            && hasCampaignPermission(resource.data.campaignId, 'content.edit'))
-        );
+        && canUpdateContentDocument(resource.data, request.resource.data);
 
       allow delete: if collection != 'campaigns'
-        && (
-          (signedIn() && resource.data.ownerId == request.auth.uid)
-          || (signedIn()
-            && resource.data.campaignId is string
-            && hasCampaignPermission(resource.data.campaignId, 'content.delete'))
-        );
+        && canDeleteContentDocument(resource.data);
     }
   }
 }
