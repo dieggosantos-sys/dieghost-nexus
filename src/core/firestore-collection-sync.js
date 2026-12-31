@@ -193,3 +193,223 @@ export const FirestoreCollectionSync = Object.freeze({
   mergeInitialRecords,
   timestampValue
 });
+
+
+/**
+ * Synchronizes campaign-owned maps or tokens. Each visibility is queried
+ * separately so Firestore rules can prove that every returned document is readable.
+ */
+export async function connectCampaignCollection(options = {}) {
+  const userId = typeof options.user?.uid === "string" ? options.user.uid.trim() : "";
+  const campaignId = typeof options.campaignId === "string" ? options.campaignId.trim() : "";
+  const ownerId = typeof options.ownerId === "string" ? options.ownerId.trim() : "";
+  const collectionName = options.collectionName;
+  const visibilityValues = Array.isArray(options.visibilityValues)
+    ? [...new Set(options.visibilityValues.filter(value => typeof value === "string" && value.length <= 40))]
+    : [];
+
+  if (!userId || !campaignId || !ownerId) {
+    throw new Error("Usuário, campanha e proprietário são obrigatórios para sincronização.");
+  }
+  if (!["maps", "tokens"].includes(collectionName)) {
+    throw new Error("Coleção compartilhada não suportada.");
+  }
+  if (!visibilityValues.length || visibilityValues.length > 5) {
+    throw new Error("Lista de visibilidades inválida.");
+  }
+
+  const [{ db, firebaseConfigReady }, firestore] = await Promise.all([
+    import("../firebase/config.js"),
+    import(`https://www.gstatic.com/firebasejs/${FIRESTORE_VERSION}/firebase-firestore.js`)
+  ]);
+  if (!firebaseConfigReady) {
+    throw new Error("O Firebase ainda precisa ser configurado. Os dados locais foram preservados.");
+  }
+
+  const {
+    collection, deleteDoc, doc, getDoc, onSnapshot, query,
+    serverTimestamp, setDoc, where
+  } = firestore;
+
+  const membershipRef = doc(db, "campaigns", campaignId, "members", userId);
+  const membershipSnapshot = await getDoc(membershipRef);
+  if (!membershipSnapshot.exists() || membershipSnapshot.data().status !== "active") {
+    throw new Error("Você não possui acesso ativo a esta campanha.");
+  }
+  const membership = membershipSnapshot.data();
+  const role = membership.role;
+  const isManager = ["owner", "gm", "co_gm"].includes(role);
+  if (role === "spectator" && collectionName === "maps" &&
+      !visibilityValues.every(value => ["campaign", "public"].includes(value))) {
+    throw new Error("Espectadores não podem sincronizar conteúdo reservado.");
+  }
+
+  const reference = collection(db, collectionName);
+  const queries = visibilityValues.map(visibility => query(
+    reference,
+    where("campaignId", "==", campaignId),
+    where("visibility", "==", visibility)
+  ));
+
+  let localRecords = new Map((options.initialRecords || [])
+    .filter(record => record?.campaignId === campaignId
+      && record?.ownerId === ownerId
+      && record?.createdBy === userId)
+    .map(record => [record.id, clone(record)]));
+
+  let remoteByVisibility = new Map(visibilityValues.map(value => [value, new Map()]));
+  let lastSynced = new Map();
+  const deletedLocally = new Set();
+  let initializedQueries = new Set();
+  let ready = false;
+  let closed = false;
+  let writeQueue = Promise.resolve();
+  const unsubscribers = [];
+
+  const reportError = error => {
+    if (!closed) options.onError?.(error);
+  };
+
+  function currentRemoteRecords() {
+    const combined = new Map();
+    for (const records of remoteByVisibility.values()) {
+      for (const [id, record] of records) combined.set(id, record);
+    }
+    return combined;
+  }
+
+  function publish(records) {
+    localRecords = new Map(records.map(record => [record.id, clone(record)]));
+    options.onRecords?.([...localRecords.values()].map(clone));
+  }
+
+  function scheduleSync(records) {
+    const next = new Map(records
+      .filter(record => record?.campaignId === campaignId
+        && record?.ownerId === ownerId
+        && record?.createdBy === userId
+        && typeof record.id === "string"
+        && record.id.length > 0
+        && !record.id.includes("/"))
+      .map(record => [record.id, clone(record)]));
+
+    writeQueue = writeQueue.then(async () => {
+      if (closed || !ready) return;
+      const remote = currentRemoteRecords();
+      const changed = [...next].filter(([id, record]) =>
+        !lastSynced.has(id) || JSON.stringify(record) !== JSON.stringify(lastSynced.get(id))
+      );
+      const removed = [...lastSynced.keys()].filter(id => !next.has(id));
+
+      for (const [id, record] of changed) {
+        if (closed) return;
+        const payload = { ...record, updatedAt: serverTimestamp() };
+        await setDoc(doc(reference, id), payload);
+        lastSynced.set(id, record);
+      }
+      for (const id of removed) {
+        if (closed) return;
+        // A record may have become unreadable after its visibility changed.
+        // The delete is still checked by the server's campaign permission rules.
+        await deleteDoc(doc(reference, id));
+        lastSynced.delete(id);
+        deletedLocally.delete(id);
+        remote.delete(id);
+      }
+    }).catch(reportError);
+    return writeQueue;
+  }
+
+  function publishMerged() {
+    const remote = currentRemoteRecords();
+    const merged = new Map(remote);
+    for (const id of deletedLocally) merged.delete(id);
+
+    for (const [id, local] of localRecords) {
+      if (deletedLocally.has(id)) continue;
+      const server = remote.get(id);
+      if (!server || timestampValue(local.updatedAt) > timestampValue(server.updatedAt)) {
+        merged.set(id, local);
+      }
+    }
+    publish([...merged.values()]);
+    if (ready) scheduleSync([...merged.values()]);
+  }
+
+  for (let index = 0; index < queries.length; index++) {
+    const visibility = visibilityValues[index];
+    const unsubscribe = onSnapshot(queries[index], snapshot => {
+      if (closed) return;
+      const records = new Map();
+      for (const item of snapshot.docs) {
+        const record = clone({ id: item.id, ...item.data() });
+        if (record.campaignId === campaignId && record.ownerId === ownerId &&
+            record.visibility === visibility) {
+          records.set(item.id, record);
+        }
+      }
+      remoteByVisibility.set(visibility, records);
+      initializedQueries.add(visibility);
+      if (!ready && initializedQueries.size === visibilityValues.length) {
+        ready = true;
+        const remote = currentRemoteRecords();
+        const merged = new Map(remote);
+        for (const id of deletedLocally) merged.delete(id);
+        for (const [id, local] of localRecords) {
+          if (deletedLocally.has(id)) continue;
+          const server = remote.get(id);
+          if (!server || timestampValue(local.updatedAt) > timestampValue(server.updatedAt)) {
+            merged.set(id, local);
+          }
+        }
+        lastSynced = new Map(remote);
+        publish([...merged.values()]);
+        scheduleSync([...merged.values()]);
+        options.onReady?.();
+      } else if (ready) {
+        publishMerged();
+      }
+    }, reportError);
+    unsubscribers.push(unsubscribe);
+  }
+
+  return {
+    sync(records) {
+      const next = new Map((Array.isArray(records) ? records : [])
+        .filter(record => record?.campaignId === campaignId
+          && record?.ownerId === ownerId
+          && record?.createdBy === userId)
+        .map(record => [record.id, clone(record)]));
+      for (const id of localRecords.keys()) {
+        if (!next.has(id)) deletedLocally.add(id);
+      }
+      localRecords = next;
+      if (!ready || closed) return Promise.resolve();
+      const visible = currentRemoteRecords();
+      const merged = new Map(visible);
+      for (const [id, record] of next) merged.set(id, record);
+      for (const id of deletedLocally) merged.delete(id);
+      publish([...merged.values()]);
+      return scheduleSync([...merged.values()]);
+    },
+    async flush() {
+      await writeQueue;
+    },
+    getState() {
+      return {
+        ready,
+        closed,
+        campaignId,
+        collectionName,
+        role,
+        localCount: localRecords.size,
+        remoteCount: currentRemoteRecords().size
+      };
+    },
+    close() {
+      if (closed) return;
+      closed = true;
+      for (const unsubscribe of unsubscribers) unsubscribe?.();
+    }
+  };
+}
