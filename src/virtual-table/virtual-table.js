@@ -16,6 +16,9 @@ export function mountVirtualTable({ container, user } = {}) {
   }
 
   let active = "maps";
+  const selectionKey = `dieghost-nexus:v1:active-map:${encodeURIComponent(user.uid)}`;
+  let selectedMapId = null;
+  try { selectedMapId = globalThis.localStorage?.getItem(selectionKey) || null; } catch { selectedMapId = null; }
   let selectedMap = null;
   let instance = null;
   let destroyed = false;
@@ -74,8 +77,16 @@ export function mountVirtualTable({ container, user } = {}) {
         ? mountMaps({
             container: stage,
             user,
+            initialSelectedMapId: selectedMapId,
             onSelectMap(map) {
-              selectedMap = map;
+              selectedMap = map || null;
+              selectedMapId = map?.id || null;
+              try {
+                if (selectedMapId) globalThis.localStorage?.setItem(selectionKey, selectedMapId);
+                else globalThis.localStorage?.removeItem(selectionKey);
+              } catch (error) {
+                console.warn("DieGhost Nexus: não foi possível salvar o mapa ativo.", error);
+              }
               updateMapStatus();
             }
           })
