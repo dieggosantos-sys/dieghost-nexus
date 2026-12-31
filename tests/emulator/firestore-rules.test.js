@@ -61,6 +61,16 @@ async function seed(data = {}) {
         doc(db, "campaigns", CAMPAIGN_ID, "members", member.userId),
         member
       );
+      await setDoc(
+        doc(db, "campaigns", CAMPAIGN_ID, "participants", member.userId),
+        {
+          campaignId: CAMPAIGN_ID,
+          userId: member.userId,
+          role: member.role,
+          status: member.status,
+          updatedAt: 1000
+        }
+      );
     }
     for (const invitation of data.invitations || []) {
       await setDoc(
@@ -100,6 +110,7 @@ test("initial campaign and owner membership must be created atomically", async (
   const batch = writeBatch(db);
   const campaignRef = doc(db, "campaigns", "new-campaign");
   const memberRef = doc(db, "campaigns", "new-campaign", "members", "new-owner");
+  const participantRef = doc(db, "campaigns", "new-campaign", "participants", "new-owner");
   batch.set(campaignRef, {
     name: "New Campaign",
     ownerId: "new-owner",
@@ -119,6 +130,13 @@ test("initial campaign and owner membership must be created atomically", async (
     joinedAt: 1000,
     updatedAt: 1000
   });
+  batch.set(participantRef, {
+    campaignId: "new-campaign",
+    userId: "new-owner",
+    role: "owner",
+    status: "active",
+    updatedAt: 1000
+  });
   await assertSucceeds(batch.commit());
 });
 
@@ -134,16 +152,26 @@ test("members can read their own membership, but not another player's record", a
   await assertFails(getDoc(doc(db, "campaigns", CAMPAIGN_ID, "members", "gm-1")));
 });
 
-test("active members can list safe participant records while collection-group lookups remain scoped", async () => {
+test("full membership reads stay restricted while active members see the minimal participant directory", async () => {
   const db = dbFor("player-1");
   const ownQuery = query(
     collection(db, "campaigns", CAMPAIGN_ID, "members"),
     where("userId", "==", "player-1")
   );
   await assertSucceeds(getDocs(ownQuery));
-  const participantDirectory = collection(db, "campaigns", CAMPAIGN_ID, "members");
-  const directory = await assertSucceeds(getDocs(participantDirectory));
+  await assertFails(getDocs(collection(db, "campaigns", CAMPAIGN_ID, "members")));
+
+  const directoryRef = collection(db, "campaigns", CAMPAIGN_ID, "participants");
+  const directory = await assertSucceeds(getDocs(directoryRef));
   assert.equal(directory.size, 4);
+  assert.equal(directory.docs.every(item =>
+    Object.keys(item.data()).every(key =>
+      ["campaignId", "userId", "role", "status", "updatedAt"].includes(key)
+    )
+  ), true);
+
+  await assertFails(getDocs(collection(dbFor("outsider"), "campaigns", CAMPAIGN_ID, "participants")));
+  await assertFails(getDocs(collection(dbFor("suspended-1"), "campaigns", CAMPAIGN_ID, "participants")));
 
   const ownMemberships = query(
     collectionGroup(db, "members"),
@@ -157,9 +185,22 @@ test("GM can manage players but cannot promote them or create a second owner", a
   const db = dbFor("gm-1");
   const playerRef = doc(db, "campaigns", CAMPAIGN_ID, "members", "player-1");
   const player = (await getDoc(playerRef)).data();
-  await assertSucceeds(updateDoc(playerRef, { ...player, status: "suspended" }));
-  await assertFails(updateDoc(playerRef, { ...player, role: "co_gm" }));
-  await assertFails(updateDoc(playerRef, { ...player, role: "owner" }));
+  const participantRef = doc(db, "campaigns", CAMPAIGN_ID, "participants", "player-1");
+  const participant = (await getDoc(participantRef)).data();
+  const suspendBatch = writeBatch(db);
+  suspendBatch.update(playerRef, { ...player, status: "suspended" });
+  suspendBatch.update(participantRef, { ...participant, status: "suspended" });
+  await assertSucceeds(suspendBatch.commit());
+
+  const promoteBatch = writeBatch(db);
+  promoteBatch.update(playerRef, { ...player, role: "co_gm" });
+  promoteBatch.update(participantRef, { ...participant, role: "co_gm" });
+  await assertFails(promoteBatch.commit());
+
+  const ownerBatch = writeBatch(db);
+  ownerBatch.update(playerRef, { ...player, role: "owner" });
+  ownerBatch.update(participantRef, { ...participant, role: "owner" });
+  await assertFails(ownerBatch.commit());
 
   const newOwnerRef = doc(db, "campaigns", CAMPAIGN_ID, "members", "attacker");
   await assertFails(setDoc(newOwnerRef, membership("attacker", "owner")));
