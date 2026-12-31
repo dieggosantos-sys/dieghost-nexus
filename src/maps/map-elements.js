@@ -13,7 +13,7 @@ export function createMapElement(data={}, map) {
   if (String(data.content ?? "").length > MAX_TEXT) throw new Error("Texto do elemento muito longo.");
   const width=Number(map.dimensions.width), height=Number(map.dimensions.height);
   const points = Array.isArray(data.points) ? data.points.slice(0,MAX_POINTS).map(p=>({x:clamp(p?.x,0,width),y:clamp(p?.y,0,height)})) : [];
-  if (type==="terrain" && points.length<2) throw new Error("Um desenho precisa de pelo menos dois pontos.");
+  if (type==="terrain" && points.length<3) throw new Error("Uma área de terreno precisa de pelo menos três pontos.");
   return {
     id: text(data.id,100) || id(), type,
     layerId: text(data.layerId,100) || (type==="terrain"?"layer_terrain":"layer_objects"),
