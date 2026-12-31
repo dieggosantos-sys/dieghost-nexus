@@ -8,6 +8,7 @@ import {
 } from "@firebase/rules-unit-testing";
 import {
   collection,
+  collectionGroup,
   doc,
   getDoc,
   getDocs,
@@ -132,15 +133,23 @@ test("members can read their own membership, but not another player's record", a
   await assertFails(getDoc(doc(db, "campaigns", CAMPAIGN_ID, "members", "gm-1")));
 });
 
-test("collection-group membership lookup is restricted to the caller's own record", async () => {
+test("active members can list safe participant records while collection-group lookups remain scoped", async () => {
   const db = dbFor("player-1");
   const ownQuery = query(
     collection(db, "campaigns", CAMPAIGN_ID, "members"),
     where("userId", "==", "player-1")
   );
   await assertSucceeds(getDocs(ownQuery));
-  const broadQuery = collection(db, "campaigns", CAMPAIGN_ID, "members");
-  await assertFails(getDocs(broadQuery));
+  const participantDirectory = collection(db, "campaigns", CAMPAIGN_ID, "members");
+  const directory = await assertSucceeds(getDocs(participantDirectory));
+  assert.equal(directory.size, 4);
+
+  const ownMemberships = query(
+    collectionGroup(db, "members"),
+    where("userId", "==", "player-1")
+  );
+  await assertSucceeds(getDocs(ownMemberships));
+  await assertFails(getDocs(collectionGroup(db, "members")));
 });
 
 test("GM can manage players but cannot promote them or create a second owner", async () => {
@@ -365,5 +374,117 @@ test("GMs can move unlocked campaign tokens but cannot move locked tokens", asyn
   await assertFails(updateDoc(
     doc(db, "tokens", "locked-token"),
     { position: { x: 100, y: 100 } }
+  ));
+});
+
+
+test("campaign chat is readable by active members and only members can send", async () => {
+  await seed({
+    content: [
+      {
+        path: `campaigns/${CAMPAIGN_ID}/messages/message-1`,
+        value: {
+          campaignId: CAMPAIGN_ID,
+          senderId: "gm-1",
+          body: "Welcome to the campaign.",
+          type: "text",
+          createdAt: new Date()
+        }
+      }
+    ]
+  });
+
+  const playerDb = dbFor("player-1");
+  await assertSucceeds(getDocs(collection(playerDb, "campaigns", CAMPAIGN_ID, "messages")));
+  await assertSucceeds(setDoc(
+    doc(playerDb, "campaigns", CAMPAIGN_ID, "messages", "player-message"),
+    {
+      campaignId: CAMPAIGN_ID,
+      senderId: "player-1",
+      body: "Ready to play.",
+      type: "text",
+      createdAt: new Date()
+    }
+  ));
+  await assertFails(getDocs(collection(dbFor("outsider"), "campaigns", CAMPAIGN_ID, "messages")));
+  await assertFails(setDoc(
+    doc(dbFor("outsider"), "campaigns", CAMPAIGN_ID, "messages", "outsider-message"),
+    {
+      campaignId: CAMPAIGN_ID,
+      senderId: "outsider",
+      body: "Intrusion.",
+      type: "text",
+      createdAt: new Date()
+    }
+  ));
+  await assertFails(setDoc(
+    doc(playerDb, "campaigns", CAMPAIGN_ID, "messages", "spoofed-message"),
+    {
+      campaignId: CAMPAIGN_ID,
+      senderId: "gm-1",
+      body: "Spoofed.",
+      type: "text",
+      createdAt: new Date()
+    }
+  ));
+});
+
+test("private chat threads and messages are visible only to their participants", async () => {
+  const threadId = "private-thread";
+  await seed({
+    content: [
+      {
+        path: `campaigns/${CAMPAIGN_ID}/privateChats/${threadId}`,
+        value: {
+          campaignId: CAMPAIGN_ID,
+          participants: ["gm-1", "player-1"],
+          createdBy: "player-1",
+          createdAt: new Date(),
+          updatedAt: new Date()
+        }
+      },
+      {
+        path: `campaigns/${CAMPAIGN_ID}/privateChats/${threadId}/messages/private-message`,
+        value: {
+          senderId: "player-1",
+          recipientId: "gm-1",
+          body: "This is private.",
+          type: "text",
+          createdAt: new Date()
+        }
+      }
+    ]
+  });
+
+  const playerDb = dbFor("player-1");
+  const ownerDb = dbFor("owner-1");
+  const messagesPath = ["campaigns", CAMPAIGN_ID, "privateChats", threadId, "messages"];
+  await assertSucceeds(getDoc(doc(playerDb, "campaigns", CAMPAIGN_ID, "privateChats", threadId)));
+  await assertSucceeds(getDocs(collection(playerDb, ...messagesPath)));
+  await assertFails(getDoc(doc(ownerDb, "campaigns", CAMPAIGN_ID, "privateChats", threadId)));
+  await assertFails(getDocs(collection(ownerDb, ...messagesPath)));
+});
+
+test("active campaign members can create direct threads only with another active member", async () => {
+  const playerDb = dbFor("player-1");
+  await assertSucceeds(setDoc(
+    doc(playerDb, "campaigns", CAMPAIGN_ID, "privateChats", "valid-thread"),
+    {
+      campaignId: CAMPAIGN_ID,
+      participants: ["gm-1", "player-1"],
+      createdBy: "player-1",
+      createdAt: new Date(),
+      updatedAt: new Date()
+    }
+  ));
+  await assertFails(setDoc(
+    doc(playerDb, "campaigns", CAMPAIGN_ID, "privateChats", "invalid-thread"),
+    {
+      campaignId: CAMPAIGN_ID,
+      participants: ["outsider", "player-1"],
+      createdBy: "player-1",
+      createdAt: new Date(),
+      updatedAt: new Date()
+    }
   ));
 });
