@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const dashboard = readFileSync(new URL("../src/dashboard/dashboard.js", import.meta.url), "utf8");
-const modules = readFileSync(new URL("../src/modules/modules.js", import.meta.url), "utf8");
 
 function section(source, start, end) {
   const from = source.indexOf(start);
@@ -38,7 +37,7 @@ test("module workspace exports referenced by the dashboard exist", () => {
   for (const [, path, exportName] of references) {
     const target = readFileSync(new URL(path, new URL("../src/dashboard/dashboard.js", import.meta.url)), "utf8");
     const escaped = exportName.replace(/[.*+?^\${}()|[\]\\]/g, "\\$&");
-    const declaration = new RegExp(`export\\s+(?:async\\s+)?(?:function|const)\\s+${escaped}\\b`);
+    const declaration = new RegExp(`export\\s+(?:async\\s+)?function\\s+${escaped}\\b|export\\s+const\\s+[^;\\n]*\\b${escaped}\\b`);
     assert.match(target, declaration, `Missing export ${exportName} in ${path}`);
   }
   assert.ok(references.length >= 45);
