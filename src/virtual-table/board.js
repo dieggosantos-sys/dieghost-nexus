@@ -60,7 +60,16 @@ export function mountBoard({ container, user } = {}) {
     }
 
     const layers = Array.isArray(map.layers) ? map.layers : [];
-    const isLayerVisible = type => layers.find(layer => layer.type === type)?.visible !== false;
+    const getLayer = type => layers.find(layer => layer.type === type);
+    const isLayerVisible = type => getLayer(type)?.visible !== false;
+    const layerOpacity = type => {
+      const value = Number(getLayer(type)?.opacity);
+      return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 1;
+    };
+    const layerZIndex = (type, fallback) => {
+      const value = Number(getLayer(type)?.zIndex);
+      return Number.isFinite(value) ? value : fallback;
+    };
     const boardTokens = isLayerVisible("tokens") ? tokens.getAll({ mapId: map.id, ownerId: user.uid }) : [];
     const options = ownedMaps.map(item =>
       '<option value="' + esc(item.id) + '" ' + (item.id === map.id ? "selected" : "") + '>' + esc(item.name) + '</option>'
@@ -83,18 +92,18 @@ export function mountBoard({ container, user } = {}) {
       const revealed = fog.revealed.includes(x + ":" + y);
       return '<button type="button" class="dn-board-fog-cell ' + (revealed ? "revealed" : "hidden") + '" data-fog-cell="' + x + ":" + y + '" aria-label="' + (revealed ? "Área revelada" : "Área oculta") + ', coluna ' + (x + 1) + ', linha ' + (y + 1) + '" tabindex="0"></button>';
     }).join("") : "";
-    const regionMarkup = (map.regions || []).filter(region => region.visible !== false).map(region => {
+    const regionMarkup = (isLayerVisible("objects") ? (map.regions || []).filter(region => region.visible !== false) : []).map(region => {
       const left = Number(region.position?.x || 0) / map.dimensions.width * 100;
       const top = Number(region.position?.y || 0) / map.dimensions.height * 100;
       const width = Math.max(1, Number(region.width) || 1) / map.dimensions.width * 100;
       const height = Math.max(1, Number(region.height) || 1) / map.dimensions.height * 100;
       const regionColor = color(region.color);
-      return '<div class="dn-board-region" data-map-region="' + esc(region.id) + '" title="' + esc(region.description || region.name) + '" style="left:' + left + '%;top:' + top + '%;width:' + width + '%;height:' + height + '%;border-color:' + regionColor + ';background:' + regionColor + '33;color:white">' + esc(region.name) + '</div>';
+      return '<div class="dn-board-region" data-map-region="' + esc(region.id) + '" title="' + esc(region.description || region.name) + '" style="left:' + left + '%;top:' + top + '%;width:' + width + '%;height:' + height + '%;border-color:' + regionColor + ';background:' + regionColor + '33;color:white;opacity:' + layerOpacity("objects") + ';z-index:' + layerZIndex("objects", 2) + '">' + esc(region.name) + '</div>';
     }).join("");
-    const pointMarkup = (map.points || []).filter(point => point.visible !== false).map(point => {
+    const pointMarkup = (isLayerVisible("objects") ? (map.points || []).filter(point => point.visible !== false) : []).map(point => {
       const left = Number(point.position?.x || 0) / map.dimensions.width * 100;
       const top = Number(point.position?.y || 0) / map.dimensions.height * 100;
-      return '<button type="button" class="dn-board-point" data-map-point="' + esc(point.id) + '" title="' + esc(point.description || point.name) + '" style="left:' + left + '%;top:' + top + '%;border-color:' + color(point.color) + '">' + esc(point.icon || "📍") + '<span>' + esc(point.name) + '</span></button>';
+      return '<button type="button" class="dn-board-point" data-map-point="' + esc(point.id) + '" title="' + esc(point.description || point.name) + '" style="left:' + left + '%;top:' + top + '%;border-color:' + color(point.color) + ';opacity:' + layerOpacity("objects") + ';z-index:' + layerZIndex("objects", 2) + '">' + esc(point.icon || "📍") + '<span>' + esc(point.name) + '</span></button>';
     }).join("");
     const gridColor = color(grid.color);
     let gridStyle = "";
@@ -106,19 +115,21 @@ export function mountBoard({ container, user } = {}) {
       gridStyle = "background-image:linear-gradient(0deg," + gridColor + " 1px,transparent 1px),linear-gradient(60deg," + gridColor + " 1px,transparent 1px),linear-gradient(120deg," + gridColor + " 1px,transparent 1px);background-size:" + (Math.sqrt(3) * gridSize) + "px " + (gridSize * 1.5) + "px;";
     }
 
+    if (gridStyle) gridStyle += "opacity:" + (0.35 * layerOpacity("terrain")) + ";z-index:" + layerZIndex("terrain", 1) + ";";
+
     root.innerHTML = '<div class="dn-board-toolbar"><select id="dnBoardMap" aria-label="Mapa ativo">' + options + '</select><button type="button" id="dnBoardCreate">＋ Criar token</button><button type="button" id="dnBoardAddPoint">＋ Ponto</button><button type="button" id="dnBoardAddRegion">＋ Região</button><span class="dn-board-status">' + boardTokens.length + ' token(s)</span></div>' +
       '<details class="dn-board-layers" open><summary>Gerenciador de camadas (' + layers.length + ')</summary><div class="dn-board-layer-manager">' + layers.map((layer, index) => '<div class="dn-board-layer-row"><label><input type="checkbox" data-layer-toggle="' + esc(layer.id) + '" ' + (layer.visible !== false ? "checked" : "") + '> <strong>' + esc(layer.name) + '</strong> <small>' + esc(layer.type) + ' · ' + Math.round((Number(layer.opacity) || 0) * 100) + '%</small></label><button type="button" data-layer-edit="' + esc(layer.id) + '">Editar</button><button type="button" data-layer-up="' + esc(layer.id) + '" ' + (index === 0 ? "disabled" : "") + '>↑</button><button type="button" data-layer-down="' + esc(layer.id) + '" ' + (index === layers.length - 1 ? "disabled" : "") + '>↓</button><button type="button" data-layer-delete="' + esc(layer.id) + '">Excluir</button></div>').join("") + '</div><div class="dn-board-layer-add"><button type="button" id="dnLayerAdd">＋ Nova camada</button><small>Altere a ordem com ↑/↓.</small></div></details>' +
       '<div class="dn-board-fog-tools"><label><input type="checkbox" id="dnFogEnabled" ' + (fog.enabled ? "checked" : "") + '> Fog of War</label><label>Ferramenta <select id="dnFogMode"><option value="reveal">Revelar</option><option value="hide">Ocultar</option></select></label><label>Raio <input id="dnFogRadius" type="number" min="0" max="100000" step="25" value="0"></label><button type="button" id="dnFogRevealAll">Revelar tudo</button><button type="button" id="dnFogReset">Ocultar tudo</button><span class="dn-board-fog-stats">' + fogStats.percentage + '% revelado</span></div>' +
       '<div class="dn-board-wrap"><div class="dn-board-canvas" id="dnBoardCanvas" style="aspect-ratio:' + map.dimensions.width + '/' + map.dimensions.height + ';">' +
-      '<div class="dn-board-background" style="display:' + (isLayerVisible("background") ? "block" : "none") + ';background-color:' + color(map.background?.color) + ';background-image:' + (image ? 'url("' + image + '")' : "none") + ';background-size:' + (map.background?.fit === "contain" ? "contain" : "cover") + ';background-position:center;background-repeat:no-repeat"></div>' +
+      '<div class="dn-board-background" style="display:' + (isLayerVisible("background") ? "block" : "none") + ';opacity:' + layerOpacity("background") + ';z-index:' + layerZIndex("background", 0) + ';background-color:' + color(map.background?.color) + ';background-image:' + (image ? 'url("' + image + '")' : "none") + ';background-size:' + (map.background?.fit === "contain" ? "contain" : "cover") + ';background-position:center;background-repeat:no-repeat"></div>' +
       '<div class="dn-board-grid" style="' + gridStyle + '"></div>' + regionMarkup + pointMarkup +
-      '<div class="dn-board-fog-grid" style="grid-template-columns:repeat(' + fog.columns + ',minmax(0,1fr));grid-template-rows:repeat(' + fog.rows + ',minmax(0,1fr));display:' + (fogVisible ? "grid" : "none") + ';">' + fogCells + '</div>' +
+      '<div class="dn-board-fog-grid" style="grid-template-columns:repeat(' + fog.columns + ',minmax(0,1fr));grid-template-rows:repeat(' + fog.rows + ',minmax(0,1fr));display:' + (fogVisible ? "grid" : "none") + ';opacity:' + layerOpacity("fog") + ';z-index:' + layerZIndex("fog", 4) + ';">' + fogCells + '</div>' +
       boardTokens.map(token => {
         const size = Math.max(24, Math.min(100, Number(token.size) || 50));
         const left = Number(token.position.x) / map.dimensions.width * 100;
         const top = Number(token.position.y) / map.dimensions.height * 100;
         const tokenImage = imageUrl(token.appearance?.imageUrl);
-        return '<button type="button" class="dn-board-token ' + (token.locked ? "locked" : "") + '" data-token="' + esc(token.id) + '" title="' + esc(token.name) + '" style="left:' + left + '%;top:' + top + '%;width:' + size + 'px;height:' + size + 'px;background:' + color(token.appearance?.backgroundColor) + ';border-color:' + color(token.appearance?.borderColor) + ';opacity:' + Math.max(0.15, Math.min(1, Number.isFinite(Number(token.appearance?.opacity)) ? Number(token.appearance.opacity) : 1)) + ';transform:translate(-50%,-50%) rotate(' + (Number(token.rotation) || 0) + 'deg)">' +
+        return '<button type="button" class="dn-board-token ' + (token.locked ? "locked" : "") + '" data-token="' + esc(token.id) + '" title="' + esc(token.name) + '" style="left:' + left + '%;top:' + top + '%;width:' + size + 'px;height:' + size + 'px;background:' + color(token.appearance?.backgroundColor) + ';border-color:' + color(token.appearance?.borderColor) + ';opacity:' + Math.max(0.15, Math.min(1, Number.isFinite(Number(token.appearance?.opacity)) ? Number(token.appearance.opacity) : 1)) * layerOpacity("tokens")) + ';z-index:' + layerZIndex("tokens", 3) + ';transform:translate(-50%,-50%) rotate(' + (Number(token.rotation) || 0) + 'deg)">' +
           (tokenImage ? '<img src="' + esc(tokenImage) + '" alt="">' : esc(token.appearance?.icon || "♟")) + '</button>';
       }).join("") + '</div></div><div class="dn-board-panel" id="dnBoardPanel">Selecione um token. Arraste-o para mudar de posição.</div>';
 
