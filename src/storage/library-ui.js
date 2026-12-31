@@ -22,7 +22,7 @@ const CSS = `
 .dn-library-head h2{font-size:21px;margin:0 0 6px}
 .dn-library-muted{color:#a5a2bb;font-size:12px;line-height:1.6}
 .dn-library-panel{padding:16px;border:1px solid #ffffff18;border-radius:12px;background:#191927}
-.dn-library-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;align-items:end}
+.dn-library-form{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:11px;align-items:end}
 .dn-library-field{display:grid;gap:6px}
 .dn-library-field label{font-size:10px;color:#c9c4dd;font-weight:800}
 .dn-library select,.dn-library input{width:100%;min-width:0;padding:10px;border:1px solid #ffffff22;border-radius:8px;background:#11111d;color:white;font:inherit;font-size:12px}
@@ -113,6 +113,13 @@ export function mountLibraryStorage({ container, user } = {}) {
             <select id="dnLibraryCategory" name="category">${categoryOptions("media")}</select>
           </div>
           <div class="dn-library-field">
+            <label for="dnLibraryVisibility">Visibilidade</label>
+            <select id="dnLibraryVisibility" name="visibility">
+              <option value="campaign">Todos os membros ativos</option>
+              <option value="gm">Somente mestres</option>
+            </select>
+          </div>
+          <div class="dn-library-field">
             <label for="dnLibraryFile">Arquivo (máximo 50 MB)</label>
             <input id="dnLibraryFile" name="file" type="file" required>
           </div>
@@ -151,9 +158,10 @@ export function mountLibraryStorage({ container, user } = {}) {
     return campaigns.find(campaign => campaign.id === id) || null;
   }
 
-  function canDeleteFiles() {
+  function canDeleteFile(file) {
     const campaign = selectedCampaign();
-    return !campaign || ["owner", "gm", "co_gm"].includes(campaign.membershipRole);
+    return !campaign || ["owner", "gm", "co_gm"].includes(campaign.membershipRole)
+      || file.uploadedBy === user.uid;
   }
 
   function renderFiles() {
@@ -170,8 +178,8 @@ export function mountLibraryStorage({ container, user } = {}) {
             <small>${escapeHTML(file.contentType)} · ${formatSize(file.size)} · ${escapeHTML(file.updated || "Data indisponível")}</small>
           </div>
           <div class="dn-library-actions">
-            <button class="dn-library-button" type="button" data-action="download" data-path="${escapeHTML(file.path)}" data-name="${escapeHTML(file.name)}">Baixar</button>
-            ${canDelete ? `<button class="dn-library-button danger" type="button" data-action="delete" data-path="${escapeHTML(file.path)}">Excluir</button>` : ""}
+            <button class="dn-library-button" type="button" data-action="download" data-path="${escapeHTML(file.path)}" data-id="${escapeHTML(file.fileId || "")}" data-campaign-id="${escapeHTML(file.campaignId || "")}" data-name="${escapeHTML(file.name)}">Baixar</button>
+            ${canDeleteFile(file) ? `<button class="dn-library-button danger" type="button" data-action="delete" data-path="${escapeHTML(file.path)}" data-id="${escapeHTML(file.id || "")}" data-campaign-id="${escapeHTML(file.campaignId || "")}">Excluir</button>` : ""}
           </div>
         </article>
       `).join("")
@@ -211,6 +219,9 @@ export function mountLibraryStorage({ container, user } = {}) {
       return;
     }
     const campaign = selectedCampaign();
+    const visibilitySelect = $("#dnLibraryVisibility");
+    const visibility = campaign && ["owner", "gm", "co_gm"].includes(campaign.membershipRole)
+      ? visibilitySelect.value : "campaign";
     const button = $("#dnLibraryUpload");
     loading = true;
     button.disabled = true;
@@ -221,7 +232,9 @@ export function mountLibraryStorage({ container, user } = {}) {
         file,
         user,
         campaignId: campaign?.id || null,
+        campaignOwnerId: campaign?.ownerId || null,
         category: categorySelect.value,
+        visibility,
         onProgress(percent) {
           if (!destroyed) $("#dnLibraryProgress span").style.width = `${percent}%`;
         }
@@ -245,6 +258,7 @@ export function mountLibraryStorage({ container, user } = {}) {
     files = await listLibraryFiles({
       user,
       campaignId: campaign?.id || null,
+      campaignRole: campaign?.membershipRole || "player",
       category: categorySelect.value
     });
   }
@@ -261,7 +275,12 @@ export function mountLibraryStorage({ container, user } = {}) {
     if (action === "download") {
       button.disabled = true;
       try {
-        const blob = await downloadLibraryFile({ path, user });
+        const blob = await downloadLibraryFile({
+          path,
+          fileId: button.dataset.id,
+          campaignId: button.dataset.campaignId || null,
+          user
+        });
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = url;
@@ -280,7 +299,12 @@ export function mountLibraryStorage({ container, user } = {}) {
       if (!window.confirm("Excluir este arquivo da biblioteca?")) return;
       button.disabled = true;
       try {
-        await deleteLibraryFile({ path, user });
+        await deleteLibraryFile({
+          path,
+          fileId: button.dataset.id,
+          campaignId: button.dataset.campaignId || null,
+          user
+        });
         files = files.filter(file => file.path !== path);
         renderFiles();
         setMessage("Arquivo excluído.");
@@ -297,6 +321,7 @@ export function mountLibraryStorage({ container, user } = {}) {
       $("#dnLibraryList").innerHTML = '<div class="dn-library-empty">Configure o Firebase para ativar os uploads e a biblioteca em nuvem. Os arquivos locais do navegador não serão removidos.</div>';
       setMessage("Firebase ainda não configurado. A biblioteca em nuvem será ativada depois.", "error");
       $("#dnLibraryUpload").disabled = true;
+      $("#dnLibraryVisibility").disabled = true;
       return;
     }
     try {
@@ -312,6 +337,18 @@ export function mountLibraryStorage({ container, user } = {}) {
 
   scopeSelect.addEventListener("change", refresh);
   categorySelect.addEventListener("change", refresh);
+  $("#dnLibraryVisibility").addEventListener("change", () => {
+    const campaign = selectedCampaign();
+    if (campaign && !["owner", "gm", "co_gm"].includes(campaign.membershipRole)) {
+      $("#dnLibraryVisibility").value = "campaign";
+    }
+  });
+  scopeSelect.addEventListener("change", () => {
+    const campaign = selectedCampaign();
+    $("#dnLibraryVisibility").disabled = !campaign ||
+      !["owner", "gm", "co_gm"].includes(campaign.membershipRole);
+    if ($("#dnLibraryVisibility").disabled) $("#dnLibraryVisibility").value = "campaign";
+  });
   $("#dnLibraryUploadForm").addEventListener("submit", upload);
   container.addEventListener("click", handleClick);
   initialize();
