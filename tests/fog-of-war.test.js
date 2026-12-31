@@ -70,3 +70,45 @@ test("imported fog state discards malformed and out-of-range cell keys", () => {
   const fog = createFogState({ width: 100, height: 100, cellSize: 50, revealed: ["0:0", "bad", "9:9", "__proto__"] });
   assert.deepEqual(fog.revealed, ["0:0"]);
 });
+
+test("individual visibility keeps player exploration separate", async () => {
+  const { setFogVisibilityMode, setFogCellForUser, getFogView } = await import("../src/virtual-table/fog-of-war.js");
+  const base = setFogVisibilityMode(createFogState({ width: 200, height: 100, cellSize: 50 }), "individual");
+  const alice = setFogCellForUser(base, "player_alice", 0, 0, true);
+  const bob = setFogCellForUser(alice, "player_bob", 3, 1, true);
+  assert.equal(isFogRevealed(getFogView(bob, "player_alice"), 0, 0), true);
+  assert.equal(isFogRevealed(getFogView(bob, "player_alice"), 3, 1), false);
+  assert.equal(isFogRevealed(getFogView(bob, "player_bob"), 3, 1), true);
+  assert.equal(isFogRevealed(getFogView(bob, "player_bob"), 0, 0), false);
+});
+
+test("GM roles always receive a fully revealed fog view", async () => {
+  const { setFogVisibilityMode, setFogCellForUser, getFogView } = await import("../src/virtual-table/fog-of-war.js");
+  const base = setFogVisibilityMode(createFogState({ width: 200, height: 100, cellSize: 50 }), "individual");
+  const partial = setFogCellForUser(base, "player_a", 0, 0, true);
+  const gmView = getFogView(partial, "gm_user", "gm");
+  assert.equal(getFogStats(gmView).percentage, 100);
+  assert.equal(gmView.revealed.length, 8);
+});
+
+test("individual fog import sanitizes user IDs and cell coordinates", () => {
+  const fog = createFogState({
+    width: 100, height: 100, cellSize: 50, visibilityMode: "individual",
+    revealedByUser: { playerA: ["0:0", "9:9", "bad"], "__proto__": ["0:0"], "invalid id": ["0:0"] }
+  });
+  assert.deepEqual(fog.revealedByUser.playerA, ["0:0"]);
+  assert.equal(Object.hasOwn(fog.revealedByUser, "invalid id"), false);
+});
+
+test("personal fog operations reject malformed user identifiers", async () => {
+  const { setFogCellForUser } = await import("../src/virtual-table/fog-of-war.js");
+  const fog = createFogState({ width: 100, height: 100, cellSize: 50 });
+  assert.throws(() => setFogCellForUser(fog, "bad user id", 0, 0), /Identificador de jogador inválido/);
+});
+
+test("resetting fog clears shared and per-player exploration", async () => {
+  const { setFogVisibilityMode, setFogCellForUser } = await import("../src/virtual-table/fog-of-war.js");
+  const base = setFogVisibilityMode(createFogState({ width: 100, height: 100, cellSize: 50 }), "individual");
+  const partial = setFogCellForUser(base, "playerA", 0, 0, true);
+  assert.equal(resetFog(partial).revealedByUser.playerA, undefined);
+});
