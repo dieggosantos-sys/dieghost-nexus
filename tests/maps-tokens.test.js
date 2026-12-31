@@ -159,3 +159,30 @@ test("map validation rejects malformed freehand terrain data", () => {
   map.elements = [{ id: "bad", type: "terrain", points: [{ x: 1, y: 1 }, { x: 2, y: 2 }] }];
   assert.equal(validateMap(map).valid, false);
 });
+
+
+test("map collection replaces remote snapshots without triggering local writes", () => {
+  let writes = 0;
+  const collection = createMapCollection([], () => writes++);
+  const first = createMap({ name: "Local", ownerId: "user-a" });
+  collection.create(first);
+  assert.equal(writes, 1);
+  const second = createMap({ name: "Cloud", ownerId: "user-a" });
+  const replaced = collection.replaceAll([second]);
+  assert.equal(writes, 1);
+  assert.deepEqual(replaced.map(item => item.id), [second.id]);
+  assert.equal(collection.get(first.id), null);
+});
+
+test("token collection replaces remote snapshots without triggering local writes", () => {
+  let writes = 0;
+  const collection = createTokenCollection([], () => writes++);
+  const first = createToken({ name: "Local", ownerId: "user-a" });
+  collection.create(first);
+  assert.equal(writes, 1);
+  const second = createToken({ name: "Cloud", ownerId: "user-a" });
+  const replaced = collection.replaceAll([second]);
+  assert.equal(writes, 1);
+  assert.deepEqual(replaced.map(item => item.id), [second.id]);
+  assert.equal(collection.get(first.id), null);
+});
