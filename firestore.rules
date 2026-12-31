@@ -26,6 +26,12 @@ service cloud.firestore {
       return get(campaignPath(campaignId)).data.ownerId;
     }
 
+    function campaignOwnerIdAfter(campaignId) {
+      return existsAfter(campaignPath(campaignId))
+        ? getAfter(campaignPath(campaignId)).data.ownerId
+        : campaignOwnerId(campaignId);
+    }
+
     function isCampaignOwner(campaignId) {
       return signedIn()
         && campaignExists(campaignId)
@@ -105,7 +111,7 @@ service cloud.firestore {
     function validMemberShape(campaignId, memberId) {
       return request.resource.data.campaignId == campaignId
         && request.resource.data.userId == memberId
-        && request.resource.data.ownerId == campaignOwnerId(campaignId)
+        && request.resource.data.ownerId == campaignOwnerIdAfter(campaignId)
         && request.resource.data.status in ['active', 'suspended']
         && request.resource.data.role in ['owner', 'gm', 'co_gm', 'player', 'spectator']
         && request.resource.data.overrides is map;
@@ -156,7 +162,7 @@ service cloud.firestore {
         && request.resource.data.name.size() >= 3
         && request.resource.data.name.size() <= 70
         && request.resource.data.visibility in ['private', 'public', 'invite']
-        && request.resource.data.status in ['active', 'archived'];
+        && request.resource.data.get('status', 'active') in ['active', 'archived'];
 
       allow delete: if false;
 
