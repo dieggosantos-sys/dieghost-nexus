@@ -10,7 +10,6 @@ import {
 import {
   collection,
   doc,
-  getDoc,
   getDocs,
   query,
   serverTimestamp,
@@ -126,7 +125,8 @@ export async function uploadLibraryFile({
       updated: metadata.updated,
       campaignId,
       uploadedBy: user.uid,
-      visibility
+      visibility,
+      createdAt: campaignId ? Date.now() : null
     };
   } catch (error) {
     try { await deleteObject(objectRef); } catch {}
