@@ -92,7 +92,7 @@ test("rule set evaluation respects enabled modules and priority", () => {
 test("rule CRUD maintains references and rejects duplicate IDs", () => {
   const set = createRuleSet({ name: "My System" });
   const withRule = addRule(set, { id: "attack", name: "Attack" });
-  assert.throws(() => addRule(withRule, { id: "attack", name: "Duplicate" }), /duplicada/);
+  assert.throws(() => addRule(withRule, { id: "attack", name: "Duplicate" }), /esse ID/);
   const changed = updateRule(withRule, "attack", { name: "Strong attack" });
   assert.equal(changed.rules[0].name, "Strong attack");
   const removed = removeRule(changed, "attack");
