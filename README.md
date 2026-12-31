@@ -72,3 +72,9 @@ O arquivo `firestore.rules` fornece uma base de regras para coleções pessoais 
 
 ## Desenvolvimento
 A branch `development/dieghost-nexus-expansion` contém o trabalho de expansão. A branch `main` permanece preservada até revisão e testes.
+
+
+### Ferramentas avançadas do mapa
+- Áreas de terreno desenhadas livremente como polígonos.
+- Anotações e objetos independentes, editáveis e reposicionáveis.
+- Elementos vinculados a camadas, respeitando visibilidade, opacidade e ordem.
