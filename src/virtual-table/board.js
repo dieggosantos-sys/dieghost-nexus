@@ -1,4 +1,4 @@
-import { createMapCollection, clampPosition, snapPosition } from "../maps/maps.js";
+import { createMapCollection, clampPosition, snapPosition, createRegion, createPoint } from "../maps/maps.js";
 import { createTokenCollection } from "../tokens/tokens.js";
 import { createFogState, setFogCell, revealFogArea, hideFogArea, getFogStats, resetFog, revealAllFog } from "./fog-of-war.js";
 import { loadLocalCollection, saveLocalCollection } from "../core/local-store.js";
@@ -13,7 +13,7 @@ const imageUrl = value => {
     return ["http:", "https:"].includes(url.protocol) ? url.href : "";
   } catch { return ""; }
 };
-const CSS = ".dn-board{color:#f5f3ff}.dn-board *{box-sizing:border-box}.dn-board-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}.dn-board-head h2{font-size:21px;margin:0 0 6px}.dn-board-muted{color:#a5a2bb;font-size:12px;line-height:1.6}.dn-board-toolbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:15px 0}.dn-board-toolbar select,.dn-board-toolbar button,.dn-board-panel button{padding:10px 12px;border:1px solid #ffffff20;border-radius:8px;background:#211f32;color:white;font-size:12px}.dn-board-toolbar button,.dn-board-panel button{cursor:pointer}.dn-board-wrap{width:100%;overflow:auto;padding:10px;border:1px solid #ffffff18;border-radius:12px;background:#0b0b13}.dn-board-canvas{position:relative;width:100%;min-width:420px;max-height:75vh;overflow:hidden;border-radius:8px;background:#27243a;touch-action:pan-x pan-y}.dn-board-background,.dn-board-grid{position:absolute;inset:0;pointer-events:none}.dn-board-grid{opacity:.35}.dn-board-token{position:absolute;z-index:2;display:grid;place-items:center;padding:0;border:2px solid white;border-radius:50%;color:white;cursor:grab;touch-action:none;transform:translate(-50%,-50%);overflow:hidden;box-shadow:0 3px 12px #0009;font-size:22px}.dn-board-token:active{cursor:grabbing}.dn-board-token.locked{cursor:not-allowed;border-style:dashed}.dn-board-token img{width:100%;height:100%;object-fit:cover}.dn-board-panel{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:12px;padding:12px;border:1px solid #ffffff15;border-radius:9px;background:#191927;color:#d8d1ed;font-size:12px}.dn-board-empty{padding:30px 18px;text-align:center;border:1px dashed #ffffff25;border-radius:10px;color:#aaa5bf;font-size:12px;line-height:1.7}.dn-board-status{font-size:11px;color:#bda5ff;margin-left:auto}.dn-board-layers{margin:10px 0;padding:10px 12px;border:1px solid #ffffff18;border-radius:9px;background:#151522;color:#e7e2f5;font-size:12px}.dn-board-layers summary{cursor:pointer;font-weight:700}.dn-board-layer-list{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}.dn-board-layer-list label{display:flex;align-items:center;gap:6px;color:#c9c4dd}.dn-board-layer-list input{accent-color:#9670ff}.dn-board-fog-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0;padding:10px 12px;border:1px solid #ffffff18;border-radius:9px;background:#151522;color:#e7e2f5;font-size:12px}.dn-board-fog-tools label{display:flex;align-items:center;gap:6px}.dn-board-fog-tools input,.dn-board-fog-tools select,.dn-board-fog-tools button{max-width:120px;padding:7px;border:1px solid #ffffff25;border-radius:7px;background:#211f32;color:white}.dn-board-fog-tools button{cursor:pointer}.dn-board-fog-grid{position:absolute;inset:0;z-index:1;display:grid;pointer-events:none}.dn-board-fog-cell{min-width:0;min-height:0;padding:0;border:1px solid #ffffff0c;background:#080812e8;pointer-events:auto;cursor:crosshair}.dn-board-fog-cell.revealed{background:transparent;border-color:transparent}.dn-board-fog-cell:focus-visible{outline:2px solid #bda5ff;outline-offset:-2px}.dn-board-fog-stats{color:#bda5ff;margin-left:auto}";
+const CSS = ".dn-board{color:#f5f3ff}.dn-board *{box-sizing:border-box}.dn-board-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}.dn-board-head h2{font-size:21px;margin:0 0 6px}.dn-board-muted{color:#a5a2bb;font-size:12px;line-height:1.6}.dn-board-toolbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:15px 0}.dn-board-toolbar select,.dn-board-toolbar button,.dn-board-panel button{padding:10px 12px;border:1px solid #ffffff20;border-radius:8px;background:#211f32;color:white;font-size:12px}.dn-board-toolbar button,.dn-board-panel button{cursor:pointer}.dn-board-wrap{width:100%;overflow:auto;padding:10px;border:1px solid #ffffff18;border-radius:12px;background:#0b0b13}.dn-board-canvas{position:relative;width:100%;min-width:420px;max-height:75vh;overflow:hidden;border-radius:8px;background:#27243a;touch-action:pan-x pan-y}.dn-board-background,.dn-board-grid{position:absolute;inset:0;pointer-events:none}.dn-board-grid{opacity:.35}.dn-board-token{position:absolute;z-index:2;display:grid;place-items:center;padding:0;border:2px solid white;border-radius:50%;color:white;cursor:grab;touch-action:none;transform:translate(-50%,-50%);overflow:hidden;box-shadow:0 3px 12px #0009;font-size:22px}.dn-board-token:active{cursor:grabbing}.dn-board-token.locked{cursor:not-allowed;border-style:dashed}.dn-board-token img{width:100%;height:100%;object-fit:cover}.dn-board-panel{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:12px;padding:12px;border:1px solid #ffffff15;border-radius:9px;background:#191927;color:#d8d1ed;font-size:12px}.dn-board-empty{padding:30px 18px;text-align:center;border:1px dashed #ffffff25;border-radius:10px;color:#aaa5bf;font-size:12px;line-height:1.7}.dn-board-status{font-size:11px;color:#bda5ff;margin-left:auto}.dn-board-layers{margin:10px 0;padding:10px 12px;border:1px solid #ffffff18;border-radius:9px;background:#151522;color:#e7e2f5;font-size:12px}.dn-board-layers summary{cursor:pointer;font-weight:700}.dn-board-layer-list{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}.dn-board-layer-list label{display:flex;align-items:center;gap:6px;color:#c9c4dd}.dn-board-layer-list input{accent-color:#9670ff}.dn-board-fog-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0;padding:10px 12px;border:1px solid #ffffff18;border-radius:9px;background:#151522;color:#e7e2f5;font-size:12px}.dn-board-fog-tools label{display:flex;align-items:center;gap:6px}.dn-board-fog-tools input,.dn-board-fog-tools select,.dn-board-fog-tools button{max-width:120px;padding:7px;border:1px solid #ffffff25;border-radius:7px;background:#211f32;color:white}.dn-board-fog-tools button{cursor:pointer}.dn-board-fog-grid{position:absolute;inset:0;z-index:1;display:grid;pointer-events:none}.dn-board-fog-cell{min-width:0;min-height:0;padding:0;border:1px solid #ffffff0c;background:#080812e8;pointer-events:auto;cursor:crosshair}.dn-board-fog-cell.revealed{background:transparent;border-color:transparent}.dn-board-fog-cell:focus-visible{outline:2px solid #bda5ff;outline-offset:-2px}.dn-board-fog-stats{color:#bda5ff;margin-left:auto}.dn-board-region{position:absolute;z-index:1;pointer-events:none;border:2px dashed;display:grid;place-items:center;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000}.dn-board-point{position:absolute;z-index:2;transform:translate(-50%,-50%);display:grid;place-items:center;min-width:30px;height:30px;padding:3px;border:1px solid #fff;border-radius:50%;background:#29243dcc;color:#fff;cursor:pointer;box-shadow:0 2px 8px #0009}.dn-board-point span{position:absolute;top:32px;left:50%;transform:translateX(-50%);padding:3px 6px;border-radius:4px;background:#111c;color:#fff;font-size:10px;white-space:nowrap;pointer-events:none}";
 
 export function mountBoard({ container, user } = {}) {
   if (!(container instanceof HTMLElement) || !user?.uid) {
@@ -83,6 +83,19 @@ export function mountBoard({ container, user } = {}) {
       const revealed = fog.revealed.includes(x + ":" + y);
       return '<button type="button" class="dn-board-fog-cell ' + (revealed ? "revealed" : "hidden") + '" data-fog-cell="' + x + ":" + y + '" aria-label="' + (revealed ? "Área revelada" : "Área oculta") + ', coluna ' + (x + 1) + ', linha ' + (y + 1) + '" tabindex="0"></button>';
     }).join("") : "";
+    const regionMarkup = (map.regions || []).filter(region => region.visible !== false).map(region => {
+      const left = Number(region.position?.x || 0) / map.dimensions.width * 100;
+      const top = Number(region.position?.y || 0) / map.dimensions.height * 100;
+      const width = Math.max(1, Number(region.width) || 1) / map.dimensions.width * 100;
+      const height = Math.max(1, Number(region.height) || 1) / map.dimensions.height * 100;
+      const regionColor = color(region.color);
+      return '<div class="dn-board-region" title="' + esc(region.description || region.name) + '" style="left:' + left + '%;top:' + top + '%;width:' + width + '%;height:' + height + '%;border-color:' + regionColor + ';background:' + regionColor + '33;color:white">' + esc(region.name) + '</div>';
+    }).join("");
+    const pointMarkup = (map.points || []).filter(point => point.visible !== false).map(point => {
+      const left = Number(point.position?.x || 0) / map.dimensions.width * 100;
+      const top = Number(point.position?.y || 0) / map.dimensions.height * 100;
+      return '<button type="button" class="dn-board-point" data-map-point="' + esc(point.id) + '" title="' + esc(point.description || point.name) + '" style="left:' + left + '%;top:' + top + '%;border-color:' + color(point.color) + '">' + esc(point.icon || "📍") + '<span>' + esc(point.name) + '</span></button>';
+    }).join("");
     const gridColor = color(grid.color);
     let gridStyle = "";
     if (grid.enabled && map.settings?.showGrid !== false && isLayerVisible("terrain") && grid.type === "square") {
@@ -93,12 +106,12 @@ export function mountBoard({ container, user } = {}) {
       gridStyle = "background-image:linear-gradient(0deg," + gridColor + " 1px,transparent 1px),linear-gradient(60deg," + gridColor + " 1px,transparent 1px),linear-gradient(120deg," + gridColor + " 1px,transparent 1px);background-size:" + (Math.sqrt(3) * gridSize) + "px " + (gridSize * 1.5) + "px;";
     }
 
-    root.innerHTML = '<div class="dn-board-toolbar"><select id="dnBoardMap" aria-label="Mapa ativo">' + options + '</select><button type="button" id="dnBoardCreate">＋ Criar token</button><span class="dn-board-status">' + boardTokens.length + ' token(s)</span></div>' +
+    root.innerHTML = '<div class="dn-board-toolbar"><select id="dnBoardMap" aria-label="Mapa ativo">' + options + '</select><button type="button" id="dnBoardCreate">＋ Criar token</button><button type="button" id="dnBoardAddPoint">＋ Ponto</button><button type="button" id="dnBoardAddRegion">＋ Região</button><span class="dn-board-status">' + boardTokens.length + ' token(s)</span></div>' +
       '<details class="dn-board-layers"><summary>Camadas do mapa (' + layers.length + ')</summary><div class="dn-board-layer-list">' + layers.map(layer => '<label><input type="checkbox" data-layer-toggle="' + esc(layer.id) + '" ' + (layer.visible !== false ? "checked" : "") + '>' + esc(layer.name) + '</label>').join("") + '</div></details>' +
       '<div class="dn-board-fog-tools"><label><input type="checkbox" id="dnFogEnabled" ' + (fog.enabled ? "checked" : "") + '> Fog of War</label><label>Ferramenta <select id="dnFogMode"><option value="reveal">Revelar</option><option value="hide">Ocultar</option></select></label><label>Raio <input id="dnFogRadius" type="number" min="0" max="100000" step="25" value="0"></label><button type="button" id="dnFogRevealAll">Revelar tudo</button><button type="button" id="dnFogReset">Ocultar tudo</button><span class="dn-board-fog-stats">' + fogStats.percentage + '% revelado</span></div>' +
       '<div class="dn-board-wrap"><div class="dn-board-canvas" id="dnBoardCanvas" style="aspect-ratio:' + map.dimensions.width + '/' + map.dimensions.height + ';">' +
       '<div class="dn-board-background" style="display:' + (isLayerVisible("background") ? "block" : "none") + ';background-color:' + color(map.background?.color) + ';background-image:' + (image ? 'url("' + image + '")' : "none") + ';background-size:' + (map.background?.fit === "contain" ? "contain" : "cover") + ';background-position:center;background-repeat:no-repeat"></div>' +
-      '<div class="dn-board-grid" style="' + gridStyle + '"></div>' +
+      '<div class="dn-board-grid" style="' + gridStyle + '"></div>' + regionMarkup + pointMarkup +
       '<div class="dn-board-fog-grid" style="grid-template-columns:repeat(' + fog.columns + ',minmax(0,1fr));grid-template-rows:repeat(' + fog.rows + ',minmax(0,1fr));display:' + (fogVisible ? "grid" : "none") + ';">' + fogCells + '</div>' +
       boardTokens.map(token => {
         const size = Math.max(24, Math.min(100, Number(token.size) || 50));
@@ -188,6 +201,45 @@ export function mountBoard({ container, user } = {}) {
       }
     });
 
+    root.querySelector("#dnBoardAddPoint").addEventListener("click", () => {
+      const name = globalThis.prompt("Nome do ponto de interesse:");
+      if (!name?.trim()) return;
+      const icon = globalThis.prompt("Ícone do ponto:", "📍") || "📍";
+      const current = maps.get(map.id);
+      const point = createPoint({ name: name.trim(), icon, position: { x: map.dimensions.width / 2, y: map.dimensions.height / 2 } });
+      maps.update(map.id, { points: [...(current.points || []), point] });
+      render();
+    });
+    root.querySelector("#dnBoardAddRegion").addEventListener("click", () => {
+      const name = globalThis.prompt("Nome da região:");
+      if (!name?.trim()) return;
+      const width = Math.max(1, Math.min(map.dimensions.width, Number(globalThis.prompt("Largura em pixels:", "300")) || 300));
+      const height = Math.max(1, Math.min(map.dimensions.height, Number(globalThis.prompt("Altura em pixels:", "200")) || 200));
+      const current = maps.get(map.id);
+      const region = createRegion({ name: name.trim(), width, height, position: { x: Math.max(0, (map.dimensions.width - width) / 2), y: Math.max(0, (map.dimensions.height - height) / 2) } });
+      maps.update(map.id, { regions: [...(current.regions || []), region] });
+      render();
+    });
+    root.querySelectorAll("[data-map-point]").forEach(button => {
+      button.addEventListener("click", () => {
+        const point = (maps.get(map.id)?.points || []).find(item => item.id === button.dataset.mapPoint);
+        if (!point) return;
+        const name = globalThis.prompt("Nome do ponto:", point.name);
+        if (name === null) return;
+        const description = globalThis.prompt("Descrição:", point.description || "") ?? point.description;
+        const current = maps.get(map.id);
+        const points = (current.points || []).map(item => item.id === point.id ? { ...item, name: name.trim() || item.name, description } : item);
+        maps.update(map.id, { points });
+        render();
+      });
+      button.addEventListener("contextmenu", event => {
+        event.preventDefault();
+        if (!globalThis.confirm("Excluir este ponto de interesse?")) return;
+        const current = maps.get(map.id);
+        maps.update(map.id, { points: (current.points || []).filter(item => item.id !== button.dataset.mapPoint) });
+        render();
+      });
+    });
     const canvas = root.querySelector("#dnBoardCanvas");
     canvas.querySelectorAll("[data-token]").forEach(element => {
       element.addEventListener("keydown", event => {
