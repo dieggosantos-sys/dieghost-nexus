@@ -126,6 +126,40 @@ export function mountBoard({ container, user } = {}) {
 
     const canvas = root.querySelector("#dnBoardCanvas");
     canvas.querySelectorAll("[data-token]").forEach(element => {
+      element.addEventListener("keydown", event => {
+        const directions = {
+          ArrowUp: { x: 0, y: -1 },
+          ArrowDown: { x: 0, y: 1 },
+          ArrowLeft: { x: -1, y: 0 },
+          ArrowRight: { x: 1, y: 0 }
+        };
+        const direction = directions[event.key];
+        if (!direction) return;
+
+        const token = tokens.get(element.dataset.token);
+        if (!token || token.locked) return;
+
+        event.preventDefault();
+        const step = grid.enabled ? gridSize : 10;
+        let position = {
+          x: token.position.x + direction.x * step,
+          y: token.position.y + direction.y * step
+        };
+        if (grid.enabled && grid.snapToGrid) position = snapPosition(position, grid);
+        position = clampPosition(map, position);
+
+        try {
+          tokens.update(token.id, { position });
+          selectedTokenId = token.id;
+          render();
+          root.querySelector('[data-token="' + esc(token.id) + '"]')?.focus();
+          const updated = tokens.get(token.id);
+          if (updated) showTokenPanel(updated);
+        } catch (error) {
+          console.error("Tabuleiro: falha ao mover token pelo teclado.", error);
+        }
+      });
+
       element.addEventListener("pointerdown", event => {
         const token = tokens.get(element.dataset.token);
         if (!token) return;
