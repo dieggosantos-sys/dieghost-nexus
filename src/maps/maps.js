@@ -951,7 +951,7 @@ export function importMap(json) {
    USER INTERFACE
 ====================================================== */
 
-export function mountMaps({ container, user = null }) {
+export function mountMaps({ container, user = null, onSelectMap = null }) {
   if (!container) {
     throw new Error("Container não encontrado.");
   }
@@ -1188,6 +1188,7 @@ export function mountMaps({ container, user = null }) {
       });
 
       selectedMapId = map.id;
+      onSelectMap?.(collection.get(selectedMapId));
 
       render();
       notify("Mapa criado com sucesso.");
@@ -1202,6 +1203,7 @@ export function mountMaps({ container, user = null }) {
     if (!button) return;
 
     selectedMapId = button.dataset.select;
+    onSelectMap?.(collection.get(selectedMapId));
     renderEditor();
   });
 
@@ -1234,7 +1236,7 @@ export function mountMaps({ container, user = null }) {
           }
         }
 
-        collection.update(selectedMapId, {
+        const updatedMap = collection.update(selectedMapId, {
           name: $("#maps-name").value.trim(),
           type: $("#maps-type").value,
 
@@ -1257,6 +1259,7 @@ export function mountMaps({ container, user = null }) {
           }
         });
 
+        onSelectMap?.(updatedMap);
         render();
         notify("Mapa atualizado.");
       } catch (error) {
@@ -1298,6 +1301,7 @@ export function mountMaps({ container, user = null }) {
         );
 
         selectedMapId = copy.id;
+        onSelectMap?.(copy);
 
         render();
         notify("Mapa duplicado.");
@@ -1311,6 +1315,7 @@ export function mountMaps({ container, user = null }) {
 
       collection.delete(selectedMapId);
       selectedMapId = null;
+      onSelectMap?.(null);
 
       render();
       notify("Mapa excluído.");
@@ -1340,6 +1345,7 @@ export function mountMaps({ container, user = null }) {
       });
 
       selectedMapId = map.id;
+      onSelectMap?.(map);
 
       render();
       notify("Mapa importado com sucesso.");
