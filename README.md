@@ -78,3 +78,12 @@ A branch `development/dieghost-nexus-expansion` contém o trabalho de expansão.
 - Áreas de terreno desenhadas livremente como polígonos.
 - Anotações e objetos independentes, editáveis e reposicionáveis.
 - Elementos vinculados a camadas, respeitando visibilidade, opacidade e ordem.
+
+
+### Fog of War avançado
+- Visibilidade compartilhada ou individual por jogador no motor de Fog of War.
+- Exploração individual persistida por identificador de jogador, sem misturar áreas descobertas por pessoas diferentes.
+- Visualização completa para proprietário, mestre e co-mestre.
+- Comandos de mestre com validação de papel para revelar, ocultar, limpar ou alterar o modo de visibilidade.
+- Limites agregados para evitar crescimento excessivo dos dados de exploração.
+- A integração com membros e as regras de segurança do Firestore continua pendente; a validação atual no motor não substitui autorização no servidor.
