@@ -552,6 +552,10 @@ export function mountCharacters({ container, user }) {
       (campaign) => campaign.id === campaignId
     );
 
+    const existingCharacter = editingId
+      ? characters.find(character => character.id === editingId)
+      : null;
+
     const characterInput = {
       name,
       concept: normalizeText($("#dnCharacterConcept").value, 100),
@@ -559,29 +563,30 @@ export function mountCharacters({ container, user }) {
       className: normalizeText($("#dnCharacterClass").value, 70),
       level,
       campaignId: selectedCampaign ? selectedCampaign.id : "",
-      description: normalizeText($("#dnCharacterDescription").value, 3000)
+      description: normalizeText($("#dnCharacterDescription").value, 3000),
+      // Preserve custom sheet fields when editing the profile form.
+      sheetData: existingCharacter?.sheetData || {}
     };
 
     let characterData;
     try {
-      const existing = editingId
-        ? characters.find(character => character.id === editingId)
-        : null;
       characterData = editingId
-        ? updateCharacterRecord(existing, characterInput, { ownerId: user.uid, campaigns })
+        ? updateCharacterRecord(existingCharacter, characterInput, { ownerId: user.uid, campaigns })
         : createCharacterRecord(characterInput, { ownerId: user.uid, campaigns });
     } catch (error) {
       showMessage(error.message || "Os dados do personagem são inválidos.", true);
       return;
     }
 
+    const wasEditing = Boolean(editingId);
+    const characterIdBeingEdited = editingId;
     saveButton.disabled = true;
     saveButton.textContent = "Salvando...";
 
     try {
-      if (editingId) {
+      if (wasEditing) {
         await updateDoc(
-          doc(db, CHARACTERS_COLLECTION, editingId),
+          doc(db, CHARACTERS_COLLECTION, characterIdBeingEdited),
           {
             ...characterData,
             updatedAt: serverTimestamp()
@@ -602,7 +607,7 @@ export function mountCharacters({ container, user }) {
       closeForm();
       await refresh();
       showMessage(
-        editingId
+        wasEditing
           ? "Personagem atualizado com sucesso!"
           : "Personagem salvo com sucesso!"
       );
@@ -614,7 +619,7 @@ export function mountCharacters({ container, user }) {
       );
     } finally {
       saveButton.disabled = false;
-      saveButton.textContent = editingId
+      saveButton.textContent = wasEditing
         ? "Salvar alterações"
         : "Salvar personagem";
     }
