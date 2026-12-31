@@ -199,7 +199,7 @@ export function getFogStats(state) {
 
 export function resetFog(state) {
   const current = createFogState(state);
-  return { ...current, revealed: [], updatedAt: Date.now() };
+  return { ...current, revealed: [], revealedByUser: {}, updatedAt: Date.now() };
 }
 
 export function revealAllFog(state) {
