@@ -7,6 +7,7 @@ Plataforma modular de mesa virtual e criação de RPG, construída com JavaScrip
 - Dashboard reorganizado por áreas, com busca, favoritos e histórico local de módulos.
 - Espaços de trabalho com pesquisa, duplicação e importação/exportação JSON validada.
 - Motor de permissões de campanha com proprietário, mestre, co-mestre, jogador e espectador, além de permissões granulares e visibilidade de conteúdo.
+- Construtor de fichas dinâmicas com campos tipados, recursos, seleções, validação e atributos derivados; espaço separado para aplicar modelos e salvar os dados nos personagens.
 - Mesa virtual restaura o último mapa selecionado no navegador.
 - Motores de facções, relações sociais, viagens e ambientes com testes automatizados.
 
