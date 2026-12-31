@@ -51,10 +51,13 @@ export async function connectFirestoreCollection(options = {}) {
   if (!userId || userId.length > 128) throw new Error("Usuário inválido para sincronização.");
   if (!["maps", "tokens"].includes(collectionName)) throw new Error("Coleção não suportada para sincronização.");
 
-  const [{ db }, firestore] = await Promise.all([
+  const [{ db, firebaseConfigReady }, firestore] = await Promise.all([
     import("../firebase/config.js"),
     import(`https://www.gstatic.com/firebasejs/${FIRESTORE_VERSION}/firebase-firestore.js`)
   ]);
+  if (!firebaseConfigReady) {
+    throw new Error("O Firebase ainda precisa ser configurado. Os dados continuam salvos localmente.");
+  }
   const { collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, where } = firestore;
   const reference = collection(db, collectionName);
   const remoteQuery = query(reference, where("ownerId", "==", userId));
