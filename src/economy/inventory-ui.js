@@ -70,7 +70,8 @@ export function mountInventory({container,user}={}){
     try{
       const characterId=characters[0]?.id||"";
       const data=createInventory({ownerId:user.uid,characterId,name:characterId?(characters[0].name+" — Inventário"):"Inventário",maxWeight:100});
-      const reference=await addDoc(collection(db,"inventories"),{...data,ownerId:user.uid,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+      const { id: localId, ...stored } = data;
+      const reference=await addDoc(collection(db,"inventories"),{...stored,ownerId:user.uid,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
       const record={...data,id:reference.id,ownerId:user.uid};
       inventories.push(record);selectedId=record.id;current=record;render();notify("Inventário criado.");
     }catch(error){notify(error.message,true);}
@@ -84,7 +85,7 @@ export function mountInventory({container,user}={}){
       ]);
       if(destroyed)return;
       characters=characterSnapshot.docs.map(item=>({id:item.id,...item.data()}));
-      inventories=inventorySnapshot.docs.map(item=>({id:item.id,...item.data()})).filter(item=>item.ownerId===user.uid);
+      inventories=inventorySnapshot.docs.map(item=>({...item.data(),id:item.id})).filter(item=>item.ownerId===user.uid);
       if(!selectedId||!inventories.some(item=>item.id===selectedId))selectedId=inventories[0]?.id||"";
       current=inventories.find(item=>item.id===selectedId)||null;
       render();
@@ -137,8 +138,10 @@ export function mountCrafting({container,user}={}){
     const inventory=inventories.find(item=>item.id===selectedInventoryId);
     if(!recipe||!inventory){notify("Selecione um inventário antes de fabricar.",true);return;}
     const skillLevel=Number(globalThis.prompt("Nível de perícia disponível:",String(recipe.minimumSkill))||0);
+    const station=recipe.station?globalThis.prompt("Digite a estação de fabricação necessária:",recipe.station):"";
     try{
-      const next=craftRecipe(inventory,recipe,{station:recipe.station,skillLevel});
+      const normalizedInventory=createInventory({...inventory,id:inventory.id});
+      const next=craftRecipe(normalizedInventory,recipe,{station,skillLevel});
       await updateDoc(doc(db,"inventories",inventory.id),{items:next.items,currency:next.currency,updatedAt:serverTimestamp()});
       inventories=inventories.map(item=>item.id===inventory.id?{...next,id:item.id,ownerId:user.uid}:item);
       render();notify("Item fabricado e materiais consumidos.");
@@ -159,7 +162,7 @@ export function mountCrafting({container,user}={}){
       ]);
       if(destroyed)return;
       recipes=recipeSnapshot.docs.map(item=>({id:item.id,...item.data()})).filter(item=>item.ownerId===user.uid).map(item=>createCraftingRecipe({...item,id:item.id}));
-      inventories=inventorySnapshot.docs.map(item=>({id:item.id,...item.data()})).filter(item=>item.ownerId===user.uid);
+      inventories=inventorySnapshot.docs.map(item=>({...item.data(),id:item.id})).filter(item=>item.ownerId===user.uid);
       if(!selectedInventoryId||!inventories.some(item=>item.id===selectedInventoryId))selectedInventoryId=inventories[0]?.id||"";
       render();
     }catch(error){notify(error.message||"Falha ao carregar receitas.",true);}
