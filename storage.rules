@@ -6,44 +6,9 @@ service firebase.storage {
       return request.auth != null;
     }
 
-    function memberPath(campaignId, userId) {
-      return /databases/(default)/documents/campaigns/$(campaignId)/members/$(userId);
-    }
-
-    function campaignPath(campaignId) {
-      return /databases/(default)/documents/campaigns/$(campaignId);
-    }
-
-    function activeMember(campaignId) {
-      return signedIn()
-        && firestore.exists(memberPath(campaignId, request.auth.uid))
-        && firestore.get(memberPath(campaignId, request.auth.uid)).data.status == 'active';
-    }
-
-    function canUploadToCampaign(campaignId) {
-      return activeMember(campaignId)
-        && (
-          firestore.get(memberPath(campaignId, request.auth.uid)).data.role
-            in ['owner', 'gm', 'co_gm', 'player']
-          || firestore.get(memberPath(campaignId, request.auth.uid)).data
-            .get('overrides', {}).get('library.manage', false) == true
-          || firestore.get(memberPath(campaignId, request.auth.uid)).data
-            .get('overrides', {}).get('content.create', false) == true
-        );
-    }
-
-    function canDeleteCampaignFile(campaignId) {
-      return activeMember(campaignId)
-        && (
-          firestore.get(memberPath(campaignId, request.auth.uid)).data.role
-            in ['owner', 'gm', 'co_gm']
-          || firestore.get(memberPath(campaignId, request.auth.uid)).data
-            .get('overrides', {}).get('library.manage', false) == true
-        );
-    }
-
     function validFile() {
       return request.resource != null
+        && request.resource.size > 0
         && request.resource.size <= 52428800
         && request.resource.contentType != null
         && (
@@ -61,6 +26,7 @@ service firebase.storage {
         );
     }
 
+    // Personal files are accessible only to their owning account.
     match /users/{userId}/{filePath=**} {
       allow read: if signedIn() && request.auth.uid == userId;
       allow create, update: if signedIn()
@@ -69,11 +35,15 @@ service firebase.storage {
       allow delete: if signedIn() && request.auth.uid == userId;
     }
 
-    match /campaigns/{campaignId}/{filePath=**} {
-      allow read: if activeMember(campaignId);
-      allow create, update: if canUploadToCampaign(campaignId)
+    // Campaign files remain private to the uploader at the Storage layer.
+    // Other members obtain short-lived signed URLs from authenticated Cloud Functions
+    // after campaign membership and file visibility are checked in Firestore.
+    match /campaigns/{campaignId}/users/{userId}/{filePath=**} {
+      allow read: if signedIn() && request.auth.uid == userId;
+      allow create, update: if signedIn()
+        && request.auth.uid == userId
         && validFile();
-      allow delete: if canDeleteCampaignFile(campaignId);
+      allow delete: if signedIn() && request.auth.uid == userId;
     }
 
     match /{allPaths=**} {
