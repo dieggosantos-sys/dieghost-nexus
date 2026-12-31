@@ -28,7 +28,7 @@ function template() {
 test("sheet template validates and rejects unsafe or duplicate keys", () => {
   assert.equal(validateSheetTemplate(template()).valid, true);
   assert.throws(() => createSheetTemplate({ name: "Bad", fields: [{ key: "__proto__" }] }), /Identificador/);
-  assert.throws(() => addSheetField(template(), { key: "strength", label: "Duplicado" }), /duplicado/);
+  assert.throws(() => addSheetField(template(), { key: "strength", label: "Duplicado" }), /identificador/);
 });
 
 test("sheet fields can be added, edited and removed", () => {
