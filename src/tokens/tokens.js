@@ -905,14 +905,22 @@ export function mountTokens({ container, user = null, map = null }) {
 
   const storageKey = `tokens:${user?.uid || "guest"}`;
   let cloudSync = null;
+  const campaignSyncs = new Map();
+  let campaigns = [];
+  let selectedCampaignId = map?.campaignId || "";
   let destroyed = false;
   const collection = createTokenCollection(
     loadLocalCollection(storageKey),
     records => {
       saveLocalCollection(storageKey, records);
       cloudSync?.sync(records).catch(error => {
-        console.warn("DieGhost Nexus: sincronização de tokens pendente.", error);
+        console.warn("DieGhost Nexus: sincronização pessoal de tokens pendente.", error);
       });
+      for (const sync of campaignSyncs.values()) {
+        sync.sync(records).catch(error => {
+          console.warn("DieGhost Nexus: sincronização de tokens da campanha pendente.", error);
+        });
+      }
     }
   );
 
@@ -935,6 +943,12 @@ export function mountTokens({ container, user = null, map = null }) {
       </header>
 
       <div class="tokens-toolbar">
+        <label class="tokens-campaign-scope">
+          Campanha
+          <select id="tokens-campaign">
+            <option value="">Meus tokens pessoais</option>
+          </select>
+        </label>
         <button id="tokens-create">+ Criar token</button>
         <button id="tokens-export">Exportar tokens</button>
         <button id="tokens-import">Importar tokens</button>
@@ -960,10 +974,31 @@ export function mountTokens({ container, user = null, map = null }) {
       : "#8ee6b0";
   }
 
+  function currentCampaign() {
+    return campaigns.find(item => item.id === selectedCampaignId) || null;
+  }
+
+  function visibleTokens() {
+    if (map?.id) {
+      return collection.getAll({ mapId: map.id });
+    }
+    if (selectedCampaignId) {
+      return collection.getAll({ campaignId: selectedCampaignId });
+    }
+    return collection.getAll().filter(token =>
+      !token.campaignId && token.ownerId === user?.uid
+    );
+  }
+
+  function canEditToken(token) {
+    if (!token?.campaignId) return token?.ownerId === user?.uid;
+    const campaign = campaigns.find(item => item.id === token.campaignId);
+    return ["owner", "gm", "co_gm"].includes(campaign?.membershipRole)
+      || token.createdBy === user?.uid;
+  }
+
   function renderList() {
-    const tokens = collection.getAll({
-      mapId: map?.id || undefined
-    });
+    const tokens = visibleTokens();
 
     $("#tokens-list").innerHTML = `
       <h3>Tokens cadastrados (${tokens.length})</h3>
@@ -988,7 +1023,7 @@ export function mountTokens({ container, user = null, map = null }) {
   function renderEditor() {
     const token = collection.get(selectedTokenId);
 
-    if (!token) {
+    if (!token || !visibleTokens().some(item => item.id === token.id)) {
       $("#tokens-editor").innerHTML = `
         <div class="tokens-empty">
           <h3>Nenhum token selecionado</h3>
@@ -1119,7 +1154,11 @@ export function mountTokens({ container, user = null, map = null }) {
         <label>
           Visibilidade
           <select id="token-visibility">
-            ${TOKEN_VISIBILITY.map(visibility => `
+            ${TOKEN_VISIBILITY.filter(visibility =>
+              !token.campaignId
+              || ["owner", "gm", "co_gm"].includes(campaigns.find(item => item.id === token.campaignId)?.membershipRole)
+              || visibility === "visible"
+            ).map(visibility => `
               <option value="${visibility}"
                 ${token.visibility === visibility ? "selected" : ""}>
                 ${visibility}
@@ -1159,9 +1198,11 @@ export function mountTokens({ container, user = null, map = null }) {
       </div>
 
       <div class="tokens-actions">
-        <button id="token-save">Salvar</button>
-        <button id="token-duplicate">Duplicar</button>
-        <button id="token-delete">Excluir</button>
+        ${canEditToken(token) ? `
+          <button id="token-save">Salvar</button>
+          <button id="token-duplicate">Duplicar</button>
+          <button id="token-delete">Excluir</button>
+        ` : '<p>Este token pertence a outro participante. Você só pode movê-lo caso esteja autorizado pelo mestre.</p>'}
       </div>
     `;
   }
@@ -1177,13 +1218,14 @@ export function mountTokens({ container, user = null, map = null }) {
     if (!name?.trim()) return;
 
     try {
+      const campaign = currentCampaign();
       const token = collection.create({
         name: name.trim(),
         mapId: map?.id || null,
-        campaignId: map?.campaignId || null,
-        ownerId: map?.ownerId || user?.uid || null,
-        campaignId: map?.campaignId || null,
-        createdBy: user?.uid || null
+        campaignId: map?.campaignId || campaign?.id || null,
+        ownerId: map?.ownerId || campaign?.ownerId || user?.uid || null,
+        createdBy: user?.uid || null,
+        visibility: "visible"
       });
 
       selectedTokenId = token.id;
@@ -1209,6 +1251,10 @@ export function mountTokens({ container, user = null, map = null }) {
 
     if (action === "token-save") {
       try {
+        const currentToken = collection.get(selectedTokenId);
+        if (!currentToken || !canEditToken(currentToken)) {
+          throw new Error("Você não tem permissão para editar este token.");
+        }
         const imageUrl = $("#token-image").value.trim();
 
         if (imageUrl) {
@@ -1262,7 +1308,17 @@ export function mountTokens({ container, user = null, map = null }) {
 
     if (action === "token-duplicate") {
       try {
-        const token = collection.duplicate(selectedTokenId);
+        const original = collection.get(selectedTokenId);
+        if (!original || !canEditToken(original)) {
+          throw new Error("Você não tem permissão para duplicar este token.");
+        }
+        const token = collection.create({
+          ...duplicateToken(original),
+          id: makeId("token"),
+          ownerId: original.ownerId,
+          campaignId: original.campaignId,
+          createdBy: user?.uid || null
+        });
 
         selectedTokenId = token.id;
 
@@ -1274,6 +1330,11 @@ export function mountTokens({ container, user = null, map = null }) {
     }
 
     if (action === "token-delete") {
+      const currentToken = collection.get(selectedTokenId);
+      if (!currentToken || !canEditToken(currentToken)) {
+        notify("Você não tem permissão para excluir este token.", true);
+        return;
+      }
       if (!confirm("Deseja excluir este token?")) return;
 
       collection.delete(selectedTokenId);
@@ -1286,11 +1347,7 @@ export function mountTokens({ container, user = null, map = null }) {
 
   $("#tokens-export").addEventListener("click", () => {
     try {
-      const json = exportTokens(
-        collection.getAll({
-          mapId: map?.id || undefined
-        })
-      );
+      const json = exportTokens(visibleTokens());
 
       const blob = new Blob([json], {
         type: "application/json"
@@ -1328,13 +1385,17 @@ export function mountTokens({ container, user = null, map = null }) {
       const imported = importTokens(await file.text());
 
       for (const token of imported) {
+        const campaign = currentCampaign();
         collection.create({
           ...token,
           id: makeId("token"),
           mapId: map?.id || token.mapId,
-          ownerId: map?.ownerId || user?.uid || token.ownerId,
-          campaignId: map?.campaignId || null,
-          createdBy: user?.uid || null
+          ownerId: map?.ownerId || campaign?.ownerId || user?.uid || token.ownerId,
+          campaignId: map?.campaignId || campaign?.id || null,
+          createdBy: user?.uid || null,
+          visibility: campaign && token.visibility !== "visible" &&
+            !["owner", "gm", "co_gm"].includes(campaign.membershipRole)
+            ? "visible" : token.visibility
         });
       }
 
@@ -1352,43 +1413,92 @@ export function mountTokens({ container, user = null, map = null }) {
   async function startCloudSync() {
     if (!user?.uid || destroyed) return;
     try {
-      const { connectFirestoreCollection } = await import("../core/firestore-collection-sync.js");
+      const [{ connectFirestoreCollection, connectCampaignCollection }, campaignApi, firebase] =
+        await Promise.all([
+          import("../core/firestore-collection-sync.js"),
+          import("../campaigns/campaign-firestore.js"),
+          import("../firebase/config.js")
+        ]);
       if (destroyed) return;
+      if (!firebase.firebaseConfigReady) {
+        notify("Tokens pessoais continuam disponíveis. Configure o Firebase para sincronizar campanhas.");
+        return;
+      }
+
+      campaigns = await campaignApi.listCampaignsForUser(user.uid);
+      if (map?.campaignId) selectedCampaignId = map.campaignId;
+      const selector = $("#tokens-campaign");
+      selector.innerHTML = '<option value="">Meus tokens pessoais</option>' +
+        campaigns.map(item => `<option value="${escapeHTML(item.id)}">${escapeHTML(item.name)} · ${escapeHTML(item.membershipRole)}</option>`).join("");
+      if (!campaigns.some(item => item.id === selectedCampaignId)) selectedCampaignId = "";
+      selector.value = selectedCampaignId;
+      selector.disabled = Boolean(map?.campaignId);
+      selector.addEventListener("change", () => {
+        selectedCampaignId = selector.value;
+        selectedTokenId = null;
+        render();
+      });
+      render();
+
       cloudSync = await connectFirestoreCollection({
         collectionName: "tokens",
         user,
         initialRecords: collection.getAll(),
         onRecords(records) {
           if (destroyed) return;
-          collection.replaceAll(records);
-          saveLocalCollection(storageKey, records);
-          if (selectedTokenId && !records.some(token => token.id === selectedTokenId)) {
-            selectedTokenId = null;
-          }
+          const shared = collection.getAll().filter(token => token.campaignId);
+          collection.replaceAll([...shared, ...records.filter(token => !token.campaignId)]);
+          saveLocalCollection(storageKey, collection.getAll());
+          if (selectedTokenId && !visibleTokens().some(token => token.id === selectedTokenId)) selectedTokenId = null;
           render();
         },
         onError(error) {
-          if (!destroyed) notify(
-            "A sincronização em nuvem não está disponível. Seus tokens locais foram preservados.",
-            true
-          );
-          console.warn("DieGhost Nexus: erro de sincronização de tokens.", error);
+          if (!destroyed) notify("A sincronização de tokens pessoais falhou; dados locais preservados.", true);
+          console.warn("DieGhost Nexus: erro de sincronização pessoal de tokens.", error);
         }
       });
+
+      for (const campaign of campaigns) {
+        if (destroyed) break;
+        const isManager = ["owner", "gm", "co_gm"].includes(campaign.membershipRole);
+        try {
+          const sync = await connectCampaignCollection({
+            collectionName: "tokens",
+            campaignId: campaign.id,
+            ownerId: campaign.ownerId,
+            user,
+            visibilityValues: isManager ? ["visible", "hidden", "gm_only"] : ["visible"],
+            initialRecords: collection.getAll({ campaignId: campaign.id }),
+            onRecords(records) {
+              if (destroyed) return;
+              const otherTokens = collection.getAll().filter(token => token.campaignId !== campaign.id);
+              collection.replaceAll([...otherTokens, ...records]);
+              saveLocalCollection(storageKey, collection.getAll());
+              if (selectedTokenId && !visibleTokens().some(token => token.id === selectedTokenId)) selectedTokenId = null;
+              render();
+            },
+            onError(error) {
+              if (!destroyed) notify(`Falha ao sincronizar tokens de ${campaign.name}: ${error.message}`, true);
+            }
+          });
+          if (destroyed) {
+            sync.close();
+            break;
+          }
+          campaignSyncs.set(campaign.id, sync);
+        } catch (error) {
+          console.warn("DieGhost Nexus: sincronização de tokens da campanha indisponível.", campaign.id, error);
+        }
+      }
+      render();
     } catch (error) {
-      if (!destroyed) notify(
-        error.message || "Tokens em modo local; a configuração do Firebase ainda está pendente.",
-        true
-      );
+      if (!destroyed) notify(error.message || "Tokens em modo local; verifique Firebase.", true);
     }
   }
-
   startCloudSync();
 
   return {
-    getTokens: () => collection.getAll({
-      mapId: map?.id || undefined
-    }),
+    getTokens: () => visibleTokens(),
 
     getToken: id => collection.get(id),
 
@@ -1446,6 +1556,8 @@ export function mountTokens({ container, user = null, map = null }) {
       destroyed = true;
       cloudSync?.close?.();
       cloudSync = null;
+      for (const sync of campaignSyncs.values()) sync.close?.();
+      campaignSyncs.clear();
       container.innerHTML = "";
     }
   };
