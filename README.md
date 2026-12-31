@@ -95,3 +95,11 @@ A branch `development/dieghost-nexus-expansion` contém o trabalho de expansão.
 - A associação é validada contra os identificadores esperados de campanha e usuário; o modelo exige exatamente um proprietário ativo e impede duplicidade de membros.
 - Os testes unitários cobrem os cinco cargos, suspensão, escalonamento de privilégios, conteúdo privado e invariantes do proprietário.
 - Esta é uma camada pura de autorização para orientar a integração. A aplicação ainda não deve tratar campanhas compartilhadas como seguras até que repositórios, consultas e regras do Firestore imponham a mesma política no servidor.
+
+
+### Gestão do ciclo de vida dos membros
+- Operações puras para adicionar membros, suspender, reativar, remover e alterar cargos.
+- Mestres podem administrar jogadores e espectadores, mas não podem conceder cargos elevados, alterar outros mestres ou conceder permissões personalizadas.
+- Apenas o proprietário pode administrar cargos de mestre/co-mestre; o proprietário não pode ser suspenso, removido ou rebaixado por essas operações.
+- Cargos e status desconhecidos, além de identificadores acima do limite, são rejeitados em vez de convertidos silenciosamente para valores padrão.
+- As operações estão cobertas por testes de escalonamento de privilégios. Ainda falta conectar o fluxo a convites, documentos de membros e regras correspondentes do Firestore.
