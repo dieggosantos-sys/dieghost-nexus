@@ -69,11 +69,11 @@ export function mountBoard({ container, user } = {}) {
     const gridSize = Math.max(1, Number(grid.size) || 50);
     const gridColor = color(grid.color);
     let gridStyle = "";
-    if (grid.enabled && grid.type === "square") {
+    if (grid.enabled && isLayerVisible("terrain") && grid.type === "square") {
       gridStyle = "background-image:linear-gradient(to right," + gridColor + " 1px,transparent 1px),linear-gradient(to bottom," + gridColor + " 1px,transparent 1px);background-size:" + gridSize + "px " + gridSize + "px;";
-    } else if (grid.enabled && grid.type === "hex") {
+    } else if (grid.enabled && isLayerVisible("terrain") && grid.type === "hex") {
       gridStyle = "background-image:linear-gradient(30deg," + gridColor + " 1px,transparent 1px),linear-gradient(150deg," + gridColor + " 1px,transparent 1px),linear-gradient(90deg," + gridColor + " 1px,transparent 1px);background-size:" + (gridSize * 1.5) + "px " + (Math.sqrt(3) * gridSize) + "px;";
-    } else if (grid.enabled && grid.type === "hex_vertical") {
+    } else if (grid.enabled && isLayerVisible("terrain") && grid.type === "hex_vertical") {
       gridStyle = "background-image:linear-gradient(0deg," + gridColor + " 1px,transparent 1px),linear-gradient(60deg," + gridColor + " 1px,transparent 1px),linear-gradient(120deg," + gridColor + " 1px,transparent 1px);background-size:" + (Math.sqrt(3) * gridSize) + "px " + (gridSize * 1.5) + "px;";
     }
 
