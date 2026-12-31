@@ -55,6 +55,13 @@ export const acceptCampaignInvitation = onCall({
       });
 
       transaction.create(memberRef, accepted.membership);
+      transaction.create(campaignRef.collection("participants").doc(request.auth.uid), {
+        campaignId,
+        userId: request.auth.uid,
+        role: accepted.membership.role,
+        status: accepted.membership.status,
+        updatedAt: FieldValue.serverTimestamp()
+      });
       transaction.update(invitationRef, {
         ...accepted.invitationUpdate,
         updatedAt: FieldValue.serverTimestamp()
