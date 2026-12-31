@@ -45,6 +45,13 @@ test("members can only be invited by an authorized campaign manager", () => {
   assert.throws(() => addCampaignMember(updated, "gm", "new-user"), /já participa/);
 });
 
+test("non-owner managers cannot grant elevated roles", () => {
+  const access = setup();
+  assert.throws(() => addCampaignMember(access, "gm", "new-gm", "gm"), /permissões elevadas/);
+  assert.throws(() => addCampaignMember(access, "gm", "new-co", "co_gm"), /permissões elevadas/);
+  assert.equal(canCampaign(addCampaignMember(access, "gm", "new-player", "player"), "new-player", "dice.roll"), true);
+});
+
 test("role changes require role-management permission", () => {
   const access = setup();
   assert.throws(() => updateCampaignMemberRole(access, "gm", "player", "co_gm"), /alterar cargos/);
