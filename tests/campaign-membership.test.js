@@ -80,6 +80,13 @@ test("membership management supports adding, suspension and removal safely", () 
   assert.throws(() => addMembership(members, "gm", {
     campaignId: "c1", userId: "new-gm", role: "gm"
   }));
+  assert.throws(() => addMembership(members, "gm", {
+    campaignId: "c1", userId: "sneaky", role: "player",
+    overrides: { "campaign.manageRoles": true }
+  }));
+  assert.throws(() => updateMembershipRole(members, "gm", "co", "player"));
+  assert.throws(() => setMembershipStatus(members, "gm", "co", "suspended"));
+  assert.throws(() => removeMembership(members, "gm", "co"));
   const suspended = setMembershipStatus(added, "gm", "new-player", "suspended");
   assert.equal(canAccessCampaign(suspended, "new-player"), false);
   const active = setMembershipStatus(suspended, "gm", "new-player", "active");
