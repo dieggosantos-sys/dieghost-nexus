@@ -60,7 +60,11 @@ export async function connectFirestoreCollection(options = {}) {
   }
   const { collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, where } = firestore;
   const reference = collection(db, collectionName);
-  const remoteQuery = query(reference, where("ownerId", "==", userId));
+  const remoteQuery = query(
+    reference,
+    where("ownerId", "==", userId),
+    where("campaignId", "==", null)
+  );
 
   let latestLocal = mapById(options.initialRecords || [], userId);
   let lastSynced = new Map();
