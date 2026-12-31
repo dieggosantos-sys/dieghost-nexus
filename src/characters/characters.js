@@ -12,6 +12,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
 import { db } from "../firebase/config.js";
+import { createCharacterRecord, updateCharacterRecord } from "./character-engine.js";
 
 const MODULE_NAME = "DieGhost Nexus Characters";
 const CHARACTERS_COLLECTION = "characters";
@@ -551,17 +552,28 @@ export function mountCharacters({ container, user }) {
       (campaign) => campaign.id === campaignId
     );
 
-    const characterData = {
+    const characterInput = {
       name,
       concept: normalizeText($("#dnCharacterConcept").value, 100),
       race: normalizeText($("#dnCharacterRace").value, 70),
       className: normalizeText($("#dnCharacterClass").value, 70),
       level,
       campaignId: selectedCampaign ? selectedCampaign.id : "",
-      campaignName: selectedCampaign ? selectedCampaign.name : "",
-      description: normalizeText($("#dnCharacterDescription").value, 3000),
-      ownerId: user.uid
+      description: normalizeText($("#dnCharacterDescription").value, 3000)
     };
+
+    let characterData;
+    try {
+      const existing = editingId
+        ? characters.find(character => character.id === editingId)
+        : null;
+      characterData = editingId
+        ? updateCharacterRecord(existing, characterInput, { ownerId: user.uid, campaigns })
+        : createCharacterRecord(characterInput, { ownerId: user.uid, campaigns });
+    } catch (error) {
+      showMessage(error.message || "Os dados do personagem são inválidos.", true);
+      return;
+    }
 
     saveButton.disabled = true;
     saveButton.textContent = "Salvando...";
