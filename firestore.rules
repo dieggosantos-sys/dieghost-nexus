@@ -223,7 +223,12 @@ service cloud.firestore {
 
         // Managers can inspect the roster. Collection-group queries are limited
         // to the caller's own active membership document.
-        allow list: if hasActiveMembership(campaignId);
+        allow list: if signedIn()
+          && (
+            canManageMembers(campaignId)
+            || resource.data.userId == request.auth.uid
+            || hasActiveMembership(campaignId)
+          );
 
         allow create: if signedIn()
           && validMemberShape(campaignId, memberId)
