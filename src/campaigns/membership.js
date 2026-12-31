@@ -8,8 +8,11 @@ import {
   resolveCampaignPermissions
 } from "./permissions.js";
 
-const clean = (value, max = 128) => typeof value === "string"
-  ? value.trim().slice(0, max) : "";
+const clean = (value, max = 128) => {
+  if (typeof value !== "string") return "";
+  const result = value.trim();
+  return result.length <= max ? result : "";
+};
 const clone = value => structuredClone(value);
 const ROLES = Object.freeze(["owner", "gm", "co_gm", "player", "spectator"]);
 const VISIBILITIES = Object.freeze(["public", "players", "gm", "private"]);
@@ -22,10 +25,14 @@ export function createMembership(data = {}) {
   const campaignId = clean(data.campaignId);
   const userId = clean(data.userId);
   if (!campaignId || !userId) throw new TypeError("Campanha e usuário são obrigatórios.");
-  const role = ROLES.includes(data.role) ? data.role : "player";
+  const role = data.role ?? "player";
+  const status = data.status ?? "active";
+  if (!ROLES.includes(role)) throw new TypeError("Cargo de campanha inválido.");
+  if (!["active", "suspended"].includes(status)) throw new TypeError("Status de associação inválido.");
+  if (role === "owner" && status !== "active") throw new TypeError("O proprietário não pode ser suspenso.");
   return {
     campaignId, userId, role,
-    status: data.status === "suspended" ? "suspended" : "active",
+    status,
     overrides: sanitizeOverrides(data.overrides),
     invitedBy: clean(data.invitedBy),
     joinedAt: Number.isFinite(data.joinedAt) ? data.joinedAt : Date.now(),
@@ -164,4 +171,38 @@ export function updateMembershipRole(memberships, actorId, targetUserId, role) {
   target.overrides = {};
   target.updatedAt = Date.now();
   return list;
+}
+
+export function addMembership(memberships, actorId, data) {
+  const list = (Array.isArray(memberships) ? memberships : Object.values(memberships || {})).map(clone);
+  if (!canManageMembers(list, actorId)) throw new Error("Você não pode gerenciar membros desta campanha.");
+  const member = createMembership(data);
+  if (member.role === "owner") throw new Error("O cargo de proprietário não pode ser concedido.");
+  if (list.some(item => item.userId === member.userId)) throw new Error("Usuário já participa da campanha.");
+  if (!canAssignRole(list, actorId, member.role, member.userId)) throw new Error("Você não pode conceder esse cargo.");
+  list.push(member);
+  return list;
+}
+
+export function setMembershipStatus(memberships, actorId, targetUserId, status) {
+  if (!["active", "suspended"].includes(status)) throw new TypeError("Status inválido.");
+  if (!canManageMembers(memberships, actorId)) throw new Error("Você não pode gerenciar membros desta campanha.");
+  const list = (Array.isArray(memberships) ? memberships : Object.values(memberships || {})).map(clone);
+  const target = list.find(item => item.userId === targetUserId);
+  if (!target) throw new Error("Membro não encontrado.");
+  if (target.role === "owner") throw new Error("O proprietário não pode ser suspenso.");
+  if (targetUserId === actorId) throw new Error("Você não pode alterar seu próprio status.");
+  target.status = status;
+  target.updatedAt = Date.now();
+  return list;
+}
+
+export function removeMembership(memberships, actorId, targetUserId) {
+  if (!canManageMembers(memberships, actorId)) throw new Error("Você não pode gerenciar membros desta campanha.");
+  if (targetUserId === actorId) throw new Error("Você não pode remover a si mesmo.");
+  const list = (Array.isArray(memberships) ? memberships : Object.values(memberships || {})).map(clone);
+  const target = list.find(item => item.userId === targetUserId);
+  if (!target) throw new Error("Membro não encontrado.");
+  if (target.role === "owner") throw new Error("O proprietário não pode ser removido.");
+  return list.filter(item => item.userId !== targetUserId);
 }
