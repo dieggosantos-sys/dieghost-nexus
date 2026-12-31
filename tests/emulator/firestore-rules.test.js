@@ -480,6 +480,163 @@ test("campaign chat is readable by active members and only members can send", as
 
 
 
+
+
+test("active campaign members can create and join protected voice rooms", async () => {
+  const db = dbFor("player-1");
+  const roomRef = doc(db, "campaigns", CAMPAIGN_ID, "voiceRooms", "main");
+  await assertSucceeds(setDoc(roomRef, {
+    campaignId: CAMPAIGN_ID,
+    createdBy: "player-1",
+    status: "active",
+    sessionId: "voice-session-123456",
+    updatedAt: serverTimestamp()
+  }));
+
+  const participantRef = doc(
+    db,
+    "campaigns",
+    CAMPAIGN_ID,
+    "voiceRooms",
+    "main",
+    "participants",
+    "player-1"
+  );
+  await assertSucceeds(setDoc(participantRef, {
+    userId: "player-1",
+    role: "player",
+    sessionId: "voice-session-123456",
+    muted: false,
+    joinedAt: serverTimestamp(),
+    lastSeen: serverTimestamp()
+  }));
+  await assertSucceeds(updateDoc(participantRef, {
+    muted: true,
+    lastSeen: serverTimestamp()
+  }));
+  await assertFails(updateDoc(participantRef, {
+    role: "gm",
+    muted: true,
+    lastSeen: serverTimestamp()
+  }));
+
+  await assertSucceeds(getDoc(roomRef));
+  await assertFails(setDoc(
+    doc(dbFor("outsider"), "campaigns", CAMPAIGN_ID, "voiceRooms", "main", "participants", "outsider"),
+    {
+      userId: "outsider",
+      role: "player",
+      sessionId: "voice-session-123456",
+      muted: false,
+      joinedAt: serverTimestamp(),
+      lastSeen: serverTimestamp()
+    }
+  ));
+});
+
+test("WebRTC offers, answers and ICE candidates are limited to the two call participants", async () => {
+  const sessionId = "voice-session-pair-123456";
+  await seed({
+    content: [
+      {
+        path: `campaigns/${CAMPAIGN_ID}/voiceRooms/main`,
+        value: {
+          campaignId: CAMPAIGN_ID,
+          createdBy: "owner-1",
+          status: "active",
+          sessionId,
+          updatedAt: new Date()
+        }
+      },
+      ...["gm-1", "player-1"].map(userId => ({
+        path: `campaigns/${CAMPAIGN_ID}/voiceRooms/main/participants/${userId}`,
+        value: {
+          userId,
+          role: userId === "gm-1" ? "gm" : "player",
+          sessionId,
+          muted: false,
+          joinedAt: new Date(),
+          lastSeen: new Date()
+        }
+      }))
+    ]
+  });
+
+  const gmDb = dbFor("gm-1");
+  const playerDb = dbFor("player-1");
+  const outsiderDb = dbFor("outsider");
+  const connectionRef = doc(
+    gmDb,
+    "campaigns",
+    CAMPAIGN_ID,
+    "voiceRooms",
+    "main",
+    "connections",
+    "voice-session_pair"
+  );
+  await assertSucceeds(setDoc(connectionRef, {
+    campaignId: CAMPAIGN_ID,
+    roomId: "main",
+    sessionId,
+    offerer: "gm-1",
+    answerer: "player-1",
+    offer: { type: "offer", sdp: "test-offer" },
+    createdAt: serverTimestamp()
+  }));
+
+  const playerConnection = doc(
+    playerDb,
+    "campaigns",
+    CAMPAIGN_ID,
+    "voiceRooms",
+    "main",
+    "connections",
+    "voice-session_pair"
+  );
+  await assertSucceeds(getDoc(playerConnection));
+  await assertFails(getDoc(doc(
+    outsiderDb,
+    "campaigns",
+    CAMPAIGN_ID,
+    "voiceRooms",
+    "main",
+    "connections",
+    "voice-session_pair"
+  )));
+  await assertSucceeds(updateDoc(playerConnection, {
+    answer: { type: "answer", sdp: "test-answer" },
+    answeredAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(connectionRef, {
+    answer: { type: "answer", sdp: "spoofed-answer" },
+    answeredAt: serverTimestamp()
+  }));
+
+  const gmCandidates = collection(connectionRef, "candidates");
+  const candidateRef = doc(gmCandidates, "candidate-1");
+  await assertSucceeds(setDoc(candidateRef, {
+    fromUid: "gm-1",
+    toUid: "player-1",
+    candidate: { candidate: "candidate:1 1 UDP 1 127.0.0.1 1234 typ host" },
+    createdAt: serverTimestamp()
+  }));
+  const playerCandidates = query(
+    collection(playerDb, "campaigns", CAMPAIGN_ID, "voiceRooms", "main", "connections", "voice-session_pair", "candidates"),
+    where("toUid", "==", "player-1")
+  );
+  const candidates = await assertSucceeds(getDocs(playerCandidates));
+  assert.equal(candidates.size, 1);
+  await assertFails(setDoc(
+    doc(outsiderDb, "campaigns", CAMPAIGN_ID, "voiceRooms", "main", "connections", "voice-session_pair", "candidates", "spoof"),
+    {
+      fromUid: "outsider",
+      toUid: "player-1",
+      candidate: { candidate: "spoof" },
+      createdAt: serverTimestamp()
+    }
+  ));
+});
+
 test("campaign file metadata is limited by membership and visibility", async () => {
   await seed({
     content: [
