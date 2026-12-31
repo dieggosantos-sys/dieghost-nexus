@@ -78,3 +78,31 @@ test("crafting does not partially consume materials when requirements fail", () 
   assert.throws(() => craftRecipe(inventory, recipe), /Materiais insuficientes/);
   assert.equal(inventory.items[0].quantity, 2);
 });
+
+
+test("crafting aggregates repeated ingredient requirements before consuming", () => {
+  const recipe = createCraftingRecipe({
+    name: "Reinforced blade",
+    ingredients: [
+      { itemId: "iron", quantity: 2 },
+      { itemId: "iron", quantity: 3 }
+    ],
+    output: { itemId: "blade", name: "Reinforced blade", quantity: 1 }
+  });
+
+  const insufficient = addInventoryItem(bag(), {
+    itemId: "iron",
+    quantity: 4
+  });
+  assert.throws(() => craftRecipe(insufficient, recipe), /iron \(1\)/);
+  assert.equal(insufficient.items[0].quantity, 4);
+
+  const sufficient = addInventoryItem(bag(), {
+    itemId: "iron",
+    quantity: 5
+  });
+  const crafted = craftRecipe(sufficient, recipe);
+  assert.equal(crafted.items.some(item => item.itemId === "iron"), false);
+  assert.equal(crafted.items.find(item => item.itemId === "blade").quantity, 1);
+  assert.equal(sufficient.items[0].quantity, 5);
+});
