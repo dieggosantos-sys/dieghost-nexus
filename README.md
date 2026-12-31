@@ -61,6 +61,13 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 ## Segurança do Firestore
 `firestore.rules` define acesso a campanhas, membros, convites e documentos pessoais ou vinculados a campanhas. As regras impedem leitura por membros suspensos, escalonamento de cargo, criação de um segundo proprietário e acesso a convites por jogadores comuns. O aceite de convite ocorre pela Cloud Function `acceptCampaignInvitation`, usando Admin SDK e transação. As regras não são implantadas automaticamente; configure e publique o projeto Firebase somente depois de validar o ambiente e os identificadores do projeto.
 
+## Chat e comunicação
+- Chat de campanha em tempo real com histórico limitado para carregamento eficiente.
+- Mensagens privadas em conversas individuais, com acesso restrito aos dois participantes.
+- Rolagens compartilhadas por comandos como `/roll 2d6+3`, processadas com gerador criptograficamente seguro e limites de dados.
+- Regras do Firestore validam associação ativa, cargo, remetente e participantes antes de permitir leitura ou envio.
+- O módulo usa os mesmos identificadores de campanha e participantes do sistema de convites e permissões.
+
 ## Persistência e sincronização
 - Mapas e tokens continuam sendo salvos localmente por conta como camada de recuperação.
 - O módulo `src/core/firestore-collection-sync.js` sincroniza mapas e tokens pessoais com o Cloud Firestore, acompanha atualizações remotas e reconcilia alterações locais.
