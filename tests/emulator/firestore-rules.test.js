@@ -88,6 +88,12 @@ function dbFor(uid) {
   return env.authenticatedContext(uid).firestore();
 }
 
+async function deleteObjectForFileTest(reference) {
+  const snapshot = await getDoc(reference);
+  if (!snapshot.exists()) throw new Error("File metadata not found.");
+  await import("firebase/firestore").then(({ deleteDoc }) => deleteDoc(reference));
+}
+
 before(async () => {
   const rules = await readFile(new URL("../../firestore.rules", import.meta.url), "utf8");
   env = await initializeTestEnvironment({
@@ -470,6 +476,84 @@ test("campaign chat is readable by active members and only members can send", as
       createdAt: serverTimestamp()
     }
   ));
+});
+
+
+
+test("campaign file metadata is limited by membership and visibility", async () => {
+  await seed({
+    content: [
+      {
+        path: `campaigns/${CAMPAIGN_ID}/files/public-file`,
+        value: {
+          campaignId: CAMPAIGN_ID,
+          ownerId: "owner-1",
+          uploadedBy: "gm-1",
+          category: "documents",
+          visibility: "campaign",
+          path: `campaigns/${CAMPAIGN_ID}/users/gm-1/documents/public.pdf`,
+          name: "public.pdf",
+          contentType: "application/pdf",
+          size: 1024,
+          createdAt: new Date()
+        }
+      },
+      {
+        path: `campaigns/${CAMPAIGN_ID}/files/gm-file`,
+        value: {
+          campaignId: CAMPAIGN_ID,
+          ownerId: "owner-1",
+          uploadedBy: "gm-1",
+          category: "documents",
+          visibility: "gm",
+          path: `campaigns/${CAMPAIGN_ID}/users/gm-1/documents/gm.pdf`,
+          name: "gm.pdf",
+          contentType: "application/pdf",
+          size: 1024,
+          createdAt: new Date()
+        }
+      }
+    ]
+  });
+
+  const playerDb = dbFor("player-1");
+  await assertSucceeds(getDoc(doc(playerDb, "campaigns", CAMPAIGN_ID, "files", "public-file")));
+  await assertFails(getDoc(doc(playerDb, "campaigns", CAMPAIGN_ID, "files", "gm-file")));
+  const playerQuery = query(
+    collection(playerDb, "campaigns", CAMPAIGN_ID, "files"),
+    where("visibility", "in", ["campaign"])
+  );
+  const playerFiles = await assertSucceeds(getDocs(playerQuery));
+  assert.equal(playerFiles.size, 1);
+
+  const gmDb = dbFor("gm-1");
+  const gmQuery = query(
+    collection(gmDb, "campaigns", CAMPAIGN_ID, "files"),
+    where("visibility", "in", ["campaign", "gm"])
+  );
+  const gmFiles = await assertSucceeds(getDocs(gmQuery));
+  assert.equal(gmFiles.size, 2);
+  await assertFails(getDocs(collection(dbFor("outsider"), "campaigns", CAMPAIGN_ID, "files")));
+});
+
+test("campaign members can create only their own file metadata and cannot rewrite or delete it", async () => {
+  const db = dbFor("player-1");
+  const validMetadata = {
+    campaignId: CAMPAIGN_ID,
+    ownerId: "owner-1",
+    uploadedBy: "player-1",
+    category: "documents",
+    visibility: "campaign",
+    path: `campaigns/${CAMPAIGN_ID}/users/player-1/documents/player.pdf`,
+    name: "player.pdf",
+    contentType: "application/pdf",
+    size: 1024,
+    createdAt: serverTimestamp()
+  };
+  const fileRef = doc(db, "campaigns", CAMPAIGN_ID, "files", "player-file");
+  await assertSucceeds(setDoc(fileRef, validMetadata));
+  await assertFails(updateDoc(fileRef, { name: "changed.pdf" }));
+  await assertFails(deleteObjectForFileTest(fileRef));
 });
 
 test("private chat threads and messages are visible only to their participants", async () => {
