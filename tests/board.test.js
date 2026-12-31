@@ -43,3 +43,15 @@ test("board preserves an explicit zero token opacity as the minimum visible opac
   assert.match(source, /Number\.isFinite\(Number\(token\.appearance\?\.opacity\)\)/);
   assert.match(source, /Math\.max\(0\.15, Math\.min\(1,/);
 });
+
+
+test("board supports keyboard token movement with grid snapping and map bounds", () => {
+  assert.match(source, /addEventListener\("keydown"/);
+  assert.match(source, /ArrowUp/);
+  assert.match(source, /ArrowDown/);
+  assert.match(source, /ArrowLeft/);
+  assert.match(source, /ArrowRight/);
+  assert.match(source, /snapPosition\(position, grid\)/);
+  assert.match(source, /clampPosition\(map, position\)/);
+  assert.match(source, /token\.locked\) return/);
+});
