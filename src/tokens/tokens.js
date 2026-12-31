@@ -557,6 +557,24 @@ export function createTokenCollection(initialTokens = [], onChange = () => {}) {
       return clone(copy);
     },
 
+    replaceAll(records, options = {}) {
+      if (!Array.isArray(records)) {
+        throw new TypeError("A coleção de tokens precisa ser uma lista.");
+      }
+      if (records.length > MAX_TOKENS) {
+        throw new RangeError("A coleção excede o limite de tokens.");
+      }
+      const next = records.filter(token => validateToken(token).valid).map(clone);
+      const ids = new Set();
+      for (const token of next) {
+        if (ids.has(token.id)) throw new Error("Existem tokens com identificadores duplicados.");
+        ids.add(token.id);
+      }
+      tokens = next;
+      if (options.persist === true) persist();
+      return tokens.map(clone);
+    },
+
     clear() {
       tokens = [];
       persist();
