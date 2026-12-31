@@ -14,7 +14,7 @@ test("normalizes character fields and applies safe defaults", () => {
   const result = normalizeCharacterInput({ name: "  Kael  ", level: "" });
   assert.equal(result.name, "Kael");
   assert.equal(result.level, 1);
-  assert.deepEqual(result.sheetData, Object.create(null));
+  assert.deepEqual(result.sheetData, {});
 });
 
 test("rejects missing owner, short names and unavailable campaigns", () => {
