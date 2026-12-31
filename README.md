@@ -103,3 +103,10 @@ A branch `development/dieghost-nexus-expansion` contém o trabalho de expansão.
 - Apenas o proprietário pode administrar cargos de mestre/co-mestre; o proprietário não pode ser suspenso, removido ou rebaixado por essas operações.
 - Cargos e status desconhecidos, além de identificadores acima do limite, são rejeitados em vez de convertidos silenciosamente para valores padrão.
 - As operações estão cobertas por testes de escalonamento de privilégios. Ainda falta conectar o fluxo a convites, documentos de membros e regras correspondentes do Firestore.
+
+
+### Convites seguros de campanha
+- `src/campaigns/invitations.js` gera tokens de convite com criptografia segura do navegador e armazena somente o hash SHA-256 no registro.
+- Convites têm cargo limitado (sem transferência de propriedade), validade máxima de 90 dias, limite de utilizações e estados ativo, revogado ou esgotado.
+- A validação verifica token, validade e limite de usos; o criador é o único autorizado pelo motor a revogar o convite.
+- O consumo é uma operação pura para testes. Na integração Firestore, validar o token, criar a associação e incrementar usos deverá ocorrer em uma única transação para impedir uso simultâneo acima do limite.
