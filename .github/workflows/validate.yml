@@ -31,5 +31,5 @@ jobs:
           java-version: '25'
       - name: Install Firestore rules test tooling
         run: npm install --no-save --no-package-lock firebase@13.5.1 @firebase/rules-unit-testing@6.0.0 firebase-tools@16.0.1
-      - name: Test Firestore security rules in emulator
+      - name: Test Firestore and Storage security rules in emulators
         run: npm run test:rules
