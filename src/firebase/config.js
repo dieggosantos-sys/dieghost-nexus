@@ -13,6 +13,16 @@ const firebaseConfig = {
   appId: "COLOQUE_SEU_APP_ID"
 };
 
+export const firebaseConfigReady = Boolean(
+  firebaseConfig.apiKey &&
+  firebaseConfig.authDomain &&
+  firebaseConfig.projectId &&
+  firebaseConfig.messagingSenderId &&
+  firebaseConfig.appId &&
+  !String(firebaseConfig.messagingSenderId).startsWith("COLOQUE_") &&
+  !String(firebaseConfig.appId).startsWith("COLOQUE_")
+);
+
 // Inicialização do Firebase
 const app = initializeApp(firebaseConfig);
 
