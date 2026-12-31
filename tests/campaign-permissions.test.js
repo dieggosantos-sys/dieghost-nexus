@@ -76,6 +76,6 @@ test("private and GM-only content visibility is role-aware", () => {
 
 test("member removal and access validation work", () => {
   const access = removeCampaignMember(setup(), "owner", "viewer");
-  assert.equal(resolveCampaignPermissions(access, "viewer").["campaign.view"], undefined);
+  assert.equal(resolveCampaignPermissions(access, "viewer")["campaign.view"], false);
   assert.equal(validateCampaignAccess(access).valid, true);
 });
