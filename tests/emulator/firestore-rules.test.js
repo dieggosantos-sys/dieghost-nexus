@@ -14,6 +14,7 @@ import {
   getDocs,
   query,
   setDoc,
+  serverTimestamp,
   updateDoc,
   where,
   writeBatch
@@ -403,7 +404,7 @@ test("campaign chat is readable by active members and only members can send", as
       senderId: "player-1",
       body: "Ready to play.",
       type: "text",
-      createdAt: new Date()
+      createdAt: serverTimestamp()
     }
   ));
   await assertFails(getDocs(collection(dbFor("outsider"), "campaigns", CAMPAIGN_ID, "messages")));
@@ -414,7 +415,7 @@ test("campaign chat is readable by active members and only members can send", as
       senderId: "outsider",
       body: "Intrusion.",
       type: "text",
-      createdAt: new Date()
+      createdAt: serverTimestamp()
     }
   ));
   await assertFails(setDoc(
@@ -424,7 +425,7 @@ test("campaign chat is readable by active members and only members can send", as
       senderId: "gm-1",
       body: "Spoofed.",
       type: "text",
-      createdAt: new Date()
+      createdAt: serverTimestamp()
     }
   ));
 });
