@@ -224,11 +224,8 @@ service cloud.firestore {
         // Managers can inspect the roster. Collection-group queries are limited
         // to the caller's own active membership document.
         allow list: if signedIn()
-          && (
-            canManageMembers(campaignId)
-            || resource.data.userId == request.auth.uid
-            || hasActiveMembership(campaignId)
-          );
+          && (canManageMembers(campaignId)
+            || resource.data.userId == request.auth.uid);
 
         allow create: if signedIn()
           && validMemberShape(campaignId, memberId)
@@ -282,6 +279,41 @@ service cloud.firestore {
             canManageRoles(campaignId)
             || resource.data.role in ['player', 'spectator']
           );
+      }
+
+      match /participants/{participantId} {
+        allow get, list: if hasActiveMembership(campaignId);
+
+        function participantMatchesMembership() {
+          return existsAfter(memberPath(campaignId, participantId))
+            && getAfter(memberPath(campaignId, participantId)).data.userId == participantId
+            && getAfter(memberPath(campaignId, participantId)).data.campaignId == campaignId
+            && getAfter(memberPath(campaignId, participantId)).data.role == request.resource.data.role
+            && getAfter(memberPath(campaignId, participantId)).data.status == request.resource.data.status
+            && request.resource.data.campaignId == campaignId
+            && request.resource.data.userId == participantId
+            && request.resource.data.role in ['owner', 'gm', 'co_gm', 'player', 'spectator']
+            && request.resource.data.status in ['active', 'suspended']
+            && request.resource.data.keys().hasOnly([
+              'campaignId', 'userId', 'role', 'status', 'updatedAt'
+            ]);
+        }
+
+        allow create: if signedIn()
+          && participantMatchesMembership()
+          && (
+            canManageMembers(campaignId)
+            || (participantId == request.auth.uid
+              && campaignWasCreatedByCaller(campaignId))
+          );
+
+        allow update: if signedIn()
+          && canManageMembers(campaignId)
+          && participantMatchesMembership();
+
+        allow delete: if signedIn()
+          && canManageMembers(campaignId)
+          && !existsAfter(memberPath(campaignId, participantId));
       }
 
       match /messages/{messageId} {
