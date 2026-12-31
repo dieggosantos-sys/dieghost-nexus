@@ -1105,6 +1105,21 @@ export function mountMaps({ container, user = null, onSelectMap = null, initialS
         </label>
 
         <label>
+          Descrição
+          <input id="maps-description" maxlength="1000"
+            value="${escapeHTML(map.description)}">
+        </label>
+
+        <label>
+          Visibilidade
+          <select id="maps-visibility">
+            ${MAP_VISIBILITIES.map(value => `
+              <option value="${value}" ${map.visibility === value ? "selected" : ""}>${value}</option>
+            `).join("")}
+          </select>
+        </label>
+
+        <label>
           Tipo
           <select id="maps-type">
             ${MAP_TYPES.map(type => `
@@ -1156,6 +1171,30 @@ export function mountMaps({ container, user = null, onSelectMap = null, initialS
         </label>
 
         <label>
+          Opacidade do grid (%)
+          <input id="maps-grid-opacity" type="number" min="0" max="100"
+            value="${Math.round(map.grid.opacity * 100)}">
+        </label>
+
+        <label>
+          Espessura das linhas
+          <input id="maps-grid-line-width" type="number" min="0.1" max="10" step="0.1"
+            value="${map.grid.lineWidth}">
+        </label>
+
+        <label>
+          Deslocamento horizontal
+          <input id="maps-grid-offset-x" type="number" step="1"
+            value="${map.grid.offsetX}">
+        </label>
+
+        <label>
+          Deslocamento vertical
+          <input id="maps-grid-offset-y" type="number" step="1"
+            value="${map.grid.offsetY}">
+        </label>
+
+        <label>
           Imagem de fundo (URL)
           <input id="maps-image"
             type="url"
@@ -1167,6 +1206,15 @@ export function mountMaps({ container, user = null, onSelectMap = null, initialS
           Cor de fundo
           <input id="maps-background-color" type="color"
             value="${escapeHTML(map.background.color)}">
+        </label>
+
+        <label>
+          Ajuste da imagem
+          <select id="maps-background-fit">
+            <option value="contain" ${map.background.fit === "contain" ? "selected" : ""}>Conter</option>
+            <option value="cover" ${map.background.fit === "cover" ? "selected" : ""}>Preencher</option>
+            <option value="fill" ${map.background.fit === "fill" ? "selected" : ""}>Esticar</option>
+          </select>
         </label>
       </div>
 
@@ -1181,6 +1229,24 @@ export function mountMaps({ container, user = null, onSelectMap = null, initialS
           <input id="maps-snap" type="checkbox"
             ${map.grid.snapToGrid ? "checked" : ""}>
           Ajustar ao grid
+        </label>
+
+        <label>
+          <input id="maps-show-grid" type="checkbox"
+            ${map.settings.showGrid ? "checked" : ""}>
+          Exibir grid no tabuleiro
+        </label>
+
+        <label>
+          <input id="maps-show-coordinates" type="checkbox"
+            ${map.settings.showCoordinates ? "checked" : ""}>
+          Exibir coordenadas
+        </label>
+
+        <label>
+          <input id="maps-allow-movement" type="checkbox"
+            ${map.settings.allowMovement ? "checked" : ""}>
+          Permitir movimentação
         </label>
       </div>
 
@@ -1266,7 +1332,9 @@ export function mountMaps({ container, user = null, onSelectMap = null, initialS
 
         const updatedMap = collection.update(selectedMapId, {
           name: $("#maps-name").value.trim(),
+          description: $("#maps-description").value.trim(),
           type: $("#maps-type").value,
+          visibility: $("#maps-visibility").value,
 
           dimensions: {
             width,
@@ -1277,13 +1345,24 @@ export function mountMaps({ container, user = null, onSelectMap = null, initialS
             type: $("#maps-grid-type").value,
             size: Number($("#maps-grid-size").value),
             color: $("#maps-grid-color").value,
+            opacity: Number($("#maps-grid-opacity").value) / 100,
+            lineWidth: Number($("#maps-grid-line-width").value),
+            offsetX: Number($("#maps-grid-offset-x").value),
+            offsetY: Number($("#maps-grid-offset-y").value),
             enabled: $("#maps-grid-enabled").checked,
             snapToGrid: $("#maps-snap").checked
           },
 
           background: {
             imageUrl,
-            color: $("#maps-background-color").value
+            color: $("#maps-background-color").value,
+            fit: $("#maps-background-fit").value
+          },
+
+          settings: {
+            showGrid: $("#maps-show-grid").checked,
+            showCoordinates: $("#maps-show-coordinates").checked,
+            allowMovement: $("#maps-allow-movement").checked
           }
         });
 
