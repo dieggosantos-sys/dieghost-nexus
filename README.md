@@ -87,3 +87,11 @@ A branch `development/dieghost-nexus-expansion` contém o trabalho de expansão.
 - Comandos de mestre com validação de papel para revelar, ocultar, limpar ou alterar o modo de visibilidade.
 - Limites agregados para evitar crescimento excessivo dos dados de exploração.
 - A integração com membros e as regras de segurança do Firestore continua pendente; a validação atual no motor não substitui autorização no servidor.
+
+
+## Associação e autorização de campanhas
+- `src/campaigns/membership.js` define o contrato de associação por campanha e usuário, com cargos, status ativo/suspenso e permissões personalizadas validadas.
+- A camada de política verifica acesso à campanha, gestão de membros, atribuição segura de cargos, visibilidade de conteúdo, edição e acesso a segredos.
+- A associação é validada contra os identificadores esperados de campanha e usuário; o modelo exige exatamente um proprietário ativo e impede duplicidade de membros.
+- Os testes unitários cobrem os cinco cargos, suspensão, escalonamento de privilégios, conteúdo privado e invariantes do proprietário.
+- Esta é uma camada pura de autorização para orientar a integração. A aplicação ainda não deve tratar campanhas compartilhadas como seguras até que repositórios, consultas e regras do Firestore imponham a mesma política no servidor.
