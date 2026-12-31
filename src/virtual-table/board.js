@@ -31,13 +31,22 @@ export function mountBoard({ container, user } = {}) {
   const tokenKey = "tokens:" + user.uid;
   let mapsCloudSync = null;
   let tokensCloudSync = null;
+  const campaignMapSyncs = new Map();
+  const campaignTokenSyncs = new Map();
+  let campaigns = [];
   const maps = createMapCollection(loadLocalCollection(mapKey), records => {
     saveLocalCollection(mapKey, records);
-    mapsCloudSync?.sync(records).catch(error => console.warn("Tabuleiro: sincronização de mapas pendente.", error));
+    mapsCloudSync?.sync(records).catch(error => console.warn("Tabuleiro: sincronização pessoal de mapas pendente.", error));
+    for (const sync of campaignMapSyncs.values()) {
+      sync.sync(records).catch(error => console.warn("Tabuleiro: sincronização de mapas de campanha pendente.", error));
+    }
   });
   const tokens = createTokenCollection(loadLocalCollection(tokenKey), records => {
     saveLocalCollection(tokenKey, records);
-    tokensCloudSync?.sync(records).catch(error => console.warn("Tabuleiro: sincronização de tokens pendente.", error));
+    tokensCloudSync?.sync(records).catch(error => console.warn("Tabuleiro: sincronização pessoal de tokens pendente.", error));
+    for (const sync of campaignTokenSyncs.values()) {
+      sync.sync(records).catch(error => console.warn("Tabuleiro: sincronização de tokens de campanha pendente.", error));
+    }
   });
   const selectionKey = "dieghost-nexus:v1:active-map:" + encodeURIComponent(user.uid);
   let selectedMapId = "";
@@ -58,7 +67,12 @@ export function mountBoard({ container, user } = {}) {
 
   function render() {
     if (destroyed) return;
-    const ownedMaps = maps.getAll({ ownerId: user.uid });
+    const activeCampaignIds = new Set(campaigns.map(item => item.id));
+    const ownedMaps = maps.getAll().filter(item =>
+      item.campaignId
+        ? activeCampaignIds.has(item.campaignId)
+        : item.ownerId === user.uid
+    );
     if (!ownedMaps.some(item => item.id === selectedMapId)) selectedMapId = ownedMaps[0]?.id || "";
     const map = selectedMapId ? maps.get(selectedMapId) : null;
     persistSelection();
@@ -79,7 +93,13 @@ export function mountBoard({ container, user } = {}) {
       const value = Number(getLayer(type)?.zIndex);
       return Number.isFinite(value) ? value : fallback;
     };
-    const boardTokens = isLayerVisible("tokens") ? tokens.getAll({ mapId: map.id, ownerId: user.uid }) : [];
+    const boardTokens = isLayerVisible("tokens")
+      ? tokens.getAll({ mapId: map.id }).filter(token =>
+          map.campaignId
+            ? token.campaignId === map.campaignId
+            : !token.campaignId && token.ownerId === user.uid
+        )
+      : [];
     const options = ownedMaps.map(item =>
       '<option value="' + esc(item.id) + '" ' + (item.id === map.id ? "selected" : "") + '>' + esc(item.name) + '</option>'
     ).join("");
@@ -289,7 +309,9 @@ export function mountBoard({ container, user } = {}) {
       try {
         const token = tokens.create({
           name: name.trim(), mapId: map.id, campaignId: map.campaignId || null,
-          ownerId: user.uid,
+          ownerId: map.ownerId || user.uid,
+          campaignId: map.campaignId || null,
+          createdBy: user.uid,
           position: { x: map.dimensions.width / 2, y: map.dimensions.height / 2 }
         });
         selectedTokenId = token.id;
@@ -663,52 +685,117 @@ export function mountBoard({ container, user } = {}) {
 
   async function startCloudSync() {
     try {
-      const { connectFirestoreCollection } = await import("../core/firestore-collection-sync.js");
+      const [{ connectFirestoreCollection, connectCampaignCollection }, campaignApi, firebase] =
+        await Promise.all([
+          import("../core/firestore-collection-sync.js"),
+          import("../campaigns/campaign-firestore.js"),
+          import("../firebase/config.js")
+        ]);
       if (destroyed) return;
-      const [mapSync, tokenSync] = await Promise.all([
-        connectFirestoreCollection({
-          collectionName: "maps",
-          user,
-          initialRecords: maps.getAll(),
-          onRecords(records) {
-            if (destroyed) return;
-            maps.replaceAll(records);
-            saveLocalCollection(mapKey, records);
-            if (selectedMapId && !records.some(map => map.id === selectedMapId)) selectedMapId = "";
-            render();
-          },
-          onError(error) {
-            if (!destroyed) console.warn("Tabuleiro: falha ao sincronizar mapas.", error);
+      if (!firebase.firebaseConfigReady) return;
+
+      campaigns = await campaignApi.listCampaignsForUser(user.uid);
+      if (destroyed) return;
+
+      mapsCloudSync = await connectFirestoreCollection({
+        collectionName: "maps",
+        user,
+        initialRecords: maps.getAll(),
+        onRecords(records) {
+          if (destroyed) return;
+          const shared = maps.getAll().filter(map => map.campaignId);
+          maps.replaceAll([...shared, ...records.filter(map => !map.campaignId)]);
+          saveLocalCollection(mapKey, maps.getAll());
+          if (selectedMapId && !maps.getAll().some(map => map.id === selectedMapId)) selectedMapId = "";
+          render();
+        },
+        onError(error) {
+          if (!destroyed) console.warn("Tabuleiro: falha ao sincronizar mapas pessoais.", error);
+        }
+      });
+
+      tokensCloudSync = await connectFirestoreCollection({
+        collectionName: "tokens",
+        user,
+        initialRecords: tokens.getAll(),
+        onRecords(records) {
+          if (destroyed) return;
+          const shared = tokens.getAll().filter(token => token.campaignId);
+          tokens.replaceAll([...shared, ...records.filter(token => !token.campaignId)]);
+          saveLocalCollection(tokenKey, tokens.getAll());
+          if (selectedTokenId && !tokens.getAll().some(token => token.id === selectedTokenId)) selectedTokenId = "";
+          render();
+        },
+        onError(error) {
+          if (!destroyed) console.warn("Tabuleiro: falha ao sincronizar tokens pessoais.", error);
+        }
+      });
+
+      for (const campaign of campaigns) {
+        if (destroyed) break;
+        const isManager = ["owner", "gm", "co_gm"].includes(campaign.membershipRole);
+        try {
+          const mapSync = await connectCampaignCollection({
+            collectionName: "maps",
+            campaignId: campaign.id,
+            ownerId: campaign.ownerId,
+            user,
+            visibilityValues: isManager
+              ? ["campaign", "public", "gm", "private"]
+              : ["campaign", "public"],
+            initialRecords: maps.getAll().filter(map => map.campaignId === campaign.id),
+            onRecords(records) {
+              if (destroyed) return;
+              const otherMaps = maps.getAll().filter(map => map.campaignId !== campaign.id);
+              maps.replaceAll([...otherMaps, ...records]);
+              saveLocalCollection(mapKey, maps.getAll());
+              if (selectedMapId && !maps.getAll().some(map => map.id === selectedMapId)) selectedMapId = "";
+              render();
+            },
+            onError(error) {
+              if (!destroyed) console.warn("Tabuleiro: mapas de campanha indisponíveis.", campaign.id, error);
+            }
+          });
+          if (destroyed) {
+            mapSync.close();
+            break;
           }
-        }),
-        connectFirestoreCollection({
-          collectionName: "tokens",
-          user,
-          initialRecords: tokens.getAll(),
-          onRecords(records) {
-            if (destroyed) return;
-            tokens.replaceAll(records);
-            saveLocalCollection(tokenKey, records);
-            if (selectedTokenId && !records.some(token => token.id === selectedTokenId)) selectedTokenId = "";
-            render();
-          },
-          onError(error) {
-            if (!destroyed) console.warn("Tabuleiro: falha ao sincronizar tokens.", error);
+          campaignMapSyncs.set(campaign.id, mapSync);
+
+          const tokenSync = await connectCampaignCollection({
+            collectionName: "tokens",
+            campaignId: campaign.id,
+            ownerId: campaign.ownerId,
+            user,
+            visibilityValues: isManager
+              ? ["visible", "hidden", "gm_only"]
+              : ["visible"],
+            initialRecords: tokens.getAll().filter(token => token.campaignId === campaign.id),
+            onRecords(records) {
+              if (destroyed) return;
+              const otherTokens = tokens.getAll().filter(token => token.campaignId !== campaign.id);
+              tokens.replaceAll([...otherTokens, ...records]);
+              saveLocalCollection(tokenKey, tokens.getAll());
+              render();
+            },
+            onError(error) {
+              if (!destroyed) console.warn("Tabuleiro: tokens de campanha indisponíveis.", campaign.id, error);
+            }
+          });
+          if (destroyed) {
+            tokenSync.close();
+            break;
           }
-        })
-      ]);
-      if (destroyed) {
-        mapSync.close();
-        tokenSync.close();
-        return;
+          campaignTokenSyncs.set(campaign.id, tokenSync);
+        } catch (error) {
+          console.warn("Tabuleiro: falha na sincronização da campanha.", campaign.id, error);
+        }
       }
-      mapsCloudSync = mapSync;
-      tokensCloudSync = tokenSync;
+      if (!destroyed) render();
     } catch (error) {
       console.info("Tabuleiro em modo local até a configuração do Firebase.", error);
     }
   }
-
   startCloudSync();
 
   return {
@@ -719,6 +806,10 @@ export function mountBoard({ container, user } = {}) {
       tokensCloudSync?.close?.();
       mapsCloudSync = null;
       tokensCloudSync = null;
+      for (const sync of campaignMapSyncs.values()) sync.close?.();
+      for (const sync of campaignTokenSyncs.values()) sync.close?.();
+      campaignMapSyncs.clear();
+      campaignTokenSyncs.clear();
       container.replaceChildren();
     }
   };
