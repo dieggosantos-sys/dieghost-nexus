@@ -1,7 +1,9 @@
 import { initializeApp, getApps } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { getStorage } from "firebase-admin/storage";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { buildInvitationAcceptance } from "./invitation-core.js";
+import { validateCampaignFileAccess } from "./campaign-files-core.js";
 
 const app = getApps().length ? getApps()[0] : initializeApp();
 const db = getFirestore(app);
@@ -74,5 +76,84 @@ export const acceptCampaignInvitation = onCall({
       throw new HttpsError("already-exists", "Você já participa desta campanha.");
     }
     throw new HttpsError("failed-precondition", error?.message || "Não foi possível aceitar o convite.");
+  }
+});
+
+
+async function loadCampaignFileAccess(campaignId, fileId, userId) {
+  const campaignRef = db.collection("campaigns").doc(campaignId);
+  const membershipRef = campaignRef.collection("members").doc(userId);
+  const fileRef = campaignRef.collection("files").doc(fileId);
+  const [campaignSnapshot, membershipSnapshot, fileSnapshot] = await Promise.all([
+    campaignRef.get(),
+    membershipRef.get(),
+    fileRef.get()
+  ]);
+  if (!campaignSnapshot.exists || !fileSnapshot.exists) {
+    throw new HttpsError("not-found", "Arquivo ou campanha não encontrados.");
+  }
+  try {
+    return {
+      fileRef,
+      access: validateCampaignFileAccess({
+        campaignId,
+        userId,
+        campaign: campaignSnapshot.data(),
+        membership: membershipSnapshot.exists ? membershipSnapshot.data() : null,
+        metadata: fileSnapshot.data(),
+        now: Date.now()
+      })
+    };
+  } catch (error) {
+    throw new HttpsError("permission-denied", error.message);
+  }
+}
+
+export const getCampaignFileUrl = onCall({
+  region: "us-central1",
+  maxInstances: 20
+}, async request => {
+  if (!request.auth?.uid) {
+    throw new HttpsError("unauthenticated", "Entre na sua conta para baixar arquivos.");
+  }
+  const { campaignId, fileId } = request.data || {};
+  if (!validId(campaignId) || !validId(fileId)) {
+    throw new HttpsError("invalid-argument", "Identificadores de arquivo inválidos.");
+  }
+  const { access } = await loadCampaignFileAccess(campaignId, fileId, request.auth.uid);
+  try {
+    const bucket = getStorage(app).bucket();
+    const [url] = await bucket.file(access.path).getSignedUrl({
+      action: "read",
+      expires: access.expiresAt,
+      version: "v4"
+    });
+    return { url, expiresAt: access.expiresAt };
+  } catch {
+    throw new HttpsError("internal", "Não foi possível gerar um link seguro para o arquivo.");
+  }
+});
+
+export const deleteCampaignFile = onCall({
+  region: "us-central1",
+  maxInstances: 20
+}, async request => {
+  if (!request.auth?.uid) {
+    throw new HttpsError("unauthenticated", "Entre na sua conta para excluir arquivos.");
+  }
+  const { campaignId, fileId } = request.data || {};
+  if (!validId(campaignId) || !validId(fileId)) {
+    throw new HttpsError("invalid-argument", "Identificadores de arquivo inválidos.");
+  }
+  const { fileRef, access } = await loadCampaignFileAccess(campaignId, fileId, request.auth.uid);
+  if (!access.canDelete) {
+    throw new HttpsError("permission-denied", "Somente quem enviou o arquivo ou os gestores podem excluí-lo.");
+  }
+  try {
+    await getStorage(app).bucket().file(access.path).delete({ ignoreNotFound: true });
+    await fileRef.delete();
+    return { deleted: true };
+  } catch {
+    throw new HttpsError("internal", "Não foi possível excluir o arquivo.");
   }
 });
