@@ -282,7 +282,43 @@ export function mountBoard({ container, user } = {}) {
       element.dataset.mapRegion = element.getAttribute("data-map-region") || "";
       const region = (maps.get(map.id)?.regions || []).find(item => item.id === element.dataset.mapRegion);
       if (!region) return;
+      let regionDrag = null;
+      element.addEventListener("pointerdown", event => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        element.setPointerCapture(event.pointerId);
+        regionDrag = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, origin: { ...region.position }, moved: false };
+      });
+      element.addEventListener("pointermove", event => {
+        if (!regionDrag || regionDrag.pointerId !== event.pointerId) return;
+        const dx = event.clientX - regionDrag.startX, dy = event.clientY - regionDrag.startY;
+        if (Math.hypot(dx, dy) > 4) regionDrag.moved = true;
+        if (!regionDrag.moved) return;
+        const rect = canvas.getBoundingClientRect();
+        const maxX = Math.max(0, map.dimensions.width - region.width);
+        const maxY = Math.max(0, map.dimensions.height - region.height);
+        const position = {
+          x: Math.max(0, Math.min(maxX, regionDrag.origin.x + dx / rect.width * map.dimensions.width)),
+          y: Math.max(0, Math.min(maxY, regionDrag.origin.y + dy / rect.height * map.dimensions.height))
+        };
+        element.style.left = position.x / map.dimensions.width * 100 + "%";
+        element.style.top = position.y / map.dimensions.height * 100 + "%";
+        regionDrag.position = position;
+      });
+      const finishRegionDrag = event => {
+        if (!regionDrag || regionDrag.pointerId !== event.pointerId) return;
+        const finished = regionDrag;
+        regionDrag = null;
+        if (!finished.moved) return;
+        suppressPointClick = true;
+        const current = maps.get(map.id);
+        maps.update(map.id, { regions: (current.regions || []).map(item => item.id === region.id ? { ...item, position: finished.position || finished.origin } : item) });
+        render();
+      };
+      element.addEventListener("pointerup", finishRegionDrag);
+      element.addEventListener("pointercancel", finishRegionDrag);
       element.addEventListener("click", () => {
+        if (suppressPointClick) { suppressPointClick = false; return; }
         const name = globalThis.prompt("Nome da região:", region.name);
         if (name === null) return;
         const description = globalThis.prompt("Descrição da região:", region.description || "") ?? region.description;
