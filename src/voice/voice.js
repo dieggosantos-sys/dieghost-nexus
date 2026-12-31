@@ -100,7 +100,6 @@ export function mountVoice({ container, user } = {}) {
   let status = "Desconectado";
   let errorMessage = "";
   let campaignRole = "";
-  let participantIndex = new Map();
   const peers = new Map();
   const startingPeers = new Set();
   const activeAudioElements = new Map();
@@ -198,9 +197,6 @@ export function mountVoice({ container, user } = {}) {
     if (!peer) return;
     peer.connectionUnsubscribe?.();
     peer.candidateUnsubscribe?.();
-    for (const audio of peer.pendingCandidates || []) {
-      audio?.close?.();
-    }
     peer.pc.ontrack = null;
     peer.pc.onicecandidate = null;
     peer.pc.close();
@@ -244,7 +240,6 @@ export function mountVoice({ container, user } = {}) {
     }
     startingPeers.add(remoteUid);
     try {
-      const { room } = roomRefs();
       const connectionId = `${roomSessionId}_${createPeerKey(user.uid, remoteUid)}`;
       const connectionRef = doc(db, "campaigns", selectedCampaignId, "voiceRooms", "main", "connections", connectionId);
       const candidateCollection = collection(connectionRef, "candidates");
@@ -374,7 +369,6 @@ export function mountVoice({ container, user } = {}) {
       const active = participants.filter(item =>
         !isStaleVoiceParticipant({ lastSeen: participantLastSeen(item) }, now)
       );
-      participantIndex = new Map(active.map(item => [item.userId, item]));
       renderParticipants();
       const activeIds = new Set(active.map(item => item.userId));
       for (const remoteUid of peers.keys()) {
@@ -411,20 +405,6 @@ export function mountVoice({ container, user } = {}) {
     setError("");
     setStatus("Solicitando acesso ao microfone...");
     try {
-      const media = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true
-        },
-        video: false
-      });
-      if (destroyed) {
-        media.getTracks().forEach(track => track.stop());
-        return;
-      }
-      localStream = media;
-      const campaign = campaigns.find(item => item.id === selectedCampaignId);
       const { room, presence } = roomRefs();
       const [campaignSnapshot, membershipSnapshot] = await Promise.all([
         getDoc(doc(db, "campaigns", selectedCampaignId)),
@@ -441,6 +421,20 @@ export function mountVoice({ container, user } = {}) {
       }
       campaignRole = membership.role;
       await cleanupStalePresence(presence);
+
+      const media = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        },
+        video: false
+      });
+      if (destroyed) {
+        media.getTracks().forEach(track => track.stop());
+        return;
+      }
+      localStream = media;
 
       roomSessionId = await runTransaction(db, async transaction => {
         const snapshot = await transaction.get(room);
@@ -462,6 +456,13 @@ export function mountVoice({ container, user } = {}) {
         return sessionId;
       });
 
+      const currentParticipants = await getDocs(query(
+        presence,
+        where("sessionId", "==", roomSessionId)
+      ));
+      if (currentParticipants.size >= VOICE_LIMITS.maxParticipants) {
+        throw new Error(`A sala já atingiu o limite de ${VOICE_LIMITS.maxParticipants} participantes.`);
+      }
       const participantRef = doc(presence, user.uid);
       await setDoc(participantRef, {
         userId: user.uid,
@@ -574,21 +575,22 @@ export function mountVoice({ container, user } = {}) {
     }
   }
 
-  $("#dnVoiceJoin").addEventListener("click", join);
-  $("#dnVoiceLeave").addEventListener("click", leave);
-  $("#dnVoiceMute").addEventListener("click", toggleMute);
-  campaignSelect.addEventListener("change", () => {
+  const handleCampaignChange = () => {
     selectedCampaignId = campaignSelect.value;
     const campaign = campaigns.find(item => item.id === selectedCampaignId);
     campaignRole = campaign?.membershipRole || "";
     updateControls();
-  });
-  window.addEventListener("beforeunload", () => {
-    if (joined) {
-      localStream?.getTracks().forEach(track => track.stop());
-      if (heartbeat !== null) window.clearInterval(heartbeat);
-    }
-  });
+  };
+  const handleBeforeUnload = () => {
+    localStream?.getTracks().forEach(track => track.stop());
+    if (heartbeat !== null) window.clearInterval(heartbeat);
+  };
+
+  $("#dnVoiceJoin").addEventListener("click", join);
+  $("#dnVoiceLeave").addEventListener("click", leave);
+  $("#dnVoiceMute").addEventListener("click", toggleMute);
+  campaignSelect.addEventListener("change", handleCampaignChange);
+  window.addEventListener("beforeunload", handleBeforeUnload);
   initialize();
 
   return {
@@ -597,12 +599,14 @@ export function mountVoice({ container, user } = {}) {
     },
     destroy() {
       if (destroyed) return;
+      void leave();
       destroyed = true;
       if (heartbeat !== null) window.clearInterval(heartbeat);
       participantUnsubscribe?.();
       for (const remoteUid of [...peers.keys()]) closePeer(remoteUid);
       localStream?.getTracks().forEach(track => track.stop());
-      campaignSelect.removeEventListener("change", () => {});
+      campaignSelect.removeEventListener("change", handleCampaignChange);
+      window.removeEventListener("beforeunload", handleBeforeUnload);
       container.replaceChildren();
     }
   };
