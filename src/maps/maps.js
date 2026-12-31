@@ -1026,9 +1026,16 @@ export function mountMaps({ container, user = null, onSelectMap = null, initialS
   }
 
   const storageKey = `maps:${user?.uid || "guest"}`;
+  let cloudSync = null;
+  let destroyed = false;
   const collection = createMapCollection(
     loadLocalCollection(storageKey),
-    records => saveLocalCollection(storageKey, records)
+    records => {
+      saveLocalCollection(storageKey, records);
+      cloudSync?.sync(records).catch(error => {
+        console.warn("DieGhost Nexus: sincronização de mapas pendente.", error);
+      });
+    }
   );
 
   let selectedMapId = null;
@@ -1506,6 +1513,40 @@ export function mountMaps({ container, user = null, onSelectMap = null, initialS
 
   render();
 
+  async function startCloudSync() {
+    if (!user?.uid || destroyed) return;
+    try {
+      const { connectFirestoreCollection } = await import("../core/firestore-collection-sync.js");
+      if (destroyed) return;
+      cloudSync = await connectFirestoreCollection({
+        collectionName: "maps",
+        user,
+        initialRecords: collection.getAll(),
+        onRecords(records) {
+          if (destroyed) return;
+          collection.replaceAll(records);
+          saveLocalCollection(storageKey, records);
+          if (selectedMapId && !records.some(map => map.id === selectedMapId)) {
+            selectedMapId = null;
+          }
+          render();
+        },
+        onError(error) {
+          if (!destroyed) notify(
+            "A sincronização em nuvem não está disponível. Seus mapas locais foram preservados.",
+            true
+          );
+          console.warn("DieGhost Nexus: erro de sincronização de mapas.", error);
+        }
+      });
+    } catch (error) {
+      if (!destroyed) notify(
+        error.message || "Mapas em modo local; a configuração do Firebase ainda está pendente.",
+        true
+      );
+    }
+  }
+
   if (initialSelectedMapId) {
     const initialMap = collection.get(initialSelectedMapId);
     if (initialMap && (!user?.uid || initialMap.ownerId === user.uid)) {
@@ -1514,6 +1555,8 @@ export function mountMaps({ container, user = null, onSelectMap = null, initialS
       render();
     }
   }
+
+  startCloudSync();
 
   return {
     getMaps: () => collection.getAll({
@@ -1550,6 +1593,9 @@ export function mountMaps({ container, user = null, onSelectMap = null, initialS
     },
 
     destroy() {
+      destroyed = true;
+      cloudSync?.close?.();
+      cloudSync = null;
       container.innerHTML = "";
     }
   };
