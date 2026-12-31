@@ -63,17 +63,17 @@ service cloud.firestore {
           'characters.viewAll', 'characters.create', 'characters.editAll',
           'characters.deleteAll', 'maps.view', 'maps.edit', 'tokens.moveOwn',
           'tokens.moveAll', 'tokens.create', 'tokens.delete', 'combat.manage',
-          'combat.act', 'dice.roll', 'dice.viewHistory', 'chat.send',
+          'combat.act', 'dice.roll', 'dice.viewHistory', 'chat.read', 'chat.send',
           'chat.moderate', 'sessions.manage', 'economy.manage', 'library.manage',
           'reports.view'
         ])
         || (role == 'player' && permission in [
           'campaign.view', 'content.viewPublic', 'content.create',
           'characters.editOwn', 'characters.deleteOwn', 'maps.view',
-          'tokens.moveOwn', 'combat.act', 'dice.roll', 'chat.send', 'reports.view'
+          'tokens.moveOwn', 'combat.act', 'dice.roll', 'chat.read', 'chat.send', 'reports.view'
         ])
         || (role == 'spectator' && permission in [
-          'campaign.view', 'content.viewPublic', 'maps.view', 'dice.roll', 'chat.send'
+          'campaign.view', 'content.viewPublic', 'maps.view', 'dice.roll', 'chat.read', 'chat.send'
         ]);
     }
 
@@ -100,6 +100,13 @@ service cloud.firestore {
       return campaignExists(campaignId)
         && get(campaignPath(campaignId)).data.status != 'archived'
         && get(campaignPath(campaignId)).data.visibility == 'public';
+    }
+
+    function isActiveMemberById(campaignId, userId) {
+      return signedIn()
+        && exists(memberPath(campaignId, userId))
+        && get(memberPath(campaignId, userId)).data.status == 'active'
+        && get(memberPath(campaignId, userId)).data.userId == userId;
     }
 
     function campaignWasCreatedByCaller(campaignId) {
@@ -216,9 +223,7 @@ service cloud.firestore {
 
         // Managers can inspect the roster. Collection-group queries are limited
         // to the caller's own active membership document.
-        allow list: if signedIn()
-          && (canManageMembers(campaignId)
-            || resource.data.userId == request.auth.uid);
+        allow list: if hasActiveMembership(campaignId);
 
         allow create: if signedIn()
           && validMemberShape(campaignId, memberId)
@@ -272,6 +277,98 @@ service cloud.firestore {
             canManageRoles(campaignId)
             || resource.data.role in ['player', 'spectator']
           );
+      }
+
+      match /messages/{messageId} {
+        allow get, list: if hasActiveMembership(campaignId)
+          && hasCampaignPermission(campaignId, 'chat.read');
+
+        allow create: if hasActiveMembership(campaignId)
+          && hasCampaignPermission(campaignId, 'chat.send')
+          && request.resource.data.campaignId == campaignId
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.body is string
+          && request.resource.data.body.size() >= 1
+          && request.resource.data.body.size() <= 4000
+          && request.resource.data.type in ['text', 'roll']
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.keys().hasOnly([
+            'campaignId', 'senderId', 'body', 'type', 'notation',
+            'roll', 'createdAt'
+          ]);
+
+        allow update, delete: if hasActiveMembership(campaignId)
+          && hasCampaignPermission(campaignId, 'chat.moderate');
+      }
+
+      match /privateChats/{threadId} {
+        allow get, list: if hasActiveMembership(campaignId)
+          && resource.data.participants is list
+          && resource.data.participants.hasAny([request.auth.uid]);
+
+        allow create: if hasActiveMembership(campaignId)
+          && request.resource.data.campaignId == campaignId
+          && request.resource.data.participants is list
+          && request.resource.data.participants.size() == 2
+          && request.resource.data.participants.hasAny([request.auth.uid])
+          && isActiveMemberById(
+            campaignId,
+            request.resource.data.participants[0]
+          )
+          && isActiveMemberById(
+            campaignId,
+            request.resource.data.participants[1]
+          )
+          && request.resource.data.participants[0] != request.resource.data.participants[1]
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.keys().hasOnly([
+            'campaignId', 'participants', 'createdBy', 'createdAt', 'updatedAt'
+          ]);
+
+        allow update: if hasActiveMembership(campaignId)
+          && resource.data.participants.hasAny([request.auth.uid])
+          && request.resource.data.participants == resource.data.participants
+          && request.resource.data.campaignId == resource.data.campaignId
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['updatedAt']);
+
+        allow delete: if false;
+
+        match /messages/{messageId} {
+          allow get, list: if hasActiveMembership(campaignId)
+            && exists(/databases/$(database)/documents/campaigns/$(campaignId)/privateChats/$(threadId))
+            && get(/databases/$(database)/documents/campaigns/$(campaignId)/privateChats/$(threadId))
+              .data.participants.hasAny([request.auth.uid]);
+
+          allow create: if hasActiveMembership(campaignId)
+            && hasCampaignPermission(campaignId, 'chat.send')
+            && exists(/databases/$(database)/documents/campaigns/$(campaignId)/privateChats/$(threadId))
+            && get(/databases/$(database)/documents/campaigns/$(campaignId)/privateChats/$(threadId))
+              .data.participants.hasAny([request.auth.uid])
+            && get(/databases/$(database)/documents/campaigns/$(campaignId)/privateChats/$(threadId))
+              .data.participants.hasAny([request.resource.data.recipientId])
+            && request.resource.data.senderId == request.auth.uid
+            && request.resource.data.recipientId != request.auth.uid
+            && request.resource.data.body is string
+            && request.resource.data.body.size() >= 1
+            && request.resource.data.body.size() <= 4000
+            && request.resource.data.type in ['text', 'roll']
+            && request.resource.data.createdAt == request.time
+            && request.resource.data.keys().hasOnly([
+              'senderId', 'recipientId', 'body', 'type', 'notation',
+              'roll', 'createdAt'
+            ]);
+
+          allow update: if hasActiveMembership(campaignId)
+            && resource.data.recipientId == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['readAt'])
+            && request.resource.data.readAt == request.time;
+
+          allow delete: if hasActiveMembership(campaignId)
+            && hasCampaignPermission(campaignId, 'chat.moderate');
+        }
       }
 
       match /invitations/{invitationId} {
