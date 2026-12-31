@@ -15,7 +15,7 @@ Plataforma modular de mesa virtual e criação de RPG, construída com JavaScrip
 - Motor de calendário de mundo com meses e semanas personalizados, anos bissextos, estações, relógio próprio e avanço de tempo. O módulo também permite salvar e ajustar o relógio da campanha.
 - Motores de facções, relações sociais, viagens e ambientes com testes automatizados.
 
-O motor de permissões é uma camada de aplicação e ainda precisa ser espelhado nas regras do Firestore antes de campanhas compartilhadas serem ativadas em produção.
+O motor de permissões está integrado ao repositório de campanhas, à interface de membros e às regras explícitas do Firestore. O aceite de convites é processado por uma Cloud Function autenticada e transação atômica. As regras são testadas no emulador, mas ainda precisam ser implantadas no projeto Firebase antes de habilitar o uso em produção.
 
 ## Dados de personagens
 
@@ -59,16 +59,20 @@ O motor de permissões é uma camada de aplicação e ainda precisa ser espelhad
 - GitHub Pages
 
 ## Segurança do Firestore
-O arquivo `firestore.rules` fornece uma base de regras para coleções pessoais que armazenam `ownerId`. Revise as regras atuais no Firebase Console antes de publicar: este arquivo não é aplicado automaticamente e uma regra genérica não substitui regras específicas para campanhas compartilhadas, convites ou permissões de grupo.
+`firestore.rules` define acesso a campanhas, membros, convites e documentos pessoais ou vinculados a campanhas. As regras impedem leitura por membros suspensos, escalonamento de cargo, criação de um segundo proprietário e acesso a convites por jogadores comuns. O aceite de convite ocorre pela Cloud Function `acceptCampaignInvitation`, usando Admin SDK e transação. As regras não são implantadas automaticamente; configure e publique o projeto Firebase somente depois de validar o ambiente e os identificadores do projeto.
 
-## Persistência atual
-- Mapas e tokens são salvos localmente por conta no navegador, com validação e limite de armazenamento.
-- Essa persistência é provisória: a sincronização entre dispositivos e jogadores será feita pelo Cloud Firestore após concluir a configuração do projeto Firebase.
+## Persistência e sincronização
+- Mapas e tokens continuam sendo salvos localmente por conta como camada de recuperação.
+- O módulo `src/core/firestore-collection-sync.js` sincroniza mapas e tokens pessoais com o Cloud Firestore, acompanha atualizações remotas e reconcilia alterações locais.
+- As telas Mapas, Tokens e Tabuleiro usam o mesmo adaptador de sincronização.
+- A sincronização em nuvem é ativada automaticamente quando `firebaseConfigReady` confirma que os identificadores do Firebase foram preenchidos. Até lá, a experiência local continua funcionando.
+- A sincronização compartilhada de mapas e tokens por campanha ainda exige uma etapa própria de escopo e autorização; não deve ser confundida com a sincronização pessoal.
 
 ## Verificações
-- `npm run check:js` valida a sintaxe de todos os arquivos JavaScript.
-- `npm test` executa os testes automatizados de mapas, tokens, armazenamento local, automações, efeitos, condições, status, permissões de campanha, motor universal de regras, sessões, diário e fabricação.
-- `npm run check` executa as duas verificações.
+- `npm run check:js` valida a sintaxe de todos os arquivos JavaScript, incluindo as Cloud Functions.
+- `npm test` executa os testes unitários dos motores, interfaces e sincronização local.
+- `npm run test:rules` inicia o emulador Firestore e verifica as regras de segurança com cenários de proprietário, mestre, jogador, espectador, convites e documentos compartilhados.
+- `npm run check` executa a validação de sintaxe e os testes unitários. O workflow do GitHub também instala os emuladores e executa os testes das regras.
 
 ## Desenvolvimento
 A branch `development/dieghost-nexus-expansion` contém o trabalho de expansão. A branch `main` permanece preservada até revisão e testes.
