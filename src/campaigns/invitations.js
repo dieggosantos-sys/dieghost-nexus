@@ -104,8 +104,10 @@ export async function consumeInvitation(invitation, token, options = {}) {
 }
 
 export function revokeInvitation(invitation, actorId, options = {}) {
-  if (!invitation || !clean(actorId) || invitation.createdBy !== actorId) {
-    throw new Error("Somente o criador do convite pode revogá-lo.");
+  const isCreator = invitation?.createdBy === actorId;
+  const isOwner = options.isOwner === true;
+  if (!invitation || !clean(actorId) || (!isCreator && !isOwner)) {
+    throw new Error("Somente o criador do convite ou o proprietário da campanha pode revogá-lo.");
   }
   if (invitation.status !== "active") throw new Error("Somente convites ativos podem ser revogados.");
   return {
