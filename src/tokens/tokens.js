@@ -216,6 +216,7 @@ export function createToken(data = {}) {
     mapId: data.mapId || null,
     campaignId: data.campaignId || null,
     ownerId: data.ownerId || null,
+    createdBy: data.createdBy || data.ownerId || null,
 
     position: {
       x: number(data.position?.x),
@@ -1180,7 +1181,9 @@ export function mountTokens({ container, user = null, map = null }) {
         name: name.trim(),
         mapId: map?.id || null,
         campaignId: map?.campaignId || null,
-        ownerId: user?.uid || null
+        ownerId: map?.ownerId || user?.uid || null,
+        campaignId: map?.campaignId || null,
+        createdBy: user?.uid || null
       });
 
       selectedTokenId = token.id;
@@ -1329,7 +1332,9 @@ export function mountTokens({ container, user = null, map = null }) {
           ...token,
           id: makeId("token"),
           mapId: map?.id || token.mapId,
-          ownerId: user?.uid || token.ownerId
+          ownerId: map?.ownerId || user?.uid || token.ownerId,
+          campaignId: map?.campaignId || null,
+          createdBy: user?.uid || null
         });
       }
 
@@ -1391,7 +1396,9 @@ export function mountTokens({ container, user = null, map = null }) {
       const token = collection.create({
         ...data,
         mapId: data.mapId || map?.id || null,
-        ownerId: data.ownerId || user?.uid || null
+        campaignId: data.campaignId || map?.campaignId || null,
+        ownerId: data.ownerId || map?.ownerId || user?.uid || null,
+        createdBy: data.createdBy || user?.uid || null
       });
 
       render();
