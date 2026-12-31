@@ -56,7 +56,7 @@ test("required sheet values are validated and select fields get a safe default",
     name: "Required",
     fields: [
       { key: "name", label: "Nome", type: "text", required: true },
-      { key: "role", label: "Função", type: "select", options: ["Mage", "Scout"] }
+      { key: "role", label: "Função", type: "select", options: ["Mage", "Scout"], defaultValue: "" }
     ]
   });
   const sheet = createCharacterSheetData(model);
