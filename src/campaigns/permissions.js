@@ -89,6 +89,10 @@ export function addCampaignMember(access, actorId, userId, role = "player") {
   if (!Object.hasOwn(CAMPAIGN_ROLES, role) || role === "owner") {
     throw new TypeError("Cargo de campanha inválido.");
   }
+  if (!resolveCampaignPermissions(access, actorId)["campaign.manageRoles"] &&
+      !["player", "spectator"].includes(role)) {
+    throw new Error("Seu cargo não pode conceder permissões elevadas.");
+  }
   if (getCampaignMember(access, targetId)) throw new Error("Usuário já participa da campanha.");
   const result = clone(access);
   result.members.push({ userId: targetId, role, overrides: {}, joinedAt: Date.now() });
