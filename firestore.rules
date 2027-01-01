@@ -1341,6 +1341,26 @@ service cloud.firestore {
           && data.level is int
           && data.level >= 1
           && data.level <= 999
+          && data.get('xp', 0) is number
+          && data.get('xp', 0) >= 0
+          && data.get('totalXP', 0) is number
+          && data.get('totalXP', 0) >= 0
+          && data.get('rank', 'E') is string
+          && data.get('rank', 'E').size() <= 40
+          && data.get('attributes', {}) is map
+          && data.get('attributes', {}).keys().size() <= 100
+          && data.get('health', 100) is number
+          && data.get('maxHealth', 100) is number
+          && data.get('health', 100) >= 0
+          && data.get('maxHealth', 100) >= data.get('health', 100)
+          && data.get('maxHealth', 100) <= 100000
+          && data.get('energy', 100) is number
+          && data.get('maxEnergy', 100) is number
+          && data.get('energy', 100) >= 0
+          && data.get('maxEnergy', 100) >= data.get('energy', 100)
+          && data.get('maxEnergy', 100) <= 100000
+          && data.get('statuses', []) is list
+          && data.get('statuses', []).size() <= 100
           && data.campaignId is string
           && data.campaignId.size() <= 128
           && data.campaignName is string
@@ -1350,6 +1370,8 @@ service cloud.firestore {
           && data.sheetData is map
           && data.keys().hasOnly([
             'name', 'concept', 'race', 'className', 'level',
+            'xp', 'totalXP', 'rank', 'attributes',
+            'health', 'maxHealth', 'energy', 'maxEnergy', 'statuses',
             'campaignId', 'campaignName', 'description', 'sheetData',
             'ownerId', 'createdAt', 'updatedAt'
           ]);
