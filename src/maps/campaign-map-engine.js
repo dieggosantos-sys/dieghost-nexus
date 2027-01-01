@@ -43,6 +43,29 @@ function safeObject(value,label){
  }
  return value;
 }
+function safeClone(value,depth=0,state={count:0}){
+ if(depth>20)throw new RangeError("O mapa possui profundidade excessiva.");
+ state.count++;
+ if(state.count>30000)throw new RangeError("O mapa possui elementos demais.");
+ if(value===null||typeof value==="boolean")return value;
+ if(typeof value==="string"){
+  if(value.length>200000)throw new RangeError("Um texto do mapa é muito grande.");
+  return value;
+ }
+ if(typeof value==="number"){
+  if(!Number.isFinite(value))throw new TypeError("O mapa contém um número inválido.");
+  return value;
+ }
+ if(Array.isArray(value)){
+  if(value.length>5000)throw new RangeError("Uma lista do mapa é muito grande.");
+  return value.map(item=>safeClone(item,depth+1,state));
+ }
+ safeObject(value,"Dado do mapa");
+ const result={};
+ for(const [key,item] of Object.entries(value))result[key]=safeClone(item,depth+1,state);
+ return result;
+}
+
 function normalizeLayer(layer,index){
  safeObject(layer,"Camada");
  return {
@@ -95,6 +118,7 @@ export function normalizeCampaignMap(input={},context={}){
   description:text(input.description,CAMPAIGN_MAP_LIMITS.description),
   width,height,
   background:text(input.background||input.backgroundUrl||input.imageUrl||"",2000),
+  backgroundUrl:text(input.backgroundUrl||input.background||input.imageUrl||"",2000),
   settings:{...settings},
   grid:{...grid},
   layers,regions,points,elements,
@@ -103,8 +127,10 @@ export function normalizeCampaignMap(input={},context={}){
   createdAt:input.createdAt??null,
   updatedAt:input.updatedAt??null
  };
- const bytes=new TextEncoder().encode(JSON.stringify({record,tokens})).length;
- if(bytes>CAMPAIGN_MAP_LIMITS.payloadBytes)throw new RangeError("O mapa excede o limite de 5 MB.");
+ const mapBytes=new TextEncoder().encode(JSON.stringify(record)).length;
+ const bytes=mapBytes+new TextEncoder().encode(JSON.stringify(tokens)).length;
+ if(mapBytes>900*1024)throw new RangeError("Os dados do mapa excedem o limite de um documento do Firestore.");
+ if(bytes>CAMPAIGN_MAP_LIMITS.payloadBytes)throw new RangeError("O mapa e seus tokens excedem o limite de 5 MB.");
  return {map:record,tokens};
 }
 export function validateCampaignMapPayload(input,context={}){
