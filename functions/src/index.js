@@ -1674,3 +1674,256 @@ export const rollCampaignDice = onCall({
     throw new HttpsError("internal", "Não foi possível registrar a rolagem.");
   }
 });
+
+
+export const createCampaignInvitation = onCall({
+  region: "us-central1",
+  maxInstances: 30
+}, async request => {
+  const actorId = request.auth?.uid;
+  if (!actorId) throw new HttpsError("unauthenticated", "Entre na sua conta para criar convites.");
+  const campaignId = marketSafeId(request.data?.campaignId, "Campanha");
+  const token = createInviteToken();
+  const tokenHash = hashInviteToken(token);
+  const invitationRef = db.collection("campaigns").doc(campaignId)
+    .collection("invitations").doc();
+  const lookupRef = db.collection("campaignInviteLookups").doc(tokenHash);
+  try {
+    const result = await db.runTransaction(async transaction => {
+      const { campaign, role } = await getCampaignMarketMember(transaction, campaignId, actorId);
+      if (!["owner", "gm", "co_gm"].includes(role)) {
+        throw new HttpsError("permission-denied", "Somente a equipe de mestres pode criar convites.");
+      }
+      let normalized;
+      try {
+        normalized = normalizeInviteRequest(request.data, {
+          campaignId,
+          ownerId: campaign.ownerId,
+          createdBy: actorId,
+          actorRole: role,
+          now: Date.now()
+        });
+      } catch (error) {
+        throw new HttpsError("invalid-argument", error.message);
+      }
+      const invitation = {
+        id: invitationRef.id,
+        campaignId,
+        ownerId: campaign.ownerId,
+        createdBy: actorId,
+        role: normalized.role,
+        tokenHash,
+        status: "active",
+        uses: 0,
+        maxUses: normalized.maxUses,
+        expiresAt: new Date(normalized.expiresAt),
+        createdAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp()
+      };
+      transaction.create(invitationRef, invitation);
+      transaction.create(lookupRef, {
+        campaignId,
+        invitationId: invitationRef.id,
+        createdAt: FieldValue.serverTimestamp()
+      });
+      return {
+        invitationId: invitationRef.id,
+        token,
+        role: normalized.role,
+        maxUses: normalized.maxUses,
+        expiresAt: normalized.expiresAt
+      };
+    });
+    return result;
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("internal", "Não foi possível criar o convite.");
+  }
+});
+
+export const acceptCampaignInvitation = onCall({
+  region: "us-central1",
+  maxInstances: 50
+}, async request => {
+  const userId = request.auth?.uid;
+  if (!userId) throw new HttpsError("unauthenticated", "Entre na sua conta para aceitar um convite.");
+  const token = String(request.data?.token || "").trim();
+  let tokenHash;
+  try {
+    tokenHash = hashInviteToken(token);
+  } catch {
+    throw new HttpsError("invalid-argument", "Código de convite inválido.");
+  }
+  const lookupRef = db.collection("campaignInviteLookups").doc(tokenHash);
+  try {
+    return await db.runTransaction(async transaction => {
+      const lookupSnap = await transaction.get(lookupRef);
+      if (!lookupSnap.exists) throw new HttpsError("not-found", "Convite não encontrado.");
+      const lookup = lookupSnap.data();
+      const campaignId = marketSafeId(lookup.campaignId, "Campanha");
+      const invitationId = marketSafeId(lookup.invitationId, "Convite");
+      const campaignRef = db.collection("campaigns").doc(campaignId);
+      const invitationRef = campaignRef.collection("invitations").doc(invitationId);
+      const memberRef = campaignRef.collection("members").doc(userId);
+      const [campaignSnap, invitationSnap, memberSnap] = await Promise.all([
+        transaction.get(campaignRef),
+        transaction.get(invitationRef),
+        transaction.get(memberRef)
+      ]);
+      if (!campaignSnap.exists || campaignSnap.data().status === "archived") {
+        throw new HttpsError("not-found", "Campanha não encontrada ou arquivada.");
+      }
+      if (!invitationSnap.exists) throw new HttpsError("not-found", "Convite não encontrado.");
+      let consumed;
+      try {
+        consumed = validateInviteRecord(invitationSnap.data(), token, Date.now());
+      } catch (error) {
+        throw new HttpsError("failed-precondition", error.message);
+      }
+      if (consumed.campaignId !== campaignId || consumed.id !== invitationId) {
+        throw new HttpsError("permission-denied", "O convite não corresponde à campanha.");
+      }
+      if (memberSnap.exists) {
+        const current = memberSnap.data();
+        if (current.status === "active") {
+          throw new HttpsError("already-exists", "Você já participa desta campanha.");
+        }
+        if (current.status === "suspended") {
+          throw new HttpsError("permission-denied", "Sua participação nesta campanha está suspensa.");
+        }
+        if (current.role === "owner") {
+          throw new HttpsError("permission-denied", "O proprietário não pode entrar por convite.");
+        }
+      }
+      const campaign = campaignSnap.data();
+      transaction.set(memberRef, {
+        campaignId,
+        ownerId: campaign.ownerId,
+        userId,
+        role: consumed.role,
+        status: "active",
+        invitationId,
+        createdAt: memberSnap.exists ? memberSnap.data().createdAt : FieldValue.serverTimestamp(),
+        joinedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+      transaction.update(invitationRef, {
+        uses: consumed.uses,
+        status: consumed.status,
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      if (consumed.status === "exhausted") transaction.delete(lookupRef);
+      return {
+        campaignId,
+        campaignName: campaign.name || "",
+        role: consumed.role,
+        status: "active"
+      };
+    });
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("internal", "Não foi possível aceitar o convite.");
+  }
+});
+
+export const revokeCampaignInvitation = onCall({
+  region: "us-central1",
+  maxInstances: 30
+}, async request => {
+  const actorId = request.auth?.uid;
+  if (!actorId) throw new HttpsError("unauthenticated", "Entre na sua conta.");
+  const campaignId = marketSafeId(request.data?.campaignId, "Campanha");
+  const invitationId = marketSafeId(request.data?.invitationId, "Convite");
+  const campaignRef = db.collection("campaigns").doc(campaignId);
+  const invitationRef = campaignRef.collection("invitations").doc(invitationId);
+  try {
+    return await db.runTransaction(async transaction => {
+      const { role } = await getCampaignMarketMember(transaction, campaignId, actorId);
+      if (!["owner", "gm", "co_gm"].includes(role)) {
+        throw new HttpsError("permission-denied", "Somente a equipe de mestres pode revogar convites.");
+      }
+      const snapshot = await transaction.get(invitationRef);
+      if (!snapshot.exists) throw new HttpsError("not-found", "Convite não encontrado.");
+      const invitation = snapshot.data();
+      if (role !== "owner" && invitation.createdBy !== actorId) {
+        throw new HttpsError("permission-denied", "Você só pode revogar convites criados por você.");
+      }
+      if (invitation.status !== "active") {
+        throw new HttpsError("failed-precondition", "Este convite não está ativo.");
+      }
+      const lookupRef = db.collection("campaignInviteLookups").doc(invitation.tokenHash);
+      transaction.update(invitationRef, {
+        status: "revoked",
+        revokedBy: actorId,
+        revokedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      transaction.delete(lookupRef);
+      return { invitationId, status: "revoked" };
+    });
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("internal", "Não foi possível revogar o convite.");
+  }
+});
+
+export const updateCampaignMember = onCall({
+  region: "us-central1",
+  maxInstances: 30
+}, async request => {
+  const actorId = request.auth?.uid;
+  if (!actorId) throw new HttpsError("unauthenticated", "Entre na sua conta.");
+  const campaignId = marketSafeId(request.data?.campaignId, "Campanha");
+  const targetId = marketSafeId(request.data?.targetId, "Membro");
+  const action = request.data?.action;
+  const targetRole = request.data?.role;
+  const campaignRef = db.collection("campaigns").doc(campaignId);
+  const targetRef = campaignRef.collection("members").doc(targetId);
+  try {
+    return await db.runTransaction(async transaction => {
+      const { campaign, role } = await getCampaignMarketMember(transaction, campaignId, actorId);
+      const targetSnap = await transaction.get(targetRef);
+      if (!targetSnap.exists) throw new HttpsError("not-found", "Membro não encontrado.");
+      const target = targetSnap.data();
+      if (target.userId !== targetId || target.role === "owner" || targetId === campaign.ownerId) {
+        throw new HttpsError("permission-denied", "O proprietário não pode ser alterado.");
+      }
+      if (!["owner", "gm", "co_gm"].includes(role)) {
+        throw new HttpsError("permission-denied", "Você não pode administrar membros.");
+      }
+      const targetIsManager = ["owner", "gm", "co_gm"].includes(target.role);
+      if (role !== "owner" && targetIsManager) {
+        throw new HttpsError("permission-denied", "Somente o proprietário pode alterar outros mestres.");
+      }
+      const updates = { updatedAt: FieldValue.serverTimestamp() };
+      if (action === "role") {
+        if (!["gm", "co_gm", "player", "spectator"].includes(targetRole)) {
+          throw new HttpsError("invalid-argument", "Cargo inválido.");
+        }
+        if (role !== "owner" && !["player", "spectator"].includes(targetRole)) {
+          throw new HttpsError("permission-denied", "Somente o proprietário pode promover mestres.");
+        }
+        updates.role = targetRole;
+      } else if (action === "suspend") {
+        updates.status = "suspended";
+        updates.suspendedBy = actorId;
+        updates.suspendedAt = FieldValue.serverTimestamp();
+      } else if (action === "activate") {
+        updates.status = "active";
+        updates.activatedBy = actorId;
+        updates.activatedAt = FieldValue.serverTimestamp();
+      } else if (action === "remove") {
+        updates.status = "removed";
+        updates.removedBy = actorId;
+        updates.removedAt = FieldValue.serverTimestamp();
+      } else {
+        throw new HttpsError("invalid-argument", "Ação de membro inválida.");
+      }
+      transaction.update(targetRef, updates);
+      return { userId: targetId, role: updates.role || target.role, status: updates.status || target.status };
+    });
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("internal", "Não foi possível atualizar o membro.");
+  }
+});
