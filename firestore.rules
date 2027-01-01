@@ -984,6 +984,12 @@ service cloud.firestore {
           || hasCampaignPermission(oldData.campaignId, 'maps.edit');
       }
 
+      function mapVisibilityIsManagerOnly(oldData, newData) {
+        return newData.visibility == oldData.visibility
+          || !hasCampaignScope(oldData)
+          || hasCampaignPermission(oldData.campaignId, 'maps.edit');
+      }
+
       allow get, list: if canReadContentDocument(resource.data);
 
       allow create: if signedIn()
@@ -994,7 +1000,8 @@ service cloud.firestore {
       allow update: if canUpdateContentDocument(resource.data, request.resource.data)
         && validMapDocument(request.resource.data)
         && request.resource.data.id == resource.data.id
-        && fogMetadataIsManagerOnly(resource.data, request.resource.data);
+        && fogMetadataIsManagerOnly(resource.data, request.resource.data)
+        && mapVisibilityIsManagerOnly(resource.data, request.resource.data);
 
       allow delete: if canDeleteContentDocument(resource.data);
     }
