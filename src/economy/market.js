@@ -78,8 +78,11 @@ export function mountMarket({container,user,section=""}={}){
  const createTradeCall=functions?httpsCallable(functions,"createPlayerTradeOffer"):null;
  const respondTradeCall=functions?httpsCallable(functions,"respondToPlayerTradeOffer"):null;
  const adjustCall=functions?httpsCallable(functions,"adjustCampaignMarketCurrency"):null;
+ const createAuctionCall=functions?httpsCallable(functions,"createCampaignAuction"):null;
+ const placeBidCall=functions?httpsCallable(functions,"placeCampaignAuctionBid"):null;
+ const settleAuctionCall=functions?httpsCallable(functions,"settleCampaignAuction"):null;
 
- let campaigns=[],campaign=null,shops=[],wallet={balances:{},items:[]},offers=[];
+ let campaigns=[],campaign=null,shops=[],wallet={balances:{},items:[]},offers=[],auctions=[];
  let listeners=[],destroyed=false,busy=false;
  container.innerHTML=`
  <section class="dn-market">
