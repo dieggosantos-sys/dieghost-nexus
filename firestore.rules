@@ -643,7 +643,6 @@ service cloud.firestore {
       match /messages/{messageId} {
         function readableCampaignMessage(data) {
           return hasActiveMembership(campaignId)
-            && data.campaignId == campaignId
             && (
               data.visibility == 'campaign'
               || (
@@ -898,7 +897,71 @@ service cloud.firestore {
     }
 
     match /tokens/{tokenId} {
+      allow get, list: if canReadContentDocument(resource.data);
       allow update: if canUpdateTokenDocument(resource.data, request.resource.data);
+    }
+
+    match /campaignMaps/{mapId} {
+      allow get, list: if canReadContentDocument(resource.data);
+      allow create: if canCreateContentDocument(request.resource.data)
+        && request.resource.data.id == mapId;
+      allow update: if canUpdateContentDocument(resource.data, request.resource.data)
+        && request.resource.data.id == resource.data.id;
+      allow delete: if canDeleteContentDocument(resource.data);
+    }
+
+    function campaignTokenPositionFieldsOnly(oldData, newData) {
+      return newData.diff(oldData).affectedKeys().hasOnly([
+        'x', 'y', 'rotation', 'updatedAt'
+      ])
+        && newData.campaignId == oldData.campaignId
+        && newData.ownerId == oldData.ownerId
+        && newData.createdBy == oldData.createdBy
+        && newData.mapId == oldData.mapId
+        && newData.visibility == oldData.visibility
+        && newData.locked == oldData.locked;
+    }
+
+    function canMoveOwnCampaignToken(oldData, newData) {
+      return signedIn()
+        && hasCampaignScope(oldData)
+        && hasActiveMembership(oldData.campaignId)
+        && hasCampaignPermission(oldData.campaignId, 'tokens.moveOwn')
+        && oldData.locked != true
+        && (
+          oldData.createdBy == request.auth.uid
+          || oldData.get('controlledBy', []).hasAny([request.auth.uid])
+        )
+        && campaignTokenPositionFieldsOnly(oldData, newData);
+    }
+
+    function canMoveAllCampaignToken(oldData, newData) {
+      return signedIn()
+        && hasCampaignScope(oldData)
+        && hasActiveMembership(oldData.campaignId)
+        && hasCampaignPermission(oldData.campaignId, 'tokens.moveAll')
+        && oldData.locked != true
+        && campaignTokenPositionFieldsOnly(oldData, newData);
+    }
+
+    function canUpdateCampaignToken(oldData, newData) {
+      return canMoveOwnCampaignToken(oldData, newData)
+        || canMoveAllCampaignToken(oldData, newData)
+        || (
+          canUpdateContentDocument(oldData, newData)
+          && (
+            oldData.locked != true
+            || !newData.diff(oldData).affectedKeys().hasAny(['x', 'y', 'rotation'])
+          )
+        );
+    }
+
+    match /campaignTokens/{tokenId} {
+      allow get, list: if canReadContentDocument(resource.data);
+      allow create: if canCreateContentDocument(request.resource.data)
+        && request.resource.data.id == tokenId;
+      allow update: if canUpdateCampaignToken(resource.data, request.resource.data);
+      allow delete: if canDeleteContentDocument(resource.data);
     }
 
     function validCommunityTemplateCreate() {
