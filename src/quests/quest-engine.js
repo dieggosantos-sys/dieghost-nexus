@@ -119,16 +119,36 @@ export function createQuest(input = {}) {
   const rewards = Array.isArray(input.rewards) ? input.rewards.slice(0, QUEST_LIMITS.rewards) : [];
   const safeRewards = rewards.map(reward => {
     const amount = Number(reward.amount);
-    if (!Number.isFinite(amount) || amount < 0 || amount > QUEST_LIMITS.target) {
+    if (!Number.isSafeInteger(amount) || amount < 0 || amount > QUEST_LIMITS.target) {
       throw new RangeError("Valor de recompensa inválido.");
     }
-    return {
-      type: ["xp", "currency", "item", "rank", "custom"].includes(reward.type)
-        ? reward.type : "custom",
+    const type = ["xp", "currency", "item", "rank", "custom"].includes(reward.type)
+      ? reward.type : "custom";
+    const normalized = {
+      type,
       amount,
       name: text(reward.name, 80),
       description: text(reward.description, 300)
     };
+    if (type === "currency") {
+      const currency = text(reward.currency || reward.currencyId || "gold", 40);
+      if (!currency || /[/.#?\\[\\]]/.test(currency)) {
+        throw new TypeError("Moeda da recompensa inválida.");
+      }
+      normalized.currency = currency;
+    }
+    if (type === "item") {
+      const itemId = text(reward.itemId || reward.name, 128);
+      if (!itemId || /[/.#?\\[\\]]/.test(itemId)) {
+        throw new TypeError("Identificador do item da recompensa inválido.");
+      }
+      normalized.itemId = itemId;
+    }
+    if (type === "rank") {
+      normalized.rank = text(reward.rank || reward.name, 80);
+      if (!normalized.rank) throw new TypeError("Nome do rank da recompensa inválido.");
+    }
+    return normalized;
   });
   refreshObjectiveStatuses(objectives);
   return {
