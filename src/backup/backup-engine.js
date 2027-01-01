@@ -22,8 +22,15 @@ export const BACKUP_COLLECTIONS = Object.freeze([
   "campaignEvents",
   "missions",
   "locations",
-  "creatures"
+  "creatures",
+  "npcMemories",
+  "sessionEvents"
 ]);
+
+const NESTED_BACKUP_COLLECTIONS = Object.freeze({
+  npcMemories: { parentCollection: "npcs", parentField: "npcId" },
+  sessionEvents: { parentCollection: "campaignSessions", parentField: "sessionId" }
+});
 
 const FORBIDDEN_KEYS = new Set(["__proto__", "prototype", "constructor"]);
 
@@ -193,10 +200,17 @@ export function prepareCampaignRestore(backup, {
   targetOwnerId = safeId(targetOwnerId, "Proprietário da campanha");
   importedBy = safeId(importedBy, "Importador");
   const prepared = [];
-  for (const [collectionName, records] of Object.entries(backup.collections)) {
-    if (!BACKUP_COLLECTIONS.includes(collectionName)) continue;
-    for (const source of records) {
+  const newIds = new Map();
+  const sourceCollections = backup.collections || {};
+
+  // Restore parent documents first so nested events and memories can be linked
+  // to their newly generated parent IDs without overwriting existing records.
+  for (const collectionName of BACKUP_COLLECTIONS.filter(name => !NESTED_BACKUP_COLLECTIONS[name])) {
+    for (const source of sourceCollections[collectionName] || []) {
       const data = sanitizeBackupValue(source);
+      const sourceId = safeId(data.id, "ID original");
+      const newId = safeId(idFactory(), "Novo registro");
+      newIds.set(`${collectionName}:${sourceId}`, newId);
       delete data.id;
       delete data.ownerId;
       data.campaignId = targetCampaignId;
@@ -206,9 +220,34 @@ export function prepareCampaignRestore(backup, {
         campaignId: backup.campaignId,
         exportedAt: backup.exportedAt || null
       };
+      prepared.push({ collection: collectionName, id: newId, data });
+    }
+  }
+
+  for (const [collectionName, config] of Object.entries(NESTED_BACKUP_COLLECTIONS)) {
+    for (const source of sourceCollections[collectionName] || []) {
+      const data = sanitizeBackupValue(source);
+      const oldParentId = safeId(data[config.parentField], "Registro pai");
+      const newParentId = newIds.get(`${config.parentCollection}:${oldParentId}`);
+      if (!newParentId) {
+        throw new Error(`Registro pai ausente para ${collectionName}.`);
+      }
+      const newId = safeId(idFactory(), "Novo registro");
+      delete data.id;
+      delete data.ownerId;
+      data[config.parentField] = newParentId;
+      data.campaignId = targetCampaignId;
+      data.ownerId = targetOwnerId;
+      data.createdBy = importedBy;
+      data.importedFromBackup = {
+        campaignId: backup.campaignId,
+        exportedAt: backup.exportedAt || null
+      };
       prepared.push({
         collection: collectionName,
-        id: safeId(idFactory(), "Novo registro"),
+        parentCollection: config.parentCollection,
+        parentId: newParentId,
+        id: newId,
         data
       });
     }
