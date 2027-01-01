@@ -2425,3 +2425,48 @@ test("NPC behavior profiles and private memories are visible only to campaign ma
     id:"forged",npcId:"npc-1",campaignId:CAMPAIGN_ID,brain:{memories:[]}
   }));
 });
+
+
+test("campaign chat is shared with members and GM-only messages stay private", async () => {
+  const playerDb=dbFor("player-1");
+  const gmDb=dbFor("gm-1");
+  const publicMessage=doc(playerDb,"campaigns",CAMPAIGN_ID,"messages","player-message");
+  await assertSucceeds(setDoc(publicMessage,{
+    campaignId:CAMPAIGN_ID,
+    ownerId:"owner-1",
+    userId:"player-1",
+    displayName:"Player One",
+    channel:"general",
+    visibility:"campaign",
+    type:"text",
+    text:"The gate is open.",
+    createdAt:serverTimestamp()
+  }));
+  await assertSucceeds(getDoc(doc(gmDb,"campaigns",CAMPAIGN_ID,"messages","player-message")));
+
+  const secretMessage=doc(gmDb,"campaigns",CAMPAIGN_ID,"messages","secret-message");
+  await assertSucceeds(setDoc(secretMessage,{
+    campaignId:CAMPAIGN_ID,
+    ownerId:"owner-1",
+    userId:"gm-1",
+    displayName:"Game Master",
+    channel:"general",
+    visibility:"gm",
+    type:"text",
+    text:"The guardian is an illusion.",
+    createdAt:serverTimestamp()
+  }));
+  await assertSucceeds(getDoc(secretMessage));
+  await assertFails(getDoc(doc(playerDb,"campaigns",CAMPAIGN_ID,"messages","secret-message")));
+  await assertFails(setDoc(doc(playerDb,"campaigns",CAMPAIGN_ID,"messages","forged"),{
+    campaignId:CAMPAIGN_ID,ownerId:"owner-1",userId:"gm-1",
+    displayName:"Game Master",channel:"general",visibility:"campaign",
+    type:"text",text:"Forged",createdAt:serverTimestamp()
+  }));
+  await assertFails(setDoc(doc(playerDb,"campaigns",CAMPAIGN_ID,"messages","oversized"),{
+    campaignId:CAMPAIGN_ID,ownerId:"owner-1",userId:"player-1",
+    displayName:"Player One",channel:"general",visibility:"campaign",
+    type:"text",text:"x".repeat(2001),createdAt:serverTimestamp()
+  }));
+  await assertFails(updateDoc(publicMessage,{text:"Edited by client"}));
+});
