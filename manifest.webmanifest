@@ -1,0 +1,22 @@
+{
+  "id": "./",
+  "name": "DieGhost Nexus",
+  "short_name": "DieGhost",
+  "description": "Mesa virtual universal para campanhas e sistemas de RPG.",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#10101a",
+  "theme_color": "#171526",
+  "categories": ["games", "entertainment", "utilities"],
+  "icons": [
+    {
+      "src": "./assets/nexus-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
