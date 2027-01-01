@@ -2076,7 +2076,7 @@ service cloud.firestore {
           'nexusCommunityCatalog', 'questRewardClaims', 'characters',
           'journalEntries', 'journalChapters', 'campaignSessions', 'quests',
           'npcs', 'communityTemplates', 'communityReports', 'campaigns',
-          'tokens', 'shops', 'tradeOffers', 'auctions', 'campaignTimeline',
+          'tokens', 'shops', 'tradeOffers', 'auctions', 'campaignMaps', 'campaignTokens', 'campaignTimeline',
           'campaignJourneys', 'campaignDice', 'factionNetworks', 'relationshipNetworks'
         ];
       }
