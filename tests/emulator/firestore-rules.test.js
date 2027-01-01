@@ -487,16 +487,16 @@ test("GM cannot change or remove another GM or the campaign owner", async () => 
 
 test("campaign-scoped content requires membership and permission, even for its creator", async () => {
   const db = dbFor("player-1");
-  const mapRef = doc(db, "maps", "campaign-map");
-  await assertSucceeds(setDoc(mapRef, {
-    id: "campaign-map",
-    name: "Shared Map",
+  const contentRef = doc(db, "documents", "campaign-document");
+  await assertSucceeds(setDoc(contentRef, {
+    id: "campaign-document",
+    name: "Campaign document",
     campaignId: CAMPAIGN_ID,
     ownerId: "owner-1",
     createdBy: "player-1",
     visibility: "campaign"
   }));
-  await assertSucceeds(getDoc(mapRef));
+  await assertSucceeds(getDoc(contentRef));
 
   await env.withSecurityRulesDisabled(async context => {
     await setDoc(doc(context.firestore(), "campaigns", CAMPAIGN_ID, "members", "player-1"), {
@@ -504,7 +504,7 @@ test("campaign-scoped content requires membership and permission, even for its c
       status: "suspended"
     });
   });
-  await assertFails(getDoc(mapRef));
+  await assertFails(getDoc(contentRef));
 });
 
 test("token visibility hides hidden and GM-only tokens from players", async () => {
