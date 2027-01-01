@@ -50,7 +50,7 @@ test("campaign backup stores the supported collections and storage manifest", ()
   const backup = sourceBackup();
   assert.equal(backup.format, "dieghost-nexus-campaign-backup");
   assert.equal(backup.schemaVersion, 1);
-  assert.equal(backup.summary.recordCount, 7);
+  assert.equal(backup.summary.recordCount, 8);
   assert.equal(backup.storage.binaryFilesIncluded, false);
   assert.equal(backup.collections.characters.length, 1);
   assert.ok(BACKUP_COLLECTIONS.includes("quests"));
@@ -76,7 +76,7 @@ test("restore remaps campaign ownership and identities without importing members
     importedBy: "gm-2",
     idFactory: () => `new-record-${++sequence}`
   });
-  assert.equal(rows.length, 7);
+  assert.equal(rows.length, 8);
   assert.equal(rows[0].id, "new-record-1");
   assert.equal(rows[0].data.campaignId, "campaign-2");
   assert.equal(rows[0].data.ownerId, "owner-2");
