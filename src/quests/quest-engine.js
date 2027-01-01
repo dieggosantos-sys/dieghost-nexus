@@ -74,23 +74,26 @@ function dependenciesAreValid(objectives) {
 }
 
 function refreshObjectiveStatuses(objectives) {
-  const completed = new Set(
-    objectives.filter(item => item.progress >= item.target).map(item => item.id)
-  );
+  const completed = new Set();
+  // Resolve from prerequisites outward. Repeating the pass makes the result
+  // independent of the order in which objectives were entered or imported.
   let changed = true;
   let safePasses = 0;
-  while (changed && safePasses++ < objectives.length + 1) {
+  while (changed && safePasses++ <= objectives.length) {
     changed = false;
     for (const objective of objectives) {
-      if (objective.progress >= objective.target) {
-        objective.status = "completed";
-      } else {
-        const unlocked = objective.dependencies.every(dep => completed.has(dep));
-        const nextStatus = unlocked ? "available" : "locked";
-        if (objective.status !== nextStatus) {
-          objective.status = nextStatus;
-          changed = true;
-        }
+      const unlocked = objective.dependencies.every(dep => completed.has(dep));
+      let nextStatus = "locked";
+      if (unlocked) {
+        nextStatus = objective.progress >= objective.target ? "completed" : "available";
+      }
+      if (objective.status !== nextStatus) {
+        objective.status = nextStatus;
+        changed = true;
+      }
+      if (nextStatus === "completed" && !completed.has(objective.id)) {
+        completed.add(objective.id);
+        changed = true;
       }
     }
   }
