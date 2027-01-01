@@ -1,8 +1,9 @@
 import { app, db, firebaseConfigReady } from "../firebase/config.js";
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, orderBy, query,
-  serverTimestamp, setDoc, updateDoc, where
+  collection, deleteDoc, doc, orderBy, query,
+  serverTimestamp, setDoc, where
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-functions.js";
 import {
   deleteObject, getBytes, getMetadata, getStorage, ref, uploadBytes
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-storage.js";
@@ -82,6 +83,8 @@ export function mountCampaignFiles({container,user}={}){
  if(!(container instanceof HTMLElement)||!user?.uid)throw new Error("Arquivos da campanha: container ou usuário inválido.");
  injectStyles();
  const storage=firebaseConfigReady&&app?getStorage(app):null;
+ const functions=firebaseConfigReady&&app?getFunctions(app,"us-central1"):null;
+ const finalizeUploadCall=functions?httpsCallable(functions,"finalizeCampaignFileUpload"):null;
  let campaigns=[],campaign=null,files=[],unsubscribe=null,destroyed=false,busy=false;
  let activeDownloads=new Set();
  container.innerHTML=`
@@ -140,6 +143,7 @@ export function mountCampaignFiles({container,user}={}){
    collection(db,"campaignFiles"),
    where("campaignId","==",campaign.id),
    where("visibility","in",audience),
+   where("status","==","ready"),
    orderBy("createdAt","desc")
   ),snapshot=>{
    if(destroyed)return;
@@ -189,7 +193,8 @@ export function mountCampaignFiles({container,user}={}){
     customMetadata:{campaignId:campaign.id,fileId:id,uploaderId:user.uid}
    });
    uploaded=true;
-   await updateDoc(fileRef,{status:"ready",updatedAt:serverTimestamp()});
+   if(!finalizeUploadCall)throw new Error("Serviço de validação de arquivos indisponível.");
+   await finalizeUploadCall({campaignId:campaign.id,fileId:id});
    $("#dnFilesUpload").value="";$("#dnFilesDescription").value="";
    notify("Arquivo enviado e disponibilizado aos membros autorizados.","success");
   }catch(error){
