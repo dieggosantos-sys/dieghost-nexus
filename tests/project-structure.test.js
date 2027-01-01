@@ -70,7 +70,7 @@ test("Sensitive root collections are excluded from the permissive generic Firest
  const generic=rules.slice(start,end);
  const protectedCollections=[
   "campaigns","campaignInviteLookups","campaignTimeline","campaignJourneys",
-  "campaignMaps","campaignTokens","characters","questRewardClaims",
+  "campaignMaps","campaignTokens","campaignDice","characters","questRewardClaims",
   "auctions","nexusCommunityCatalog","nexusCommunityLibrary","nexusCommunityReports"
  ];
  for(const collectionName of protectedCollections){
