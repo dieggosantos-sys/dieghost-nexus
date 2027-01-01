@@ -62,6 +62,22 @@ export function mountNPCBehavior({container,user}={}){
     <label>Alvo do relacionamento<input id="dnNPCTarget" maxlength="128" placeholder="ID de personagem ou NPC"></label>
     <label class="full"><span><input id="dnNPCUnknown" type="checkbox" style="width:auto;margin-right:6px">Situação desconhecida para o NPC</span></label>
    </div>
+   <div class="dn-npcbrain-form" style="margin-top:14px;padding-top:12px;border-top:1px solid #ffffff15">
+    <label class="full">Nova memória<input id="dnNPCMemoryText" maxlength="1000" placeholder="O NPC lembra de algo que aconteceu..."></label>
+    <label>Tags separadas por vírgula<input id="dnNPCMemoryTags" maxlength="300" placeholder="personagem, resgate, segredo"></label>
+    <label>Importância (1–10)<input id="dnNPCMemoryImportance" type="number" min="1" max="10" value="5"></label>
+    <label>Visibilidade<select id="dnNPCMemoryVisibility"><option value="public">Pública</option><option value="gm">Somente mestres</option></select></label>
+    <div class="full"><button id="dnNPCMemoryAdd" type="button">Adicionar memória</button></div>
+   </div>
+   <div class="dn-npcbrain-form" style="margin-top:12px;padding-top:12px;border-top:1px solid #ffffff15">
+    <label>Alvo do vínculo<input id="dnNPCRelationTarget" maxlength="128" placeholder="ID do alvo"></label>
+    <label>Confiança Δ<input id="dnNPCRelationTrust" type="number" min="-100" max="100" value="0"></label>
+    <label>Respeito Δ<input id="dnNPCRelationRespect" type="number" min="-100" max="100" value="0"></label>
+    <label>Afeto Δ<input id="dnNPCRelationAffection" type="number" min="-100" max="100" value="0"></label>
+    <label>Medo Δ<input id="dnNPCRelationFear" type="number" min="-100" max="100" value="0"></label>
+    <label>Suspeita Δ<input id="dnNPCRelationSuspicion" type="number" min="-100" max="100" value="0"></label>
+    <div class="full"><button id="dnNPCRelationUpdate" type="button">Atualizar relacionamento</button></div>
+   </div>
    <div class="dn-npcbrain-form" style="margin-top:10px">
     <label class="full">Estado do cérebro (JSON)<textarea id="dnNPCBrainJSON" spellcheck="false"></textarea></label>
    </div>
@@ -164,6 +180,7 @@ export function mountNPCBehavior({container,user}={}){
    });
    decision=next.decision;
    setEditor(next);
+   dirty=true;
    $("#dnNPCBrainDecision").hidden=false;
    $("#dnNPCBrainDecision").innerHTML=`
     <strong>Decisão sugerida: ${escapeHTML(decision.action)}</strong>
@@ -184,6 +201,39 @@ export function mountNPCBehavior({container,user}={}){
    $("#dnNPCBrainContextPreview").hidden=false;
    $("#dnNPCBrainContextPreview").innerHTML=`<strong>Contexto do NPC</strong><pre class="dn-npcbrain-code">${escapeHTML(JSON.stringify(contextPreview,null,2))}</pre>`;
   }catch(error){notify(error.message||"Não foi possível gerar o contexto.","error");}
+ }
+ function addMemory(){
+  try{
+   const textValue=$("#dnNPCMemoryText").value.trim();
+   if(!textValue)throw new Error("Escreva o conteúdo da memória.");
+   const brain=currentBrain();
+   const next=recordNPCMemory(brain,{
+    id:crypto.randomUUID(),text:textValue,
+    tags:$("#dnNPCMemoryTags").value.split(","),
+    importance:Number($("#dnNPCMemoryImportance").value),
+    visibility:$("#dnNPCMemoryVisibility").value,
+    source:"manual"
+   });
+   setEditor(next);dirty=true;
+   $("#dnNPCMemoryText").value="";$("#dnNPCMemoryTags").value="";
+   notify("Memória adicionada ao rascunho do NPC. Salve para persistir.","success");
+  }catch(error){notify(error.message||"Não foi possível adicionar a memória.","error");}
+ }
+ function updateRelationship(){
+  try{
+   const targetId=$("#dnNPCRelationTarget").value.trim();
+   if(!targetId)throw new Error("Informe o ID do alvo do relacionamento.");
+   const next=updateNPCRelationship(currentBrain(),{
+    targetId,
+    trustDelta:Number($("#dnNPCRelationTrust").value),
+    respectDelta:Number($("#dnNPCRelationRespect").value),
+    affectionDelta:Number($("#dnNPCRelationAffection").value),
+    fearDelta:Number($("#dnNPCRelationFear").value),
+    suspicionDelta:Number($("#dnNPCRelationSuspicion").value)
+   });
+   setEditor(next);dirty=true;
+   notify("Relacionamento atualizado no rascunho. Salve para persistir.","success");
+  }catch(error){notify(error.message||"Não foi possível atualizar o relacionamento.","error");}
  }
  async function save(){
   if(busy||!campaign||!selectedNPC||!saveCall)return;
@@ -207,6 +257,8 @@ export function mountNPCBehavior({container,user}={}){
   try{downloadJSON(selectedNPC?.name||"npc-brain",currentBrain());}
   catch(error){notify(error.message||"JSON inválido.","error");}
  };
+ const onAddMemory=()=>addMemory();
+ const onUpdateRelation=()=>updateRelationship();
  $("#dnNPCBrainCampaign").addEventListener("change",onCampaignChange);
  $("#dnNPCBrainSelect").addEventListener("change",onNPCChange);
  $("#dnNPCBrainJSON").addEventListener("input",onEditorInput);
@@ -214,6 +266,8 @@ export function mountNPCBehavior({container,user}={}){
  $("#dnNPCBrainContext").addEventListener("click",onContext);
  $("#dnNPCBrainSave").addEventListener("click",onSave);
  $("#dnNPCBrainExport").addEventListener("click",onExport);
+ $("#dnNPCMemoryAdd").addEventListener("click",onAddMemory);
+ $("#dnNPCRelationUpdate").addEventListener("click",onUpdateRelation);
  initialize();
  return{
   refresh:initialize,
@@ -226,6 +280,8 @@ export function mountNPCBehavior({container,user}={}){
    $("#dnNPCBrainContext")?.removeEventListener("click",onContext);
    $("#dnNPCBrainSave")?.removeEventListener("click",onSave);
    $("#dnNPCBrainExport")?.removeEventListener("click",onExport);
+   $("#dnNPCMemoryAdd")?.removeEventListener("click",onAddMemory);
+   $("#dnNPCRelationUpdate")?.removeEventListener("click",onUpdateRelation);
    container.replaceChildren();
   }
  };
