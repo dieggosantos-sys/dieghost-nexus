@@ -1512,24 +1512,180 @@ service cloud.firestore {
         );
     }
 
+    function canReadJournalEntry(data) {
+      return hasActiveMembership(data.campaignId)
+        && (
+          data.visibility in ['public', 'participants']
+          || (data.visibility == 'gm_only'
+            && campaignRole(data.campaignId) in ['owner', 'gm', 'co_gm'])
+          || (data.visibility == 'revealed'
+            && (data.revealed == true
+              || campaignRole(data.campaignId) in ['owner', 'gm', 'co_gm']))
+        );
+    }
+
+    function isJournalManager(campaignId) {
+      return hasActiveMembership(campaignId)
+        && campaignRole(campaignId) in ['owner', 'gm', 'co_gm'];
+    }
+
+    match /journalEntries/{entryId} {
+      function validJournalEntryShape() {
+        return request.resource.data.id == entryId
+          && request.resource.data.campaignId is string
+          && request.resource.data.ownerId == campaignOwnerId(request.resource.data.campaignId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.authorId == request.auth.uid
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 180
+          && request.resource.data.content is string
+          && request.resource.data.content.size() <= 50000
+          && request.resource.data.type in [
+            'session', 'lore', 'clue', 'quest', 'location',
+            'character', 'faction', 'secret', 'recap', 'custom'
+          ]
+          && request.resource.data.visibility in [
+            'public', 'participants', 'gm_only', 'revealed'
+          ]
+          && request.resource.data.tags is list
+          && request.resource.data.tags.size() <= 40
+          && request.resource.data.links is list
+          && request.resource.data.links.size() <= 100
+          && request.resource.data.chapterId is string
+          && request.resource.data.pinned is bool
+          && request.resource.data.revealed is bool
+          && request.resource.data.archived is bool;
+      }
+
+      allow get, list: if signedIn() && canReadJournalEntry(resource.data);
+
+      allow create: if signedIn()
+        && hasActiveMembership(request.resource.data.campaignId)
+        && validJournalEntryShape()
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && (
+          (
+            isJournalManager(request.resource.data.campaignId)
+            && request.resource.data.visibility in ['public', 'participants', 'gm_only', 'revealed']
+          )
+          || (
+            campaignRole(request.resource.data.campaignId) == 'player'
+            && request.resource.data.visibility == 'participants'
+            && request.resource.data.revealed == false
+            && request.resource.data.pinned == false
+            && request.resource.data.archived == false
+          )
+        )
+        && request.resource.data.keys().hasOnly([
+          'id', 'campaignId', 'ownerId', 'createdBy', 'authorId',
+          'title', 'content', 'type', 'visibility', 'revealed',
+          'pinned', 'archived', 'chapterId', 'tags', 'links',
+          'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if signedIn()
+        && hasActiveMembership(resource.data.campaignId)
+        && request.resource.data.campaignId == resource.data.campaignId
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.authorId == resource.data.authorId
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.createdAt == resource.data.createdAt
+        && validJournalEntryShape()
+        && request.resource.data.updatedAt == request.time
+        && (
+          (
+            isJournalManager(resource.data.campaignId)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'title', 'content', 'type', 'visibility', 'revealed',
+              'pinned', 'archived', 'chapterId', 'tags', 'links', 'updatedAt'
+            ])
+          )
+          || (
+            resource.data.createdBy == request.auth.uid
+            && resource.data.visibility == 'participants'
+            && request.resource.data.visibility == 'participants'
+            && resource.data.revealed == false
+            && request.resource.data.revealed == false
+            && resource.data.pinned == false
+            && request.resource.data.pinned == false
+            && resource.data.archived == false
+            && request.resource.data.archived == false
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'title', 'content', 'type', 'chapterId', 'tags', 'links', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if signedIn()
+        && hasActiveMembership(resource.data.campaignId)
+        && (
+          isJournalManager(resource.data.campaignId)
+          || (
+            resource.data.createdBy == request.auth.uid
+            && resource.data.visibility == 'participants'
+          )
+        );
+    }
+
+    match /journalChapters/{chapterId} {
+      allow get, list: if hasActiveMembership(resource.data.campaignId);
+
+      allow create: if signedIn()
+        && isJournalManager(request.resource.data.campaignId)
+        && request.resource.data.id == chapterId
+        && request.resource.data.ownerId == campaignOwnerId(request.resource.data.campaignId)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 160
+        && request.resource.data.description is string
+        && request.resource.data.description.size() <= 3000
+        && request.resource.data.order is int
+        && request.resource.data.order >= 0
+        && request.resource.data.archived is bool
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.keys().hasOnly([
+          'id', 'campaignId', 'ownerId', 'createdBy', 'title',
+          'description', 'order', 'archived', 'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if signedIn()
+        && isJournalManager(resource.data.campaignId)
+        && request.resource.data.campaignId == resource.data.campaignId
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'title', 'description', 'order', 'archived', 'updatedAt'
+        ]);
+
+      allow delete: if signedIn() && isJournalManager(resource.data.campaignId);
+    }
+
     match /{collection}/{document=**} {
-      allow read: if collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
+      allow read: if collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canReadContentDocument(resource.data);
 
-      allow create: if collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
+      allow create: if collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canCreateContentDocument(request.resource.data);
 
-      allow update: if collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
+      allow update: if collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
         && collection != 'tokens'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canUpdateContentDocument(resource.data, request.resource.data);
 
-      allow delete: if collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
+      allow delete: if collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canDeleteContentDocument(resource.data);
