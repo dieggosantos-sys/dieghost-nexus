@@ -644,9 +644,9 @@ service cloud.firestore {
         function readableCampaignMessage(data) {
           return hasActiveMembership(campaignId)
             && (
-              data.visibility == 'campaign'
+              data.get('visibility', 'campaign') == 'campaign'
               || (
-                data.visibility == 'gm'
+                data.get('visibility', 'private') == 'gm'
                 && campaignRole(campaignId) in ['owner', 'gm', 'co_gm']
               )
             );
@@ -1917,7 +1917,15 @@ service cloud.firestore {
           && request.resource.data.active is bool;
       }
 
-      allow get, list: if canReadContentDocument(resource.data);
+      allow get, list: if signedIn()
+        && hasActiveMembership(resource.data.campaignId)
+        && (
+          resource.data.get('visibility', 'private') in ['campaign', 'players', 'visible']
+          || (
+            resource.data.get('visibility', 'private') == 'gm'
+            && campaignRole(resource.data.campaignId) in ['owner', 'gm', 'co_gm']
+          )
+        );
       allow create: if signedIn()
         && hasCampaignPermission(request.resource.data.campaignId, 'economy.manage')
         && validShopShape()
