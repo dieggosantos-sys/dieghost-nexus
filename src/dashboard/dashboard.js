@@ -1,6 +1,7 @@
 import { logoutUser } from "../auth/auth.js";
 import { mountCampaigns } from "../campaigns/campaigns.js";
 import { mountCharacters } from "../characters/characters.js";
+import { mountAutomationRuntime } from "../automation/automation-runtime.js";
 
 /**
  * DieGhost Nexus — Dashboard
@@ -290,12 +291,19 @@ export function mountDashboard({container,user,onLogout}={}) {
 
   let activePage="overview";
   let activeModule=null;
+  let automationRuntime=null;
   let destroyed=false;
   let renderVersion=0;
   let searchQuery="";
   let favorites=readList(storageKey(user.uid,"favorites")).filter(id=>NAVIGATION.some(item=>item.id===id));
   let recentIds=readList(storageKey(user.uid,"recent")).filter(id=>NAVIGATION.some(item=>item.id===id)&&item!=="overview");
   const directModules={campaigns:mountCampaigns,characters:mountCharacters};
+
+  try {
+    automationRuntime=mountAutomationRuntime({user});
+  } catch(error) {
+    console.error(`${MODULE_NAME}: não foi possível iniciar as automações.`,error);
+  }
 
   function destroyActiveModule() {
     try { activeModule?.destroy?.(); }
@@ -418,6 +426,6 @@ export function mountDashboard({container,user,onLogout}={}) {
     getActivePage(){return activePage;},
     getFavorites(){return [...favorites];},
     getRecentPages(){return [...recentIds];},
-    destroy(){if(destroyed)return;destroyed=true;renderVersion++;destroyActiveModule();container.replaceChildren();}
+    destroy(){if(destroyed)return;destroyed=true;renderVersion++;destroyActiveModule();automationRuntime?.destroy?.();automationRuntime=null;container.replaceChildren();}
   };
 }
