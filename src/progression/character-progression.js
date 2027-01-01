@@ -129,9 +129,11 @@ export function mountCharacterProgression({container,user}={}){
   cleanup();
   if(!firebaseConfigReady||!campaign){$("#dnProgressionStatus").textContent="Aguardando Firebase";render();return;}
   $("#dnProgressionStatus").textContent="Sincronizando...";
+  const constraints=[where("campaignId","==",campaign.id)];
+  if(!isManager(campaign))constraints.push(where("ownerId","==",user.uid));
   unsubscribers.push(onSnapshot(query(
    collection(db,"characters"),
-   where("campaignId","==",campaign.id)
+   ...constraints
   ),snapshot=>{
    if(destroyed)return;
    characters=snapshot.docs.map(item=>({...item.data(),id:item.id}));
