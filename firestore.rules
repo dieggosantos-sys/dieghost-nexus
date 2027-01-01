@@ -1142,6 +1142,137 @@ service cloud.firestore {
         && campaignRole(resource.data.campaignId) in ['owner', 'gm', 'co_gm'];
     }
 
+    match /npcs/{npcId} {
+      function isPersonalNPC() {
+        return resource.data.campaignId == null
+          && resource.data.ownerId == request.auth.uid;
+      }
+
+      function canReadNPC(data) {
+        return signedIn()
+          && (
+            (
+              data.campaignId == null
+              && data.ownerId == request.auth.uid
+            )
+            || (
+              data.campaignId is string
+              && hasActiveMembership(data.campaignId)
+              && (
+                data.visibility == 'campaign'
+                || (
+                  data.visibility == 'gm'
+                  && campaignRole(data.campaignId) in ['owner', 'gm', 'co_gm']
+                )
+                || (
+                  data.visibility == 'private'
+                  && data.createdBy == request.auth.uid
+                )
+              )
+            )
+          );
+      }
+
+      function validNPCDocument() {
+        return request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 80
+          && request.resource.data.role is string
+          && request.resource.data.role.size() <= 80
+          && request.resource.data.species is string
+          && request.resource.data.species.size() <= 60
+          && request.resource.data.biography is string
+          && request.resource.data.biography.size() <= 2000
+          && request.resource.data.personality is list
+          && request.resource.data.personality.size() <= 20
+          && request.resource.data.motivations is list
+          && request.resource.data.motivations.size() <= 20
+          && request.resource.data.fears is list
+          && request.resource.data.fears.size() <= 20
+          && request.resource.data.relationships is list
+          && request.resource.data.relationships.size() <= 100
+          && request.resource.data.memories is list
+          && request.resource.data.memories.size() <= 100
+          && request.resource.data.status in ['alive', 'missing', 'dead', 'unknown']
+          && request.resource.data.visibility in ['campaign', 'gm', 'private'];
+      }
+
+      allow get, list: if canReadNPC(resource.data);
+
+      allow create: if signedIn()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.ownerId is string
+        && request.resource.data.name is string
+        && request.resource.data.campaignId == null
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.keys().hasOnly([
+          'id', 'ownerId', 'campaignId', 'createdBy', 'name',
+          'role', 'species', 'archetype', 'alignment', 'biography',
+          'personality', 'motivations', 'fears', 'speechStyle',
+          'location', 'status', 'visibility', 'relationships',
+          'memories', 'createdAt', 'updatedAt'
+        ])
+        && validNPCDocument()
+        || signedIn()
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.campaignId is string
+          && hasActiveMembership(request.resource.data.campaignId)
+          && request.resource.data.ownerId == campaignOwnerId(request.resource.data.campaignId)
+          && request.resource.data.visibility in ['campaign', 'gm', 'private']
+          && (
+            request.resource.data.visibility == 'campaign'
+            || (
+              request.resource.data.visibility == 'gm'
+              && campaignRole(request.resource.data.campaignId) in ['owner', 'gm', 'co_gm']
+            )
+            || (
+              request.resource.data.visibility == 'private'
+              && request.resource.data.createdBy == request.auth.uid
+            )
+          )
+          && request.resource.data.keys().hasOnly([
+            'id', 'ownerId', 'campaignId', 'createdBy', 'name',
+            'role', 'species', 'archetype', 'alignment', 'biography',
+            'personality', 'motivations', 'fears', 'speechStyle',
+            'location', 'status', 'visibility', 'relationships',
+            'memories', 'createdAt', 'updatedAt'
+          ])
+          && validNPCDocument();
+
+      allow update: if signedIn()
+        && canReadNPC(resource.data)
+        && (
+          resource.data.campaignId == null
+          || campaignRole(resource.data.campaignId) in ['owner', 'gm', 'co_gm']
+          || resource.data.createdBy == request.auth.uid
+        )
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.campaignId == resource.data.campaignId
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.keys().hasOnly([
+          'id', 'ownerId', 'campaignId', 'createdBy', 'name',
+          'role', 'species', 'archetype', 'alignment', 'biography',
+          'personality', 'motivations', 'fears', 'speechStyle',
+          'location', 'status', 'visibility', 'relationships',
+          'memories', 'createdAt', 'updatedAt'
+        ])
+        && validNPCDocument()
+        && (
+          resource.data.campaignId == null
+          || request.resource.data.visibility == resource.data.visibility
+          || campaignRole(resource.data.campaignId) in ['owner', 'gm', 'co_gm']
+        );
+
+      allow delete: if signedIn()
+        && canReadNPC(resource.data)
+        && (
+          resource.data.campaignId == null
+          || campaignRole(resource.data.campaignId) in ['owner', 'gm', 'co_gm']
+          || resource.data.createdBy == request.auth.uid
+        );
+    }
+
     match /npcs/{npcId}/memories/{memoryId} {
       function parentExists() {
         return exists(npcDocumentPath(npcId));
