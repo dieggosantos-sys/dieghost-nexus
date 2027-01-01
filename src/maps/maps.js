@@ -1,6 +1,3 @@
-import { listRecords, saveRecord, deleteRecord } from "../data/store.js";
-import { publishContent } from "../data/sharing.js";
-
 
 /**
  * DieGhost Nexus
@@ -1007,9 +1004,9 @@ export function mountMaps({ container, user = null }) {
   collection.create = data => {
     const map = originalCreate(data);
     if (!hydrating && user?.uid) {
-      saveRecord(user, "maps", map.id, map).catch(error =>
-        notify(error.message || "Falha ao salvar mapa.", true)
-      );
+      import("../data/store.js").then(({ saveRecord }) =>
+        saveRecord(user, "maps", map.id, map)
+      ).catch(error => notify(error.message || "Falha ao salvar mapa.", true));
     }
     return map;
   };
@@ -1017,9 +1014,9 @@ export function mountMaps({ container, user = null }) {
   collection.update = (id, changes) => {
     const map = originalUpdate(id, changes);
     if (!hydrating && user?.uid) {
-      saveRecord(user, "maps", id, map).catch(error =>
-        notify(error.message || "Falha ao atualizar mapa.", true)
-      );
+      import("../data/store.js").then(({ saveRecord }) =>
+        saveRecord(user, "maps", id, map)
+      ).catch(error => notify(error.message || "Falha ao atualizar mapa.", true));
     }
     return map;
   };
@@ -1027,9 +1024,9 @@ export function mountMaps({ container, user = null }) {
   collection.delete = id => {
     const removed = originalDelete(id);
     if (removed && !hydrating && user?.uid) {
-      deleteRecord(user, "maps", id).catch(error =>
-        notify(error.message || "Falha ao excluir mapa.", true)
-      );
+      import("../data/store.js").then(({ deleteRecord }) =>
+        deleteRecord(user, "maps", id)
+      ).catch(error => notify(error.message || "Falha ao excluir mapa.", true));
     }
     return removed;
   };
@@ -1041,6 +1038,7 @@ export function mountMaps({ container, user = null }) {
       return;
     }
     try {
+      const { listRecords } = await import("../data/store.js");
       const saved = await listRecords(user, "maps");
       if (destroyed) return;
       saved.forEach(record => originalCreate({
@@ -1377,6 +1375,7 @@ export function mountMaps({ container, user = null }) {
     button.disabled = true;
     button.textContent = "Publicando...";
     try {
+      const { publishContent } = await import("../data/sharing.js");
       const shareId = await publishContent(user, "map", "maps", map.id);
       notify(`Mapa publicado na comunidade. Código: ${shareId}`);
       button.textContent = "Publicado";
