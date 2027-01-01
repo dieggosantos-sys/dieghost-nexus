@@ -9,8 +9,7 @@
     "check:js": "node scripts/check-js.js",
     "test": "node --test tests/*.test.js",
     "test:rules": "npx firebase-tools emulators:exec --only firestore,storage --project demo-dieghost-nexus \"node --test --test-concurrency=1 tests/emulator/*.test.js\"",
-    "firebase:deploy": "npx firebase-tools deploy --project dieghost-nexus --only firestore,hosting",
-    "firebase:deploy:paid": "npx firebase-tools deploy --project dieghost-nexus --only firestore,storage,functions,hosting"
+    "firebase:deploy": "npx firebase-tools deploy --project dieghost-nexus --only firestore,hosting"
   },
   "engines": {
     "node": ">=20"
