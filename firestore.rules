@@ -1152,6 +1152,23 @@ service cloud.firestore {
       }
     }
 
+    match /characters/{characterId}/progressionEvents/{eventId} {
+      function eventCharacter() {
+        return get(/databases/$(database)/documents/characters/$(characterId)).data;
+      }
+
+      allow get, list: if signedIn()
+        && (
+          eventCharacter().ownerId == request.auth.uid
+          || (
+            eventCharacter().campaignId is string
+            && hasActiveMembership(eventCharacter().campaignId)
+            && campaignRole(eventCharacter().campaignId) in ['owner', 'gm', 'co_gm']
+          )
+        );
+      allow create, update, delete: if false;
+    }
+
     match /characters/{characterId}/progression/{progressionId} {
       function parentCharacter() {
         return get(/databases/$(database)/documents/characters/$(characterId)).data;
