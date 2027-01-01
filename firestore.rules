@@ -1917,14 +1917,11 @@ service cloud.firestore {
           && request.resource.data.active is bool;
       }
 
-      allow get, list: if signedIn()
-        && hasActiveMembership(resource.data.campaignId)
+      allow get, list: if hasActiveMembership(resource.data.campaignId)
         && (
-          resource.data.get('visibility', 'private') in ['campaign', 'players', 'visible']
-          || (
-            resource.data.get('visibility', 'private') == 'gm'
-            && campaignRole(resource.data.campaignId) in ['owner', 'gm', 'co_gm']
-          )
+          resource.data.visibility != 'gm'
+          || isCampaignOwner(resource.data.campaignId)
+          || campaignRole(resource.data.campaignId) in ['gm', 'co_gm']
         );
       allow create: if signedIn()
         && hasCampaignPermission(request.resource.data.campaignId, 'economy.manage')
