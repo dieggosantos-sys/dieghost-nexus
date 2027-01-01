@@ -20,6 +20,8 @@ const base = () => ({
     visibility: "campaign",
     path: "campaigns/campaign-1/users/gm-1/documents/file_report.pdf",
     size: 1024,
+    contentType: "application/pdf",
+    status: "ready",
     contentType: "application/pdf"
   },
   now: 1000
@@ -64,4 +66,16 @@ test("rejects suspended users, archived campaigns, wrong scopes and unsafe paths
   const unsafe = base();
   unsafe.metadata.path = "campaigns/campaign-1/users/other/../../secret";
   assert.throws(() => validateCampaignFileAccess(unsafe), /Caminho/);
+});
+
+test("pending campaign uploads cannot receive signed download links", () => {
+  const input = base();
+  input.metadata.status = "uploading";
+  assert.throws(() => validateCampaignFileAccess(input), /finalizado/);
+});
+
+test("campaign file access rejects malformed uploader identifiers", () => {
+  const input = base();
+  input.metadata.uploadedBy = "../other";
+  assert.throws(() => validateCampaignFileAccess(input), /Remetente/);
 });
