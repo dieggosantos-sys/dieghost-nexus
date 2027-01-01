@@ -80,6 +80,15 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 - As telas Mapas, Tokens e Tabuleiro usam o adaptador de sincronização; até a configuração do Firebase, os dados locais continuam disponíveis.
 - A exclusão de conteúdo compartilhado e a troca de permissões são verificadas pelas regras Firestore, não apenas pela interface.
 
+## Catálogo comunitário
+- Publicação de modelos reutilizáveis para regras, fichas, mapas, dados, tabelas aleatórias, NPCs, criaturas, itens e campanhas.
+- Busca por título, descrição, autor e tags, com filtro por categoria.
+- Importação de JSON com validação, sanitização de chaves e limite de 1 MB antes da publicação.
+- Avaliações por usuário único, registradas por Cloud Function com agregados calculados em transação.
+- Contagem de downloads atualizada no servidor e denúncias privadas para revisão.
+- Modelos públicos e não listados; registros ocultos não aparecem no catálogo.
+- O payload é exportado como JSON para que cada módulo possa importar conforme seu próprio esquema.
+
 ## Perfil e preferências
 - Perfil individual com nome de exibição, biografia e imagem externa por HTTPS.
 - Preferências de tema escuro/claro/sistema, densidade de interface, estilo de dados e idioma.
