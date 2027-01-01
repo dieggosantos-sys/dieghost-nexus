@@ -153,6 +153,7 @@ export function mountCampaignRolls({container,user}={}){
    renderPresets();
   },error=>notify(error.message||"Não foi possível carregar dados personalizados.","error")));
   $("#dnRollVisibility").disabled=!isManager(campaign);
+  $("#dnRollButton").disabled=campaign.membershipRole==="spectator";
   if(!isManager(campaign))$("#dnRollVisibility").value="campaign";
   renderPresets();
  }
@@ -184,7 +185,7 @@ export function mountCampaignRolls({container,user}={}){
    });
    notify(`${response.data.formula}: ${response.data.faces.join(", ")} = ${response.data.total}`,"success");
   }catch(error){notify(error.message||"Falha ao rolar os dados.","error");}
-  finally{busy=false;$("#dnRollButton").disabled=false;}
+  finally{busy=false;$("#dnRollButton").disabled=campaign?.membershipRole==="spectator";}
  }
  const onCampaignChange=()=>{campaign=campaigns.find(item=>item.id===$("#dnRollCampaign").value)||null;listen();};
  const onPreset=event=>{
