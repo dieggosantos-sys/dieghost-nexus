@@ -1048,9 +1048,20 @@ export function mountCombat({ container, user }) {
 
   async function handleWorkspaceClick(event) {
     const button=event.target.closest("button");
-    if(!button||!selectedCombat)return;
+    if(!button)return;
     const {roll,remove,energy,removeStatus, status, act}=button.dataset;
-    if(roll) await mutateSelected(combat=>rollInitiative(combat,roll),"Iniciativa definida.");
+
+    if(act==="close"){
+      selectedCombat=null;
+      render();
+      return;
+    }
+    if(!selectedCombat)return;
+    if(act==="roll-all") await mutateSelected(rollAllInitiatives,"Iniciativas definidas.");
+    else if(act==="start") await mutateSelected(startCombat,"Combate iniciado.");
+    else if(act==="next") await mutateSelected(nextTurn,"Próximo turno iniciado.");
+    else if(act==="finish") await mutateSelected(finishCombat,"Combate finalizado.");
+    else if(roll) await mutateSelected(combat=>rollInitiative(combat,roll),"Iniciativa definida.");
     else if(remove){
       await mutateSelected(combat=>removeParticipant(combat,remove),"Participante removido.");
     }else if(energy){
