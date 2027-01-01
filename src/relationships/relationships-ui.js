@@ -68,7 +68,7 @@ const CSS = `
 .dn-r-meter strong{display:block;margin-top:3px;font-size:12px}
 .dn-r-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
 .dn-r-empty{padding:22px;border:1px dashed #ffffff24;border-radius:10px;color:#a5a2bb;text-align:center;font-size:12px;line-height:1.7}
-.dn-r-filter{display:grid;grid-template-columns:1fr 180px;gap:8px;margin-bottom:12px}
+.dn-r-filter{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 180px;gap:8px;margin-bottom:12px}
 .dn-r-dirty{color:#ffd38a;font-size:10px;font-weight:800}
 @media(max-width:620px){.dn-r-grid,.dn-r-filter{grid-template-columns:1fr}.dn-r-field.full{grid-column:auto}.dn-r-meters{grid-template-columns:repeat(2,1fr)}}
 `;
@@ -104,6 +104,7 @@ export function mountRelationshipsUI({ container, user } = {}) {
   let message = "";
   let messageType = "";
   let queryText = "";
+  let entityId = "";
   let direction = "both";
   let currentLoad = 0;
 
@@ -124,19 +125,16 @@ export function mountRelationshipsUI({ container, user } = {}) {
 
   function filteredRelations() {
     const term = queryText.trim().toLocaleLowerCase("pt-BR");
+    const target = entityId.trim();
     return network.relationships.filter(relation => {
-      if (direction === "outgoing" && relation.fromId === "") return false;
-      if (direction === "incoming" && relation.toId === "") return false;
+      if (target && direction === "outgoing" && relation.fromId !== target) return false;
+      if (target && direction === "incoming" && relation.toId !== target) return false;
       if (!term) return true;
       return [
         relation.fromName, relation.toName,
         relation.fromId, relation.toId,
         relation.label, relation.notes, relation.type
       ].join(" ").toLocaleLowerCase("pt-BR").includes(term);
-    }).filter(relation => {
-      if (direction === "outgoing") return Boolean(relation.fromId);
-      if (direction === "incoming") return Boolean(relation.toId);
-      return true;
     }).sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
@@ -234,10 +232,11 @@ export function mountRelationshipsUI({ container, user } = {}) {
           <div class="dn-r-summary"><h3>Vínculos (${visible.length})</h3></div>
           <div class="dn-r-filter">
             <input id="dnRelationshipSearch" type="search" placeholder="Buscar nome, ID, tipo ou observação..." value="${escapeHTML(queryText)}">
+            <input id="dnRelationshipEntity" type="search" placeholder="ID para filtrar direção..." value="${escapeHTML(entityId)}">
             <select id="dnRelationshipDirection">
               <option value="both" ${direction === "both" ? "selected" : ""}>Todas as direções</option>
-              <option value="outgoing" ${direction === "outgoing" ? "selected" : ""}>Saindo de alguém</option>
-              <option value="incoming" ${direction === "incoming" ? "selected" : ""}>Chegando a alguém</option>
+              <option value="outgoing" ${direction === "outgoing" ? "selected" : ""}>Origem = ID</option>
+              <option value="incoming" ${direction === "incoming" ? "selected" : ""}>Destino = ID</option>
             </select>
           </div>
           <div class="dn-r-cards">
@@ -343,13 +342,25 @@ export function mountRelationshipsUI({ container, user } = {}) {
     try {
       const payload = {
         ...data,
+        id: editingId || undefined,
         trust: Number(data.trust || 0),
         affection: Number(data.affection || 0),
         fear: Number(data.fear || 0),
         respect: Number(data.respect || 0),
         publicKnowledge: form.elements.publicKnowledge.checked
       };
-      network = setRelationship(network, payload);
+      const previous = editingId
+        ? network.relationships.find(item => item.id === editingId)
+        : null;
+      let base = network;
+      if (previous && (
+        previous.fromId !== payload.fromId ||
+        previous.toId !== payload.toId ||
+        previous.type !== payload.type
+      )) {
+        base = removeRelationship(network, editingId);
+      }
+      network = setRelationship(base, payload);
       editingId = "";
       markChanged();
     } catch (error) {
@@ -404,6 +415,18 @@ export function mountRelationshipsUI({ container, user } = {}) {
       const input = $("#dnRelationshipSearch");
       input?.focus();
       input?.setSelectionRange(queryText.length, queryText.length);
+    } else if (event.target?.id === "dnRelationshipEntity") {
+      entityId = event.target.value;
+      render();
+      const input = $("#dnRelationshipEntity");
+      input?.focus();
+      input?.setSelectionRange(entityId.length, entityId.length);
+    }
+  }
+
+  function onChange(event) {
+    if (event.target?.id === "dnRelationshipCampaign") {
+      onCampaignChange(event);
     } else if (event.target?.id === "dnRelationshipDirection") {
       direction = event.target.value;
       render();
@@ -435,10 +458,7 @@ export function mountRelationshipsUI({ container, user } = {}) {
   container.addEventListener("submit", onSubmit);
   container.addEventListener("click", onClick);
   container.addEventListener("input", onInput);
-  container.addEventListener("change", event => {
-    if (event.target?.id === "dnRelationshipCampaign") onCampaignChange(event);
-    else if (event.target?.id === "dnRelationshipDirection") onInput(event);
-  });
+  container.addEventListener("change", onChange);
   render();
   initialize();
 
@@ -452,6 +472,7 @@ export function mountRelationshipsUI({ container, user } = {}) {
       container.removeEventListener("submit", onSubmit);
       container.removeEventListener("click", onClick);
       container.removeEventListener("input", onInput);
+      container.removeEventListener("change", onChange);
       container.replaceChildren();
     }
   };
