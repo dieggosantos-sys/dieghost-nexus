@@ -1,4 +1,4 @@
-import { app, db, firebaseConfigReady } from "../firebase/config.js";
+import { app, db, firebaseConfigReady, CLOUD_FUNCTIONS_ENABLED } from "../firebase/config.js";
 import { listCampaignsForUser } from "../campaigns/campaign-firestore.js";
 import {
   addDoc,
@@ -73,7 +73,7 @@ function parseJSON(selector,label){
 export function mountMarket({container,user,section=""}={}){
  if(!(container instanceof HTMLElement)||!user?.uid)throw new Error("Mercado: container ou usuário inválido.");
  injectStyles();
- const functions=firebaseConfigReady?getFunctions(app,"us-central1"):null;
+ const functions=firebaseConfigReady && CLOUD_FUNCTIONS_ENABLED ? getFunctions(app,"us-central1") : null;
  const purchaseCall=functions?httpsCallable(functions,"purchaseShopItem"):null;
  const createTradeCall=functions?httpsCallable(functions,"createPlayerTradeOffer"):null;
  const respondTradeCall=functions?httpsCallable(functions,"respondToPlayerTradeOffer"):null;
@@ -86,7 +86,7 @@ export function mountMarket({container,user,section=""}={}){
  let listeners=[],destroyed=false,busy=false;
  container.innerHTML=`
  <section class="dn-market">
-  <header><h2>Economia e mercado</h2><p class="dn-market-muted">Lojas de campanha, estoque, barganha, carteiras pessoais e trocas entre jogadores. Compras e transferências passam por operações transacionais no servidor.</p></header>
+  <header><h2>Economia e mercado</h2><p class="dn-market-muted">No plano gratuito, você pode consultar e organizar lojas. Compras, alterações de carteiras, trocas e leilões ficam bloqueados porque exigem transações confiáveis no servidor.</p></header>
   <section class="dn-market-panel"><label>Campanha<select id="dnMarketCampaign"><option>Carregando...</option></select></label><div id="dnMarketStatus" class="dn-market-muted" style="margin-top:8px">Sincronizando...</div></section>
   <section class="dn-market-panel">
    <h3>Minha carteira</h3>
@@ -319,7 +319,8 @@ export function mountMarket({container,user,section=""}={}){
   finally{setBusy(false);}
  }
  async function buy(shopId,itemId){
-  if(busy||!purchaseCall)return;
+  if(busy)return;
+  if(!purchaseCall){notify("Compras estão desativadas no modo gratuito: a confirmação segura de saldo e estoque exige Cloud Functions.", "error");return;}
   const quantity=Number(window.prompt("Quantidade:", "1"));
   if(!Number.isSafeInteger(quantity)||quantity<1)return;
   const shop=shops.find(item=>item.id===shopId);
@@ -360,7 +361,8 @@ export function mountMarket({container,user,section=""}={}){
   finally{setBusy(false);}
  }
  async function adjustWallet(){
-  if(busy||!adjustCall||!manager(campaign))return;
+  if(busy||!manager(campaign))return;
+  if(!adjustCall){notify("Alterações de saldo exigem Cloud Functions e estão desativadas no modo gratuito.", "error");return;}
   setBusy(true);
   try{
    const response=await adjustCall({
@@ -375,7 +377,8 @@ export function mountMarket({container,user,section=""}={}){
   finally{setBusy(false);}
  }
  async function createTrade(){
-  if(busy||!createTradeCall||!campaign)return;
+  if(busy||!campaign)return;
+  if(!createTradeCall){tradeMessage("Trocas entre jogadores exigem validação transacional no servidor e estão desativadas no modo gratuito.", "error");return;}
   setBusy(true);
   try{
    const hours=Number($("#marketTradeHours").value);
@@ -395,7 +398,8 @@ export function mountMarket({container,user,section=""}={}){
   finally{setBusy(false);}
  }
  async function createAuctionAction(){
-  if(busy||!createAuctionCall||!campaign)return;
+  if(busy||!campaign)return;
+  if(!createAuctionCall){notify("Leilões exigem Cloud Functions e estão desativados no modo gratuito.", "error");return;}
   setBusy(true);
   try{
    const hours=Number($("#marketAuctionHours").value);
@@ -417,6 +421,7 @@ export function mountMarket({container,user,section=""}={}){
  }
  async function auctionAction(button){
   if(busy)return;
+  if(!placeBidCall||!settleAuctionCall){notify("Lances e liquidação de leilões exigem Cloud Functions e estão desativados no modo gratuito.", "error");return;}
   const auction=auctions.find(item=>item.id===button.dataset.id);
   if(!auction)return;
   setBusy(true);
@@ -439,7 +444,8 @@ export function mountMarket({container,user,section=""}={}){
   finally{setBusy(false);}
  }
  async function respondTrade(button){
-  if(busy||!respondTradeCall)return;
+  if(busy)return;
+  if(!respondTradeCall){tradeMessage("Aceitar ou recusar trocas exige Cloud Functions e está desativado no modo gratuito.", "error");return;}
   setBusy(true);
   try{
    const response=await respondTradeCall({offerId:button.dataset.id,action:button.dataset.tradeAction});
