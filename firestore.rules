@@ -641,27 +641,71 @@ service cloud.firestore {
       }
 
       match /messages/{messageId} {
-        allow get, list: if hasActiveMembership(campaignId)
+        function readableCampaignMessage(data) {
+          return hasActiveMembership(campaignId)
+            && data.campaignId == campaignId
+            && (
+              (
+                data.visibility == 'campaign'
+                && (
+                  data.get('senderId', null) is string
+                  || data.get('userId', null) is string
+                )
+              )
+              || (
+                data.visibility == 'gm'
+                && data.get('userId', null) is string
+                && campaignRole(campaignId) in ['owner', 'gm', 'co_gm']
+              )
+            );
+        }
+
+        allow get, list: if readableCampaignMessage(resource.data)
           && hasCampaignPermission(campaignId, 'chat.read');
 
+        // Current dashboard chat schema.
         allow create: if hasActiveMembership(campaignId)
           && hasCampaignPermission(campaignId, 'chat.send')
+          && request.resource.data.keys().hasOnly([
+            'campaignId', 'senderId', 'body', 'type', 'notation',
+            'roll', 'visibility', 'createdAt'
+          ])
           && request.resource.data.campaignId == campaignId
           && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.visibility == 'campaign'
           && request.resource.data.body is string
           && request.resource.data.body.size() >= 1
           && request.resource.data.body.size() <= 4000
           && request.resource.data.type in ['text', 'roll']
-          && request.resource.data.createdAt == request.time
+          && request.resource.data.createdAt == request.time;
+
+        // Legacy channel chat remains supported with explicit audience checks.
+        allow create: if hasActiveMembership(campaignId)
+          && hasCampaignPermission(campaignId, 'chat.send')
           && request.resource.data.keys().hasOnly([
-            'campaignId', 'senderId', 'body', 'type', 'notation',
-            'roll', 'createdAt'
-          ]);
+            'campaignId', 'ownerId', 'userId', 'displayName', 'channel',
+            'visibility', 'type', 'text', 'createdAt'
+          ])
+          && request.resource.data.campaignId == campaignId
+          && request.resource.data.ownerId == campaignOwnerId(campaignId)
+          && request.resource.data.userId == request.auth.uid
+          && request.resource.data.displayName is string
+          && request.resource.data.displayName.size() <= 80
+          && request.resource.data.channel in ['general', 'in-character', 'ooc']
+          && request.resource.data.visibility in ['campaign', 'gm']
+          && (
+            request.resource.data.visibility == 'campaign'
+            || campaignRole(campaignId) in ['owner', 'gm', 'co_gm']
+          )
+          && request.resource.data.type == 'text'
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 1
+          && request.resource.data.text.size() <= 2000
+          && request.resource.data.createdAt == request.time;
 
         allow update, delete: if hasActiveMembership(campaignId)
           && hasCampaignPermission(campaignId, 'chat.moderate');
       }
-
       match /privateChats/{threadId} {
         allow get, list: if hasActiveMembership(campaignId)
           && resource.data.participants is list
