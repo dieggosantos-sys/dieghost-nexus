@@ -52,3 +52,13 @@ test("combat engine emits live automation events for lifecycle and participant c
   assert.match(combat, /character: participant \|\| \{\}/);
   assert.match(combat, /inventory: participant\?\.inventory/);
 });
+
+test("combat persistence identifies the creator and uses private or GM campaign visibility", () => {
+  assert.match(combat, /visibility: cleanText\(data\.campaignId, 150\) \? "gm" : "private"/);
+  assert.match(combat, /ownerId: userId,\s*createdBy: userId/);
+  assert.match(combat, /collection\(db, COLLECTION\)/);
+  const rules = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
+  assert.match(rules, /match \/combatSessions\/{combatId}/);
+  assert.match(rules, /hasCampaignPermission\(request\.resource\.data\.campaignId, 'combat\.manage'\)/);
+  assert.match(rules, /data\.visibility in \['private', 'gm'\]/);
+});
