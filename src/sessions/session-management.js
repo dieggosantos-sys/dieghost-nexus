@@ -97,6 +97,7 @@ export function mountSessions({container,user}={}){
     <button id="sessionExport" type="button">Exportar diário JSON</button>
    </header>
    <div id="dnSessionAttendance" style="margin-top:12px"></div>
+   <div id="dnSessionAddAttendee" style="margin-top:10px"></div>
    <div id="dnSessionEvents" style="margin-top:14px"></div>
    <div id="dnSessionEventForm" style="margin-top:15px;padding-top:13px;border-top:1px solid #ffffff16">
     <h4 style="font-size:12px;margin:0 0 9px">Registrar acontecimento</h4>
@@ -152,6 +153,11 @@ export function mountSessions({container,user}={}){
      <span class="dn-sessions-muted">${escapeHTML(person.userId)} · ${escapeHTML(person.status)}</span>
      ${isManager(campaign)?`<select data-attendance-user="${escapeHTML(person.userId)}" aria-label="Presença de ${escapeHTML(person.userId)}"><option value="invited" ${person.status==="invited"?"selected":""}>Convidado</option><option value="present" ${person.status==="present"?"selected":""}>Presente</option><option value="late" ${person.status==="late"?"selected":""}>Atrasado</option><option value="absent" ${person.status==="absent"?"selected":""}>Ausente</option></select>`:""}
     </div>`).join(""):'<p class="dn-sessions-muted">Nenhum participante registrado.</p>');
+  $("#dnSessionAddAttendee").innerHTML=isManager(campaign)?`
+   <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">
+    <label style="flex:1;min-width:180px">ID do participante<input id="sessionAttendeeId" maxlength="128" placeholder="UID da conta"></label>
+    <button id="sessionAddAttendeeButton" type="button">Adicionar convidado</button>
+   </div>`:"";
   $("#dnSessionEventForm").hidden=!isManager(campaign);
   $("#sessionEventVisibility").disabled=!isManager(campaign);
   $("#dnSessionEvents").innerHTML='<h4 style="font-size:12px;margin:0 0 8px">Diário da sessão</h4>'+
@@ -256,6 +262,31 @@ export function mountSessions({container,user}={}){
   }catch(error){notify(error.message||"Não foi possível alterar a sessão.","error");}
   finally{busy=false;}
  }
+ async function addAttendee(){
+  if(!selected||busy||!isManager(campaign))return;
+  const field=$("#sessionAttendeeId");
+  const userId=field.value.trim();
+  if(!userId){notify("Informe o ID da conta que será convidada.","error");return;}
+  busy=true;
+  try{
+   if(firebaseConfigReady){
+    const reference=doc(db,"campaignSessions",selected.id);
+    await runTransaction(db,async transaction=>{
+     const snapshot=await transaction.get(reference);
+     if(!snapshot.exists())throw new Error("Sessão não encontrada.");
+     const updated=setAttendance({...snapshot.data(),id:snapshot.id},userId,"invited",{
+      canManage:true,now:serverTimestamp()
+     });
+     transaction.update(reference,{attendees:updated.attendees,updatedAt:serverTimestamp()});
+    });
+   }else{
+    selected=setAttendance(selected,userId,"invited",{canManage:true,now:new Date().toISOString()});
+   }
+   field.value="";
+   notify("Participante adicionado à sessão.","success");
+  }catch(error){notify(error.message||"Não foi possível adicionar o participante.","error");}
+  finally{busy=false;}
+ }
  async function attendance(userId,status){
   if(!selected||busy||!isManager(campaign))return;
   busy=true;
@@ -317,12 +348,16 @@ export function mountSessions({container,user}={}){
   const select=event.target.closest("select[data-attendance-user]");
   if(select&&container.contains(select))void attendance(select.dataset.attendanceUser,select.value);
  };
+ const onAddAttendee=event=>{
+  if(event.target.closest("#sessionAddAttendeeButton"))void addAttendee();
+ };
  $("#dnSessionsCampaign").addEventListener("change",onCampaignChange);
  $("#sessionCreate").addEventListener("click",create);
  $("#sessionEventCreate").addEventListener("click",addEvent);
  $("#sessionExport").addEventListener("click",exportJournal);
  container.addEventListener("click",handleClick);
  container.addEventListener("change",onAttendanceChange);
+ container.addEventListener("click",onAddAttendee);
  initialize();
 
  return {
@@ -336,6 +371,7 @@ export function mountSessions({container,user}={}){
    $("#sessionExport")?.removeEventListener("click",exportJournal);
    container.removeEventListener("click",handleClick);
    container.removeEventListener("change",onAttendanceChange);
+   container.removeEventListener("click",onAddAttendee);
    container.replaceChildren();
   }
  };
