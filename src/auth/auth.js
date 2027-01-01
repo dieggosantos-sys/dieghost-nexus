@@ -6,10 +6,19 @@ import {
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 
-import { auth } from "../firebase/config.js";
+import { auth, firebaseConfigReady } from "../firebase/config.js";
+
+function requireFirebaseConfiguration() {
+  if (!firebaseConfigReady) {
+    throw new Error(
+      "O Firebase ainda não está configurado. Preencha messagingSenderId e appId em src/firebase/config.js."
+    );
+  }
+}
 
 // Cadastro de novos jogadores
 export function registerUser(email, password) {
+  requireFirebaseConfiguration();
   return createUserWithEmailAndPassword(
     auth,
     email,
@@ -19,6 +28,7 @@ export function registerUser(email, password) {
 
 // Login
 export function loginUser(email, password) {
+  requireFirebaseConfiguration();
   return signInWithEmailAndPassword(
     auth,
     email,
@@ -28,10 +38,15 @@ export function loginUser(email, password) {
 
 // Logout
 export function logoutUser() {
+  requireFirebaseConfiguration();
   return signOut(auth);
 }
 
 // Observar alterações na autenticação
 export function observeAuthState(callback) {
+  if (!firebaseConfigReady) {
+    callback(null);
+    return () => {};
+  }
   return onAuthStateChanged(auth, callback);
 }
