@@ -35,7 +35,7 @@ test("weighted campaign die uses a server-injected random source and applies mod
  assert.equal(result.rawTotal,20);
  assert.equal(result.total,23);
  assert.equal(result.details[0].effect,"Gain a bonus.");
- assert.equal(result.formula,"2×Fortune Die");
+ assert.equal(result.formula,"2×Fortune Die+3");
 });
 
 test("standard dice preserve ordinary uniform ranges and d20 critical counters",()=>{
