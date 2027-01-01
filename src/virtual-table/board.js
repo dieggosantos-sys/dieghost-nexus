@@ -812,6 +812,12 @@ export function mountBoard({ container, user } = {}) {
         if (destroyed) break;
         const isManager = ["owner", "gm", "co_gm"].includes(campaign.membershipRole);
         try {
+          const participants = await campaignApi.listCampaignParticipants(campaign.id, user.uid);
+          campaignParticipantsById.set(campaign.id, participants);
+        } catch (error) {
+          console.warn("Tabuleiro: não foi possível carregar os participantes para o Fog of War.", campaign.id, error);
+        }
+        try {
           const mapSync = await connectCampaignCollection({
             collectionName: "maps",
             campaignId: campaign.id,
