@@ -22,6 +22,15 @@ test("default deployment targets Firestore and Hosting only", () => {
   assert.match(pkg.scripts["firebase:deploy:paid"], /firestore,storage,functions,hosting/);
 });
 
+test("JavaScript validation uses a cross-platform Node.js script", () => {
+  const pkg = JSON.parse(read("../package.json"));
+  const checker = read("../scripts/check-js.js");
+  assert.equal(pkg.scripts["check:js"], "node scripts/check-js.js");
+  assert.match(checker, /node:child_process/);
+  assert.match(checker, /process\.execPath/);
+  assert.doesNotMatch(pkg.scripts["check:js"], /find .*xargs/);
+});
+
 test("Firebase Hosting serves the unbundled app and ignores development files", () => {
   const config = JSON.parse(read("../firebase.json"));
   assert.equal(config.hosting.public, ".");
