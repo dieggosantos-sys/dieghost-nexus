@@ -35,11 +35,12 @@ export function mountInventory({container,user}={}){
       '<div class="dn-e-capacity"><strong>'+esc(current.name)+'</strong>'+(character?'<span class="dn-e-muted"> · '+esc(character.name)+'</span>':"")+'<p class="dn-e-muted">'+capacity.currentWeight.toFixed(2)+' / '+(capacity.maxWeight==null?"Sem limite":capacity.maxWeight+" unidades de peso")+'</p>'+(capacity.maxWeight!=null?'<div class="dn-e-bar"><span style="width:'+pct+'%"></span></div>':"")+'</div>'+
       '<form class="dn-e-form" id="dnInventoryItemForm"><h3>Adicionar item</h3><div class="dn-e-grid"><div class="dn-e-field"><label>Identificador do item *</label><input name="itemId" required maxlength="160" placeholder="potion_healing"></div><div class="dn-e-field"><label>Nome *</label><input name="name" required maxlength="140" placeholder="Poção de cura"></div><div class="dn-e-field"><label>Quantidade</label><input name="quantity" type="number" min="1" step="1" value="1"></div><div class="dn-e-field"><label>Peso por unidade</label><input name="weight" type="number" min="0" step="any" value="0"></div><div class="dn-e-field"><label>Máximo por pilha</label><input name="maxStack" type="number" min="1" step="1" value="99"></div><div class="dn-e-field"><label>Empilhável</label><select name="stackable"><option value="true">Sim</option><option value="false">Não</option></select></div></div><div class="dn-e-actions"><button class="dn-e-btn dn-e-primary" type="submit">Adicionar ao inventário</button></div></form>'+
       '<div class="dn-e-head"><h3>Itens ('+current.items.length+' pilhas)</h3></div>'+
-      (current.items.length?'<div class="dn-e-list">'+current.items.map(item=>'<article class="dn-e-card"><h3>'+esc(item.name)+'</h3><p>'+item.quantity+' unidade(s) · '+(item.weight*item.quantity).toFixed(2)+' peso total</p><p>ID: '+esc(item.itemId)+'</p><div class="dn-e-actions"><button class="dn-e-btn" data-remove="'+esc(item.itemId)+'">Remover 1</button></div></article>').join("")+'</div>':'<div class="dn-e-empty">Inventário vazio.</div>')+
+      (current.items.length?'<div class="dn-e-list">'+current.items.map(item=>'<article class="dn-e-card"><h3>'+esc(item.name)+'</h3><p>'+item.quantity+' unidade(s) · '+(item.weight*item.quantity).toFixed(2)+' peso total</p><p>ID: '+esc(item.itemId)+'</p><div class="dn-e-actions"><button class="dn-e-btn dn-e-primary" data-use="'+esc(item.itemId)+'">Usar 1</button><button class="dn-e-btn" data-remove="'+esc(item.itemId)+'">Remover 1</button></div></article>').join("")+'</div>':'<div class="dn-e-empty">Inventário vazio.</div>')+
       '<form class="dn-e-form" id="dnInventoryCurrencyForm"><h3>Moedas e recursos</h3><div class="dn-e-grid"><div class="dn-e-field"><label>Moeda</label><input name="currency" required placeholder="gold"></div><div class="dn-e-field"><label>Variação (use negativo para gastar)</label><input name="amount" type="number" step="any" required></div></div><div class="dn-e-actions"><button class="dn-e-btn dn-e-primary" type="submit">Atualizar saldo</button></div><p class="dn-e-muted">Saldos: '+esc(Object.entries(current.currency).map(([key,value])=>key+": "+value).join(" · ")||"Nenhuma moeda registrada")+'</p></form>';
     $("#dnInventorySelect").onchange=event=>selectInventory(event.target.value);
     $("#dnInventoryItemForm").onsubmit=addItem;
     $("#dnInventoryCurrencyForm").onsubmit=changeCurrency;
+    root.querySelectorAll("[data-use]").forEach(button=>button.onclick=()=>useItem(button.dataset.use));
     root.querySelectorAll("[data-remove]").forEach(button=>button.onclick=()=>removeItem(button.dataset.remove));
   }
   async function persist(next){
@@ -78,6 +79,27 @@ export function mountInventory({container,user}={}){
         }
       });
       await persist(next);notify("Item adicionado.");
+    }catch(error){notify(error.message,true);}
+  }
+  async function useItem(itemId){
+    const item=current?.items?.find(entry=>entry.itemId===itemId);
+    if(!item){notify("Item não encontrado.",true);return;}
+    try{
+      const next=removeInventoryItem(current,itemId,1);
+      emitAutomationEvent("item_used",{
+        campaignId:characters.find(entry=>entry.id===next.characterId)?.campaignId||null,
+        characterId:next.characterId||null,
+        state:{inventory:next},
+        event:{
+          itemId:item.itemId,
+          itemName:item.name,
+          quantity:1,
+          remainingQuantity:Math.max(0,Number(item.quantity||0)-1),
+          inventoryId:next.id
+        }
+      });
+      await persist(next);
+      notify("Item utilizado e uma unidade consumida.");
     }catch(error){notify(error.message,true);}
   }
   async function removeItem(itemId){try{await persist(removeInventoryItem(current,itemId,1));notify("Uma unidade removida.");}catch(error){notify(error.message,true);}}
