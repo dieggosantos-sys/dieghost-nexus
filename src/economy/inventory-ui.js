@@ -17,10 +17,62 @@ const CSS = ".dn-economy{color:#f5f3ff}.dn-economy *{box-sizing:border-box}.dn-e
 
 function styles(){if(document.getElementById("dn-economy-style"))return;const style=document.createElement("style");style.id="dn-economy-style";style.textContent=CSS;document.head.append(style);}
 
+const AUTOMATION_PROFILE_FIELDS = [
+  "level", "xp", "totalXP", "rank", "attributes", "rewards",
+  "milestones", "health", "maxHealth", "energy", "maxEnergy",
+  "statuses", "history", "config"
+];
+
+function cloneAutomationProfile(profile) {
+  return {
+    ...profile,
+    attributes: { ...(profile.attributes || {}) },
+    rewards: [...(profile.rewards || [])],
+    milestones: [...(profile.milestones || [])],
+    statuses: [...(profile.statuses || [])],
+    history: [...(profile.history || [])],
+    config: {
+      ...(profile.config || {}),
+      ranks: [...(profile.config?.ranks || [])]
+    }
+  };
+}
+
+async function persistAutomationProfile(profile, changedProfile) {
+  if (!profile?.id || !changedProfile) return null;
+  const payload = Object.fromEntries(
+    AUTOMATION_PROFILE_FIELDS
+      .filter(field => changedProfile[field] !== undefined)
+      .map(field => [field, changedProfile[field]])
+  );
+  if (!Object.keys(payload).length) return null;
+  await updateDoc(doc(db, "progressionProfiles", profile.id), {
+    ...payload,
+    updatedAt: serverTimestamp()
+  });
+  return payload;
+}
+
+function emitInventoryAutomation(trigger, inventory, event, characters, profiles) {
+  const character = characters.find(item => item.id === inventory.characterId) || null;
+  const profile = profiles.find(item => item.characterId === inventory.characterId) || null;
+  const state = { inventory };
+  if (profile) state.character = cloneAutomationProfile(profile);
+
+  const detail = emitAutomationEvent(trigger, {
+    campaignId: character?.campaignId || profile?.campaignId || null,
+    characterId: inventory.characterId || null,
+    state,
+    event: { ...event, inventoryId: inventory.id }
+  });
+
+  return { detail, profile };
+}
+
 export function mountInventory({container,user}={}){
   if(!(container instanceof HTMLElement)||!user?.uid)throw new Error("Inventário: usuário inválido.");
   styles();
-  let inventories=[],characters=[],selectedId="",current=null,busy=false,destroyed=false;
+  let inventories=[],characters=[],progressionProfiles=[],selectedId="",current=null,busy=false,destroyed=false;
   const $=selector=>container.querySelector(selector);
   container.innerHTML='<section class="dn-economy"><header class="dn-e-head"><div><h2>Inventário</h2><p class="dn-e-muted">Gerencie pilhas, peso, capacidade e moedas dos personagens.</p></div><button class="dn-e-btn dn-e-primary" data-act="create">＋ Novo inventário</button></header><div id="dnInventoryMessage" class="dn-e-message"></div><div id="dnInventoryRoot"></div></section>';
   function notify(message,error=false){const target=$("#dnInventoryMessage");if(target){target.textContent=message;target.className="dn-e-message"+(error?" error":"");}}
@@ -33,9 +85,9 @@ export function mountInventory({container,user}={}){
     const character=characters.find(item=>item.id===current.characterId);
     root.innerHTML='<div class="dn-e-field"><label for="dnInventorySelect">Inventário</label><select id="dnInventorySelect">'+inventories.map(item=>'<option value="'+esc(item.id)+'" '+(item.id===selectedId?"selected":"")+'>'+esc(item.name)+(item.characterId?" · "+esc(characters.find(c=>c.id===item.characterId)?.name||"Personagem"):"")+'</option>').join("")+'</select></div>'+
       '<div class="dn-e-capacity"><strong>'+esc(current.name)+'</strong>'+(character?'<span class="dn-e-muted"> · '+esc(character.name)+'</span>':"")+'<p class="dn-e-muted">'+capacity.currentWeight.toFixed(2)+' / '+(capacity.maxWeight==null?"Sem limite":capacity.maxWeight+" unidades de peso")+'</p>'+(capacity.maxWeight!=null?'<div class="dn-e-bar"><span style="width:'+pct+'%"></span></div>':"")+'</div>'+
-      '<form class="dn-e-form" id="dnInventoryItemForm"><h3>Adicionar item</h3><div class="dn-e-grid"><div class="dn-e-field"><label>Identificador do item *</label><input name="itemId" required maxlength="160" placeholder="potion_healing"></div><div class="dn-e-field"><label>Nome *</label><input name="name" required maxlength="140" placeholder="Poção de cura"></div><div class="dn-e-field"><label>Quantidade</label><input name="quantity" type="number" min="1" step="1" value="1"></div><div class="dn-e-field"><label>Peso por unidade</label><input name="weight" type="number" min="0" step="any" value="0"></div><div class="dn-e-field"><label>Máximo por pilha</label><input name="maxStack" type="number" min="1" step="1" value="99"></div><div class="dn-e-field"><label>Empilhável</label><select name="stackable"><option value="true">Sim</option><option value="false">Não</option></select></div></div><div class="dn-e-actions"><button class="dn-e-btn dn-e-primary" type="submit">Adicionar ao inventário</button></div></form>'+
+      '<form class="dn-e-form" id="dnInventoryItemForm"><h3>Adicionar item</h3><div class="dn-e-grid"><div class="dn-e-field"><label>Identificador do item *</label><input name="itemId" required maxlength="160" placeholder="potion_healing"></div><div class="dn-e-field"><label>Nome *</label><input name="name" required maxlength="140" placeholder="Poção de cura"></div><div class="dn-e-field"><label>Quantidade</label><input name="quantity" type="number" min="1" step="1" value="1"></div><div class="dn-e-field"><label>Peso por unidade</label><input name="weight" type="number" min="0" step="any" value="0"></div><div class="dn-e-field"><label>Máximo por pilha</label><input name="maxStack" type="number" min="1" step="1" value="99"></div><div class="dn-e-field"><label>Empilhável</label><select name="stackable"><option value="true">Sim</option><option value="false">Não</option></select></div><div class="dn-e-field"><label>Consumível</label><select name="consumable"><option value="false">Não</option><option value="true">Sim</option></select></div></div><div class="dn-e-actions"><button class="dn-e-btn dn-e-primary" type="submit">Adicionar ao inventário</button></div></form>'+
       '<div class="dn-e-head"><h3>Itens ('+current.items.length+' pilhas)</h3></div>'+
-      (current.items.length?'<div class="dn-e-list">'+current.items.map(item=>'<article class="dn-e-card"><h3>'+esc(item.name)+'</h3><p>'+item.quantity+' unidade(s) · '+(item.weight*item.quantity).toFixed(2)+' peso total</p><p>ID: '+esc(item.itemId)+'</p><div class="dn-e-actions"><button class="dn-e-btn dn-e-primary" data-use="'+esc(item.itemId)+'">Usar 1</button><button class="dn-e-btn" data-remove="'+esc(item.itemId)+'">Remover 1</button></div></article>').join("")+'</div>':'<div class="dn-e-empty">Inventário vazio.</div>')+
+      (current.items.length?'<div class="dn-e-list">'+current.items.map(item=>'<article class="dn-e-card"><h3>'+esc(item.name)+'</h3><p>'+item.quantity+' unidade(s) · '+(item.weight*item.quantity).toFixed(2)+' peso total</p><p>ID: '+esc(item.itemId)+'</p><div class="dn-e-actions">(item.metadata?.consumable===true?'<button class="dn-e-btn dn-e-primary" data-use="'+esc(item.itemId)+'">Usar 1</button>':'')<button class="dn-e-btn" data-remove="'+esc(item.itemId)+'">Remover 1</button></div></article>').join("")+'</div>':'<div class="dn-e-empty">Inventário vazio.</div>')+
       '<form class="dn-e-form" id="dnInventoryCurrencyForm"><h3>Moedas e recursos</h3><div class="dn-e-grid"><div class="dn-e-field"><label>Moeda</label><input name="currency" required placeholder="gold"></div><div class="dn-e-field"><label>Variação (use negativo para gastar)</label><input name="amount" type="number" step="any" required></div></div><div class="dn-e-actions"><button class="dn-e-btn dn-e-primary" type="submit">Atualizar saldo</button></div><p class="dn-e-muted">Saldos: '+esc(Object.entries(current.currency).map(([key,value])=>key+": "+value).join(" · ")||"Nenhuma moeda registrada")+'</p></form>';
     $("#dnInventorySelect").onchange=event=>selectInventory(event.target.value);
     $("#dnInventoryItemForm").onsubmit=addItem;
@@ -63,43 +115,65 @@ export function mountInventory({container,user}={}){
         quantity:Number(form.elements.quantity.value),
         weight:Number(form.elements.weight.value),
         maxStack:Number(form.elements.maxStack.value),
-        stackable:form.elements.stackable.value==="true"
+        stackable:form.elements.stackable.value==="true",
+        metadata:{consumable:form.elements.consumable.value==="true"}
       };
       const next=addInventoryItem(current,itemInput);
-      const character=characters.find(item=>item.id===next.characterId)||{};
-      emitAutomationEvent("item_acquired",{
-        campaignId:character.campaignId||null,
-        characterId:character.id||null,
-        state:{inventory:next,character},
-        event:{
-          itemId:itemInput.itemId,
-          name:itemInput.name,
-          quantity:itemInput.quantity,
-          inventoryId:next.id
+      const automation=emitInventoryAutomation("item_acquired",next,{
+        itemId:itemInput.itemId,
+        name:itemInput.name,
+        quantity:itemInput.quantity,
+        crafted:false
+      },characters,progressionProfiles);
+      await persist(next);
+      let warning="";
+      try{
+        if(automation.profile){
+          const changes=await persistAutomationProfile(
+            automation.profile,
+            automation.detail.context.state.character
+          );
+          if(changes)progressionProfiles=progressionProfiles.map(item=>
+            item.id===automation.profile.id?{...item,...changes}:item
+          );
         }
-      });
-      await persist(next);notify("Item adicionado.");
+      }catch(error){warning=error.message||"Falha ao salvar a progressão automática.";}
+      notify(warning?"Item adicionado, mas a progressão automática não pôde ser salva: "+warning:"Item adicionado.",Boolean(warning));
     }catch(error){notify(error.message,true);}
   }
   async function useItem(itemId){
     const item=current?.items?.find(entry=>entry.itemId===itemId);
     if(!item){notify("Item não encontrado.",true);return;}
+    if(item.metadata?.consumable!==true){
+      notify("Este item não está marcado como consumível.",true);
+      return;
+    }
     try{
       const next=removeInventoryItem(current,itemId,1);
-      emitAutomationEvent("item_used",{
-        campaignId:characters.find(entry=>entry.id===next.characterId)?.campaignId||null,
-        characterId:next.characterId||null,
-        state:{inventory:next},
-        event:{
-          itemId:item.itemId,
-          itemName:item.name,
-          quantity:1,
-          remainingQuantity:Math.max(0,Number(item.quantity||0)-1),
-          inventoryId:next.id
-        }
-      });
+      const automation=emitInventoryAutomation("item_used",next,{
+        itemId:item.itemId,
+        itemName:item.name,
+        quantity:1,
+        remainingQuantity:Math.max(0,Number(item.quantity||0)-1),
+        used:true
+      },characters,progressionProfiles);
       await persist(next);
-      notify("Item utilizado e uma unidade consumida.");
+      let warning="";
+      try{
+        if(automation.profile){
+          const changes=await persistAutomationProfile(
+            automation.profile,
+            automation.detail.context.state.character
+          );
+          if(changes)progressionProfiles=progressionProfiles.map(entry=>
+            entry.id===automation.profile.id?{...entry,...changes}:entry
+          );
+        }
+      }catch(error){warning=error.message||"Falha ao salvar a progressão automática.";}
+      notify(
+        warning?"Item consumido, mas a progressão automática não pôde ser salva: "+warning:"Item utilizado e uma unidade consumida.",
+        Boolean(warning)
+      );
     }catch(error){notify(error.message,true);}
   }
   async function removeItem(itemId){try{await persist(removeInventoryItem(current,itemId,1));notify("Uma unidade removida.");}catch(error){notify(error.message,true);}}
@@ -122,12 +196,14 @@ export function mountInventory({container,user}={}){
   async function refresh(){
     if(destroyed)return;busy=true;
     try{
-      const [inventorySnapshot,characterSnapshot]=await Promise.all([
+      const [inventorySnapshot,characterSnapshot,progressionSnapshot]=await Promise.all([
         getDocs(query(collection(db,"inventories"),where("ownerId","==",user.uid))),
-        getDocs(query(collection(db,"characters"),where("ownerId","==",user.uid)))
+        getDocs(query(collection(db,"characters"),where("ownerId","==",user.uid))),
+        getDocs(query(collection(db,"progressionProfiles"),where("ownerId","==",user.uid)))
       ]);
       if(destroyed)return;
       characters=characterSnapshot.docs.map(item=>({id:item.id,...item.data()}));
+      progressionProfiles=progressionSnapshot.docs.map(item=>({id:item.id,...item.data()}));
       inventories=inventorySnapshot.docs.map(item=>({...item.data(),id:item.id})).filter(item=>item.ownerId===user.uid);
       if(!selectedId||!inventories.some(item=>item.id===selectedId))selectedId=inventories[0]?.id||"";
       current=inventories.find(item=>item.id===selectedId)||null;
@@ -143,7 +219,7 @@ export function mountInventory({container,user}={}){
 export function mountCrafting({container,user}={}){
   if(!(container instanceof HTMLElement)||!user?.uid)throw new Error("Fabricação: usuário inválido.");
   styles();
-  let recipes=[],inventories=[],selectedInventoryId="",editingId=null,destroyed=false;
+  let recipes=[],inventories=[],progressionProfiles=[],selectedInventoryId="",editingId=null,destroyed=false;
   const $=selector=>container.querySelector(selector);
   container.innerHTML='<section class="dn-economy"><header class="dn-e-head"><div><h2>Oficina de fabricação</h2><p class="dn-e-muted">Crie receitas, confira materiais e fabrique itens usando o inventário selecionado.</p></div><button class="dn-e-btn dn-e-primary" data-act="new">＋ Nova receita</button></header><div id="dnCraftMessage" class="dn-e-message"></div><div id="dnCraftEditor"></div><div class="dn-e-field"><label for="dnCraftInventory">Inventário de destino</label><select id="dnCraftInventory"></select></div><div id="dnCraftList" class="dn-e-list"></div></section>';
   function notify(message,error=false){const target=$("#dnCraftMessage");target.textContent=message;target.className="dn-e-message"+(error?" error":"");}
@@ -160,13 +236,13 @@ export function mountCrafting({container,user}={}){
     editingId=recipe?.id||null;
     const source=recipe||createCraftingRecipe({name:"",ingredients:[],output:{itemId:"",name:"",quantity:1}});
     const ingredients=(source.ingredients||[]).map(item=>item.itemId+" | "+item.quantity).join("\n");
-    $("#dnCraftEditor").innerHTML='<form class="dn-e-form" id="dnCraftForm"><h3>'+(editingId?"Editar receita":"Nova receita")+'</h3><div class="dn-e-grid"><div class="dn-e-field full"><label>Nome *</label><input name="name" required value="'+esc(source.name)+'"></div><div class="dn-e-field"><label>Estação</label><input name="station" value="'+esc(source.station)+'"></div><div class="dn-e-field"><label>Nível mínimo de perícia</label><input name="minimumSkill" type="number" min="0" value="'+source.minimumSkill+'"></div><div class="dn-e-field full"><label>Ingredientes (ID do item | quantidade, um por linha)</label><textarea name="ingredients">'+esc(ingredients)+'</textarea></div><div class="dn-e-field"><label>ID do item produzido</label><input name="outputId" required value="'+esc(source.output?.itemId)+'"></div><div class="dn-e-field"><label>Nome do item produzido</label><input name="outputName" required value="'+esc(source.output?.name)+'"></div><div class="dn-e-field"><label>Quantidade produzida</label><input name="outputQuantity" type="number" min="1" value="'+(source.output?.quantity||1)+'"></div><div class="dn-e-field full"><label>Descrição</label><textarea name="description">'+esc(source.description)+'</textarea></div></div><div class="dn-e-actions"><button class="dn-e-btn dn-e-primary" type="submit">Salvar receita</button><button class="dn-e-btn" type="button" data-cancel>Cancelar</button></div></form>';
+    $("#dnCraftEditor").innerHTML='<form class="dn-e-form" id="dnCraftForm"><h3>'+(editingId?"Editar receita":"Nova receita")+'</h3><div class="dn-e-grid"><div class="dn-e-field full"><label>Nome *</label><input name="name" required value="'+esc(source.name)+'"></div><div class="dn-e-field"><label>Estação</label><input name="station" value="'+esc(source.station)+'"></div><div class="dn-e-field"><label>Nível mínimo de perícia</label><input name="minimumSkill" type="number" min="0" value="'+source.minimumSkill+'"></div><div class="dn-e-field full"><label>Ingredientes (ID do item | quantidade, um por linha)</label><textarea name="ingredients">'+esc(ingredients)+'</textarea></div><div class="dn-e-field"><label>ID do item produzido</label><input name="outputId" required value="'+esc(source.output?.itemId)+'"></div><div class="dn-e-field"><label>Nome do item produzido</label><input name="outputName" required value="'+esc(source.output?.name)+'"></div><div class="dn-e-field"><label>Quantidade produzida</label><input name="outputQuantity" type="number" min="1" value="'+(source.output?.quantity||1)+'"></div><div class="dn-e-field"><label>Resultado é consumível?</label><select name="outputConsumable"><option value="false" '+(source.output?.metadata?.consumable===true?"":"selected")+'>Não</option><option value="true" '+(source.output?.metadata?.consumable===true?"selected":"")+'>Sim</option></select></div><div class="dn-e-field full"><label>Descrição</label><textarea name="description">'+esc(source.description)+'</textarea></div></div><div class="dn-e-actions"><button class="dn-e-btn dn-e-primary" type="submit">Salvar receita</button><button class="dn-e-btn" type="button" data-cancel>Cancelar</button></div></form>';
     const form=$("#dnCraftForm");
     form.querySelector("[data-cancel]").onclick=()=>{editingId=null;$("#dnCraftEditor").innerHTML="";};
     form.onsubmit=async event=>{
       event.preventDefault();
       const ingredients=String(form.elements.ingredients.value).split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>{const parts=line.split("|").map(value=>value.trim());return{itemId:parts[0],quantity:Number(parts[1]||1)};});
-      const recipe=createCraftingRecipe({id:source.id,name:form.elements.name.value,station:form.elements.station.value,minimumSkill:Number(form.elements.minimumSkill.value),ingredients,output:{itemId:form.elements.outputId.value,name:form.elements.outputName.value,quantity:Number(form.elements.outputQuantity.value)},description:form.elements.description.value});
+      const recipe=createCraftingRecipe({id:source.id,name:form.elements.name.value,station:form.elements.station.value,minimumSkill:Number(form.elements.minimumSkill.value),ingredients,output:{itemId:form.elements.outputId.value,name:form.elements.outputName.value,quantity:Number(form.elements.outputQuantity.value),metadata:{consumable:form.elements.outputConsumable.value==="true"}},description:form.elements.description.value});
       const validation=validateCraftingRecipe(recipe);if(!validation.valid){notify(validation.errors.join(" "),true);return;}
       try{
         const data={name:recipe.name,station:recipe.station,minimumSkill:recipe.minimumSkill,ingredients:recipe.ingredients,output:recipe.output,description:recipe.description,ownerId:user.uid,updatedAt:serverTimestamp()};
@@ -185,23 +261,29 @@ export function mountCrafting({container,user}={}){
     try{
       const normalizedInventory=createInventory({...inventory,id:inventory.id});
       const next=craftRecipe(normalizedInventory,recipe,{station,skillLevel});
-      const character=characters.find(item=>item.id===next.characterId)||{};
-      emitAutomationEvent("item_acquired",{
-        campaignId:character.campaignId||null,
-        characterId:character.id||null,
-        state:{inventory:next,character},
-        event:{
-          itemId:recipe.output?.itemId||recipe.output?.id||"",
-          name:recipe.output?.name||"Item fabricado",
-          quantity:recipe.output?.quantity||1,
-          recipeId:recipe.id,
-          inventoryId:next.id,
-          crafted:true
-        }
-      });
+      const automation=emitInventoryAutomation("item_acquired",next,{
+        itemId:recipe.output?.itemId||recipe.output?.id||"",
+        name:recipe.output?.name||"Item fabricado",
+        quantity:recipe.output?.quantity||1,
+        recipeId:recipe.id,
+        crafted:true
+      },characters,progressionProfiles);
       await updateDoc(doc(db,"inventories",inventory.id),{items:next.items,currency:next.currency,updatedAt:serverTimestamp()});
       inventories=inventories.map(item=>item.id===inventory.id?{...next,id:item.id,ownerId:user.uid}:item);
-      render();notify("Item fabricado e materiais consumidos.");
+      let warning="";
+      try{
+        if(automation.profile){
+          const changes=await persistAutomationProfile(
+            automation.profile,
+            automation.detail.context.state.character
+          );
+          if(changes)progressionProfiles=progressionProfiles.map(item=>
+            item.id===automation.profile.id?{...item,...changes}:item
+          );
+        }
+      }catch(error){warning=error.message||"Falha ao salvar a progressão automática.";}
+      render();
+      notify(warning?"Item fabricado, mas a progressão automática não pôde ser salva: "+warning:"Item fabricado e materiais consumidos.",Boolean(warning));
     }catch(error){notify(error.message,true);}
   }
   async function remove(id){
@@ -213,13 +295,15 @@ export function mountCrafting({container,user}={}){
   async function refresh(){
     if(destroyed)return;
     try{
-      const [recipeSnapshot,inventorySnapshot]=await Promise.all([
+      const [recipeSnapshot,inventorySnapshot,progressionSnapshot]=await Promise.all([
         getDocs(query(collection(db,"craftingRecipes"),where("ownerId","==",user.uid))),
-        getDocs(query(collection(db,"inventories"),where("ownerId","==",user.uid)))
+        getDocs(query(collection(db,"inventories"),where("ownerId","==",user.uid))),
+        getDocs(query(collection(db,"progressionProfiles"),where("ownerId","==",user.uid)))
       ]);
       if(destroyed)return;
       recipes=recipeSnapshot.docs.map(item=>({id:item.id,...item.data()})).filter(item=>item.ownerId===user.uid).map(item=>createCraftingRecipe({...item,id:item.id}));
       inventories=inventorySnapshot.docs.map(item=>({...item.data(),id:item.id})).filter(item=>item.ownerId===user.uid);
+      progressionProfiles=progressionSnapshot.docs.map(item=>({id:item.id,...item.data()}));
       if(!selectedInventoryId||!inventories.some(item=>item.id===selectedInventoryId))selectedInventoryId=inventories[0]?.id||"";
       render();
     }catch(error){notify(error.message||"Falha ao carregar receitas.",true);}
