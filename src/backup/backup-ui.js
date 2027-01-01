@@ -426,7 +426,7 @@ export function mountBackupUI({ container, user } = {}) {
             <h2>Backup e restauração</h2>
             <p class="dn-b-muted">Exporte os dados de uma campanha ou restaure um backup em outra campanha que você administra.</p>
           </div>
-          <span class="dn-b-muted">Limite por arquivo: ${Math.round(BACKUP_LIMITS.maxBytes / 1024 / 1024)} MB · ${BACKUP_LIMITS.maxRecords.toLocaleString("pt-BR")} registros</span>
+          <span class="dn-b-muted">Limite do arquivo: ${Math.round(BACKUP_LIMITS.maxBytes / 1024 / 1024)} MB</span>
         </header>
 
         <section class="dn-b-panel">
@@ -595,7 +595,7 @@ export function mountBackupUI({ container, user } = {}) {
         return;
       }
       importedBackup = parsed;
-      setMessage(`Backup válido: ${validation.recordCount} registros.`, "success");
+      setMessage(`Backup válido: ${parsed.summary.recordCount} registros.`, "success");
       render();
     } catch (error) {
       importedBackup = null;
