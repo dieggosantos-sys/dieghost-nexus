@@ -1805,3 +1805,53 @@ test("trade offers can only be read by their two participants or campaign manage
     status: "accepted"
   }));
 });
+
+
+test("auction listings and bids are readable by campaign members but server-managed", async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    const adminDb = context.firestore();
+    await setDoc(doc(adminDb, "auctions", "auction-1"), {
+      id: "auction-1",
+      campaignId: CAMPAIGN_ID,
+      ownerId: "owner-1",
+      sellerId: "player-1",
+      itemId: "relic",
+      itemName: "Ancient Relic",
+      quantity: 1,
+      currency: "gold",
+      startPrice: 100,
+      minimumIncrement: 10,
+      highestBid: 100,
+      highestBidderId: "player-2",
+      bidsCount: 1,
+      endsAt: Date.now() + 3600000,
+      status: "open",
+      visibility: "campaign",
+      createdAt: new Date(),
+      updatedAt: new Date()
+    });
+    await setDoc(doc(adminDb, "auctions", "auction-1", "bids", "bid-1"), {
+      campaignId: CAMPAIGN_ID,
+      auctionId: "auction-1",
+      bidderId: "player-2",
+      amount: 100,
+      currency: "gold",
+      createdAt: new Date()
+    });
+  });
+  const playerDb = dbFor("player-1");
+  await assertSucceeds(getDoc(doc(playerDb, "auctions", "auction-1")));
+  await assertSucceeds(getDoc(doc(playerDb, "auctions", "auction-1", "bids", "bid-1")));
+  await assertFails(getDoc(doc(dbFor("outsider"), "auctions", "auction-1")));
+  await assertFails(updateDoc(doc(playerDb, "auctions", "auction-1"), { highestBid: 999999 }));
+  await assertFails(setDoc(doc(playerDb, "auctions", "forged"), {
+    campaignId: CAMPAIGN_ID,
+    sellerId: "player-1",
+    status: "sold",
+    visibility: "campaign"
+  }));
+  await assertFails(setDoc(doc(playerDb, "auctions", "auction-1", "bids", "fake-bid"), {
+    bidderId: "player-1",
+    amount: 999999
+  }));
+});
