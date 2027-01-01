@@ -29,6 +29,7 @@ const ALLOWED_COLLECTIONS = new Set([
   "characters",
   "systems",
   "rules",
+  "automation",
   "dice",
   "maps",
   "tokens",
