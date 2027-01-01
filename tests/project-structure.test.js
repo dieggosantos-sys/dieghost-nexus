@@ -132,7 +132,7 @@ test("Every dynamic dashboard module exports the configured mount function",()=>
  }
 });
 
-test("Every dashboard destination has a working direct or dynamic mount path",()=>{test("Every dashboard destination has a working direct or dynamic mount path",()=>{
+test("Every dashboard destination has a working direct or dynamic mount path",()=>{
  const dashboard=read("src/dashboard/dashboard.js");
  const navigation=dashboard.match(/const NAVIGATION = \[([\s\S]*?)\n\];/);
  const moduleMap=dashboard.match(/const MODULES = \{([\s\S]*?)\n\};/);
