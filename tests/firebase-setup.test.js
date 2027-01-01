@@ -36,10 +36,7 @@ test("default Firebase deployment targets the project using Spark-safe services 
   const projectId = config.match(/projectId:\s*"([^"]+)"/)?.[1];
   assert.ok(projectId, "Firebase project ID is missing.");
   const deployment = packageJSON.scripts["firebase:deploy"];
-  assert.match(
-    deployment,
-    new RegExp("--project\\s+"+projectId.replace(/[.*+?^${}()|[\\]\\\\]/g,"\\$&"))
-  );
+  assert.ok(deployment.includes("--project " + projectId), "Firebase deploy script targets the wrong project.");
   assert.match(deployment, /--only firestore,hosting/);
   assert.doesNotMatch(deployment, /storage|functions/);
   assert.match(packageJSON.scripts["firebase:deploy:paid"], /firestore,storage,functions,hosting/);
