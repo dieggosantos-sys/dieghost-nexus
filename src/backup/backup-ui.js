@@ -114,9 +114,9 @@ async function readVisibleCollection(name, campaign, user) {
   if (name === "campaignMessages") {
     const snapshot = await getDocs(collection(db, "campaigns", campaign.id, "messages"));
     return snapshot.docs.map(item => ({
+      ...item.data(),
       id: item.id,
-      campaignId: campaign.id,
-      ...item.data()
+      campaignId: campaign.id
     }));
   }
 
@@ -285,8 +285,9 @@ async function collectCampaignData(campaign, user, onProgress = () => {}) {
 
   const messages = await getDocs(collection(db, "campaigns", campaign.id, "messages"));
   collections.campaignMessages = messages.docs.map(item => ({
+    ...item.data(),
     id: item.id,
-    ...item.data()
+    campaignId: campaign.id
   }));
 
   const files = await getDocs(query(
@@ -488,7 +489,7 @@ export function mountBackupUI({ container, user } = {}) {
         <section class="dn-b-panel">
           <h3>Progresso</h3>
           <div class="dn-b-progress"><span style="width:${progress}%"></span></div>
-          <div class="dn-b-muted" style="margin-top:7px">${escapeHTML(status)}</div>
+          <div id="dnBackupStatus" class="dn-b-muted" style="margin-top:7px">${escapeHTML(status)}</div>
           <div id="dnBackupMessage" class="dn-b-message ${messageType}" style="margin-top:9px">${escapeHTML(message)}</div>
           <div class="dn-b-note" style="margin-top:12px">
             O JSON não incorpora arquivos binários. Ele guarda apenas o manifesto e os caminhos dos arquivos; a restauração não copia imagens, áudio, vídeos ou documentos para a campanha de destino. Esses arquivos permanecem na campanha de origem. Progresso individual de missões e mensagens privadas diretas não são exportados.
@@ -543,8 +544,8 @@ export function mountBackupUI({ container, user } = {}) {
           status = `Coletando coleções... ${value}%`;
           const bar = $(".dn-b-progress span");
           if (bar) bar.style.width = `${value}%`;
-          const text = container.querySelector(".dn-b-muted");
-          void text;
+          const statusElement = $("#dnBackupStatus");
+          if (statusElement) statusElement.textContent = `Coletando coleções... ${value}%`;
         }
       );
       const backup = createCampaignBackup({
@@ -672,6 +673,8 @@ export function mountBackupUI({ container, user } = {}) {
         status = `Restaurados ${committed} de ${writeRows.length} registros.`;
         const bar = $(".dn-b-progress span");
         if (bar) bar.style.width = `${progress}%`;
+        const statusElement = $("#dnBackupStatus");
+        if (statusElement) statusElement.textContent = status;
       }
       setMessage(
         `Restauração concluída: ${committed} registros na campanha "${campaign.name}".`,
