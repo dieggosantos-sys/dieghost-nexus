@@ -290,13 +290,13 @@ export function applyDamage(combat, participantId, amount, options = {}) {
     );
   }
 
-  checkCombatEnd(combat);
   emitCombatAutomation("damage_received", combat, participant, {
     damage: finalDamage,
     requestedDamage: damage,
     health: participant.health,
     defeated: participant.defeated
   });
+  checkCombatEnd(combat);
   return finalDamage;
 }
 
