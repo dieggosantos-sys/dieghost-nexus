@@ -257,6 +257,20 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 - Depois que um participante inicia uma missão, alterações em objetivos, dependências e recompensas são bloqueadas para preservar o histórico.
 - As funções de missão e o armazenamento de sessões dependem da configuração final e publicação das Cloud Functions e regras no Firebase.
 
+## Ativar o Firebase no projeto real
+
+O código, as regras, os índices e as Cloud Functions já são validados no CI e nos emuladores. A ativação de produção é a única etapa que depende dos dados e do acesso ao seu projeto Firebase.
+
+1. No Firebase Console, abra o projeto cujo ID está em `src/firebase/config.js` e entre em **Configurações do projeto → Geral → Seus apps → Aplicativo da Web**.
+2. Copie do objeto de configuração do app os valores exatos de `messagingSenderId` e `appId`. Substitua os dois textos `COLOQUE_SEU_...` em `src/firebase/config.js`. Confirme também que `apiKey`, `authDomain`, `projectId` e `storageBucket` correspondem ao mesmo projeto.
+3. Em **Authentication → Sign-in method**, ative o provedor **E-mail/senha**. Em **Configurações → Domínios autorizados**, adicione o domínio exato em que o site será publicado (por exemplo, o domínio GitHub Pages usado pelo repositório).
+4. No computador com o repositório, execute `npx firebase-tools login` para autenticar a conta que tem acesso de implantação ao projeto.
+5. Confirme que o projeto de destino é o mesmo `projectId` de `src/firebase/config.js`. O comando abaixo usa esse ID explicitamente no script `firebase:deploy`; se o ID real for diferente, atualize também o script em `package.json`.
+6. Execute `npm run firebase:deploy`. O comando publica as regras e índices do Firestore, as regras do Storage e as Cloud Functions.
+7. Depois da implantação, abra o site publicado, cadastre uma conta de teste e valide: login, criação de personagem, criação de campanha, convite, mapa/Fog of War, combate, automações, inventário e uma chamada de Cloud Function.
+
+**Não publique as regras antigas nem use o aplicativo em produção antes de concluir essa configuração.** A suíte de emuladores deve continuar passando antes de cada implantação.
+
 ## Verificações
 - `npm run check:js` valida a sintaxe de todos os arquivos JavaScript, incluindo as Cloud Functions.
 - `npm test` executa os testes unitários dos motores, interfaces e sincronização local.
