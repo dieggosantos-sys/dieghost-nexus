@@ -73,7 +73,7 @@ test("Every dashboard destination has a working direct or dynamic mount path",()
  const dashboard=read("src/dashboard/dashboard.js");
  const navigation=dashboard.match(/const NAVIGATION = \[([\s\S]*?)\n\];/);
  const moduleMap=dashboard.match(/const MODULES = \{([\s\S]*?)\n\};/);
- const directMap=dashboard.match(/const directModules = \{([^}]+)\}/);
+ const directMap=dashboard.match(/const directModules\s*=\s*\{([^}]+)\}/);
  assert.ok(navigation&&moduleMap&&directMap,"Dashboard route declarations are incomplete.");
  const ids=[...navigation[1].matchAll(/id:"([^"]+)"/g)].map(match=>match[1]);
  const dynamic=new Set([...moduleMap[1].matchAll(/^\s*([A-Za-z][A-Za-z0-9_]*):\{/gm)].map(match=>match[1]));
