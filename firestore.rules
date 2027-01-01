@@ -231,7 +231,7 @@ service cloud.firestore {
     }
 
     match /campaigns/{campaignId} {
-      allow create: if collection != 'npcs' && signedIn()
+      allow create: if signedIn()
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.status == 'active'
         && request.resource.data.name is string
@@ -247,7 +247,7 @@ service cloud.firestore {
         && (resource.data.ownerId == request.auth.uid
           || (resource.data.visibility == 'public' && resource.data.status != 'archived'));
 
-      allow update: if collection != 'npcs' && isCampaignOwner(campaignId)
+      allow update: if isCampaignOwner(campaignId)
         && request.resource.data.ownerId == resource.data.ownerId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'name', 'genre', 'theme', 'system', 'visibility', 'description',
@@ -259,7 +259,7 @@ service cloud.firestore {
         && request.resource.data.visibility in ['private', 'public', 'invite']
         && request.resource.data.get('status', 'active') in ['active', 'archived'];
 
-      allow delete: if collection != 'npcs' && false;
+      allow delete: if false;
 
       match /members/{memberId} {
         allow get: if signedIn()
@@ -329,7 +329,7 @@ service cloud.firestore {
       }
 
       match /participants/{participantId} {
-        allow get, list: if collection != 'npcs' && hasActiveMembership(campaignId);
+        allow get, list: if hasActiveMembership(campaignId);
 
         function participantMatchesMembership() {
           return existsAfter(memberPath(campaignId, participantId))
