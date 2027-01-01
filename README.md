@@ -132,6 +132,14 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 - Exportação da sessão e do diário em JSON.
 - Regras Firestore impedem jogadores de alterar o ciclo de vida da sessão e mantêm notas privadas fora das consultas públicas.
 
+## Convites e membros de campanha
+- Convites com 256 bits de entropia, token compartilhado uma única vez e armazenamento exclusivo do hash SHA-256.
+- Validade configurável de 1 a 90 dias e limite de 1 a 1000 utilizações.
+- Aceitação em transação: valida código, campanha, validade e limite, cria a associação e consome o convite sem janela de duplicidade.
+- Revogação de convites e gerenciamento de cargos, suspensão, reativação e remoção por Cloud Functions.
+- O proprietário é imutável; mestres não podem promover outros membros a cargos de mestre nem alterar outros mestres.
+- Documentos de associação e convite não aceitam escrita direta do navegador; os hashes de localização são invisíveis aos clientes.
+
 ## Recompensas de missões
 - Conclusão de missões pode conceder experiência, moedas, itens, rank e recompensas customizadas.
 - A reivindicação é processada por Cloud Function em uma única transação com a carteira e o registro de progressão do personagem.
