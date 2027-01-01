@@ -186,3 +186,99 @@ export function validateQuestRewardClaim(quest, progress) {
     };
   });
 }
+
+
+export function validateQuestDefinition(input = {}, questId) {
+  const title = String(input.title ?? "").normalize("NFKC").trim();
+  if (!title || title.length > 100) throw new Error("O título da missão deve ter entre 1 e 100 caracteres.");
+  const description = String(input.description ?? "").trim();
+  if (description.length > 2000) throw new Error("A descrição ultrapassou 2.000 caracteres.");
+  const category = String(input.category || "main").trim().slice(0, 80);
+  const giver = String(input.giver || "").trim().slice(0, 100);
+  const location = String(input.location || "").trim().slice(0, 100);
+  const visibility = ["campaign", "gm"].includes(input.visibility) ? input.visibility : "campaign";
+
+  if (!Array.isArray(input.objectives) ||
+      input.objectives.length < 1 ||
+      input.objectives.length > QUEST_SERVER_LIMITS.objectives) {
+    throw new Error("A missão precisa ter de 1 a 50 objetivos.");
+  }
+  const ids = new Set();
+  const objectives = input.objectives.map(objective => {
+    const objectiveId = validQuestId(objective?.id, "Objetivo");
+    if (ids.has(objectiveId)) throw new Error("Existem IDs de objetivo duplicados.");
+    ids.add(objectiveId);
+    const target = Number(objective.target ?? 1);
+    if (!Number.isInteger(target) || target < 1 || target > QUEST_SERVER_LIMITS.target) {
+      throw new Error("Meta de objetivo inválida.");
+    }
+    const type = ["checkbox", "counter", "collect", "defeat", "custom"].includes(objective.type)
+      ? objective.type : "checkbox";
+    const dependencies = Array.isArray(objective.dependencies)
+      ? [...new Set(objective.dependencies.map(value => validQuestId(value, "Dependência")))]
+      : [];
+    if (dependencies.includes(objectiveId)) throw new Error("Um objetivo não pode depender de si mesmo.");
+    return {
+      id: objectiveId,
+      title: String(objective.title ?? "").trim().slice(0, 100),
+      description: String(objective.description ?? "").trim().slice(0, 500),
+      type,
+      target: type === "checkbox" ? 1 : target,
+      progress: 0,
+      dependencies,
+      required: objective.required !== false,
+      hidden: objective.hidden === true,
+      visibility: objective.visibility === "gm" ? "gm" : "campaign"
+    };
+  });
+  for (const objective of objectives) {
+    if (objective.dependencies.some(dependency => !ids.has(dependency))) {
+      throw new Error("A missão contém uma dependência inexistente.");
+    }
+  }
+  const graph = new Map(objectives.map(objective => [objective.id, objective.dependencies]));
+  const visiting = new Set();
+  const visited = new Set();
+  function visit(node) {
+    if (visiting.has(node)) return false;
+    if (visited.has(node)) return true;
+    visiting.add(node);
+    for (const dependency of graph.get(node) || []) {
+      if (!visit(dependency)) return false;
+    }
+    visiting.delete(node);
+    visited.add(node);
+    return true;
+  }
+  if (![...ids].every(visit)) throw new Error("As dependências dos objetivos possuem um ciclo.");
+
+  if (!Array.isArray(input.rewards) || input.rewards.length > QUEST_SERVER_LIMITS.rewards) {
+    throw new Error("A missão pode ter no máximo 30 recompensas.");
+  }
+  const rewards = input.rewards.map(reward => {
+    const amount = Number(reward?.amount ?? 0);
+    if (!Number.isFinite(amount) || amount < 0 || amount > QUEST_SERVER_LIMITS.target) {
+      throw new Error("Valor de recompensa inválido.");
+    }
+    return {
+      type: ["xp", "currency", "item", "rank", "custom"].includes(reward?.type)
+        ? reward.type : "custom",
+      amount,
+      name: String(reward?.name ?? "").trim().slice(0, 80),
+      description: String(reward?.description ?? "").trim().slice(0, 300)
+    };
+  });
+  const prerequisites = Array.isArray(input.prerequisites)
+    ? [...new Set(input.prerequisites.map(value => validQuestId(value, "Pré-requisito")))]
+    : [];
+  if (prerequisites.length > 50 || prerequisites.includes(questId)) {
+    throw new Error("Pré-requisitos inválidos.");
+  }
+  return { title, description, category, giver, location, visibility, prerequisites, objectives, rewards };
+}
+
+export function questDefinitionChangesProgression(current, next) {
+  return JSON.stringify(current.objectives || []) !== JSON.stringify(next.objectives || []) ||
+    JSON.stringify(current.prerequisites || []) !== JSON.stringify(next.prerequisites || []) ||
+    JSON.stringify(current.rewards || []) !== JSON.stringify(next.rewards || []);
+}
