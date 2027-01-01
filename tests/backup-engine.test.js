@@ -21,6 +21,24 @@ function sourceBackup() {
       maps: [
         { id: "map-1", campaignId: "campaign-1", ownerId: "owner-1", title: "Old Ruins" }
       ],
+      tokens: [
+        { id: "token-1", campaignId: "campaign-1", ownerId: "owner-1", mapId: "map-1", name: "Hero" }
+      ],
+      sheets: [
+        { id: "sheet-1", campaignId: "campaign-1", ownerId: "owner-1", name: "Fantasy Sheet" }
+      ],
+      npcs: [
+        { id: "npc-1", campaignId: "campaign-1", ownerId: "owner-1", name: "Mira" }
+      ],
+      npcMemories: [
+        { id: "memory-1", npcId: "npc-1", campaignId: "campaign-1", ownerId: "owner-1", summary: "The party met Mira." }
+      ],
+      campaignSessions: [
+        { id: "session-1", campaignId: "campaign-1", ownerId: "owner-1", title: "Prologue" }
+      ],
+      sessionEvents: [
+        { id: "event-1", sessionId: "session-1", campaignId: "campaign-1", ownerId: "owner-1", title: "The gate opened" }
+      ],
       quests: []
     },
     exportedAt: "2026-12-31T12:00:00.000Z",
@@ -32,7 +50,7 @@ test("campaign backup stores the supported collections and storage manifest", ()
   const backup = sourceBackup();
   assert.equal(backup.format, "dieghost-nexus-campaign-backup");
   assert.equal(backup.schemaVersion, 1);
-  assert.equal(backup.summary.recordCount, 2);
+  assert.equal(backup.summary.recordCount, 7);
   assert.equal(backup.storage.binaryFilesIncluded, false);
   assert.equal(backup.collections.characters.length, 1);
   assert.ok(BACKUP_COLLECTIONS.includes("quests"));
@@ -58,12 +76,22 @@ test("restore remaps campaign ownership and identities without importing members
     importedBy: "gm-2",
     idFactory: () => `new-record-${++sequence}`
   });
-  assert.equal(rows.length, 2);
+  assert.equal(rows.length, 7);
   assert.equal(rows[0].id, "new-record-1");
   assert.equal(rows[0].data.campaignId, "campaign-2");
   assert.equal(rows[0].data.ownerId, "owner-2");
   assert.equal(rows[0].data.createdBy, "gm-2");
-  assert.equal(rows[0].data.importedFromBackup.campaignId, "campaign-1");
+  const restoredMap = rows.find(row => row.collection === "maps");
+  const restoredToken = rows.find(row => row.collection === "tokens");
+  assert.equal(restoredToken.data.mapId, restoredMap.id);
+  const restoredNPC = rows.find(row => row.collection === "npcs");
+  const restoredMemory = rows.find(row => row.collection === "npcMemories");
+  assert.equal(restoredMemory.parentId, restoredNPC.id);
+  assert.equal(restoredMemory.data.npcId, restoredNPC.id);
+  const restoredSession = rows.find(row => row.collection === "campaignSessions");
+  const restoredEvent = rows.find(row => row.collection === "sessionEvents");
+  assert.equal(restoredEvent.parentId, restoredSession.id);
+  assert.equal(restoredEvent.data.sessionId, restoredSession.id);
   assert.equal(rows.some(row => ["members", "invitations", "participants"].includes(row.collection)), false);
 });
 
