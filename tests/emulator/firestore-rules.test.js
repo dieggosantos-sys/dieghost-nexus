@@ -1062,7 +1062,7 @@ test("GM-only campaign network visibility is hidden from players", async () => {
 });
 
 
-test("campaign quest documents enforce manager permissions and one-time rewards", async () => {
+test("campaign quests allow manager metadata edits and archive but keep progression server-only", async () => {
   const gmDb = dbFor("gm-1");
   const playerDb = dbFor("player-1");
   const questRef = doc(gmDb, "quests", "quest-shared");
@@ -1092,14 +1092,15 @@ test("campaign quest documents enforce manager permissions and one-time rewards"
       }
     ],
     rewards: [{ type: "xp", amount: 100, name: "Experience", description: "" }],
+    prerequisites: [],
     status: "available",
     rewardClaimed: false,
     createdAt: now,
     updatedAt: now
   };
   await assertSucceeds(setDoc(questRef, baseQuest));
-
   await assertSucceeds(getDoc(doc(playerDb, "quests", "quest-shared")));
+
   await assertFails(setDoc(doc(playerDb, "quests", "forged-quest"), {
     ...baseQuest,
     id: "forged-quest",
@@ -1107,32 +1108,39 @@ test("campaign quest documents enforce manager permissions and one-time rewards"
   }));
 
   await assertSucceeds(updateDoc(questRef, {
-    objectives: [{
-      ...baseQuest.objectives[0],
-      progress: 1,
-      status: "completed"
-    }],
-    status: "completed",
+    title: "Find the lost map",
     updatedAt: serverTimestamp()
   }));
-
-  await assertSucceeds(updateDoc(questRef, {
-    rewardClaimed: true,
-    updatedAt: serverTimestamp()
-  }));
-
   await assertFails(updateDoc(questRef, {
-    rewardClaimed: false,
+    objectives: [{ ...baseQuest.objectives[0], target: 5 }],
     updatedAt: serverTimestamp()
   }));
   await assertFails(updateDoc(questRef, {
     rewards: [{ type: "xp", amount: 999999, name: "Forged", description: "" }],
     updatedAt: serverTimestamp()
   }));
-  await assertFails(updateDoc(doc(playerDb, "quests", "quest-shared"), {
-    status: "failed",
+  await assertFails(updateDoc(questRef, {
+    prerequisites: ["another-quest"],
     updatedAt: serverTimestamp()
   }));
+  await assertFails(updateDoc(questRef, {
+    rewardClaimed: true,
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(questRef, {
+    status: "completed",
+    updatedAt: serverTimestamp()
+  }));
+  await assertSucceeds(updateDoc(questRef, {
+    status: "archived",
+    updatedAt: serverTimestamp()
+  }));
+
+  await assertFails(updateDoc(doc(playerDb, "quests", "quest-shared"), {
+    title: "Changed by player",
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(deleteDoc(doc(gmDb, "quests", "quest-shared")));
 });
 
 test("GM-only quests are hidden from players and outsiders", async () => {
