@@ -1,3 +1,5 @@
+import { publishContent } from "../data/sharing.js";
+
 import {
   createRecord,
   deleteRecord,
@@ -23,7 +25,8 @@ export function mountCollectionManager({
   description,
   icon = "◈",
   fields = [],
-  emptyMessage = "Nenhum registro criado ainda."
+  emptyMessage = "Nenhum registro criado ainda.",
+  shareType = null
 } = {}) {
   if (!(container instanceof HTMLElement)) throw new Error("Área do módulo inválida.");
   if (!user?.uid) throw new Error("Faça login para acessar este módulo.");
@@ -139,6 +142,25 @@ export function mountCollectionManager({
     const record = records.find(item => item.id === button.dataset.id);
     if (!record) return;
     if (button.dataset.recordAction === "edit") openForm(record);
+    if (button.dataset.recordAction === "share") {
+      busy = true;
+      button.disabled = true;
+      button.textContent = "Publicando...";
+      try {
+        const shareId = await publishContent(user, shareType, collection, record.id);
+        button.textContent = "Publicado";
+        const notice = document.createElement("p");
+        notice.className = "dn-cm-muted";
+        notice.textContent = `Conteúdo publicado na comunidade (código: ${shareId}).`;
+        button.closest(".dn-cm-card")?.append(notice);
+      } catch (error) {
+        window.alert(error?.message || "Não foi possível compartilhar.");
+        button.disabled = false;
+        button.textContent = "Compartilhar";
+      } finally {
+        busy = false;
+      }
+    }
     if (button.dataset.recordAction === "delete") {
       if (!window.confirm("Excluir este registro permanentemente?")) return;
       busy = true;
@@ -166,7 +188,7 @@ export function mountCollectionManager({
         const summaryField = fields[1]?.key;
         const heading = record[nameField] || "Sem título";
         const summary = record[summaryField] || "Sem descrição.";
-        return `<article class="dn-cm-card"><h3>${escapeHTML(heading)}</h3><p>${escapeHTML(summary)}</p><div class="dn-cm-actions"><button class="dn-cm-button" data-record-action="edit" data-id="${escapeHTML(record.id)}">Editar</button><button class="dn-cm-button" data-record-action="delete" data-id="${escapeHTML(record.id)}">Excluir</button></div></article>`;
+        return `<article class="dn-cm-card"><h3>${escapeHTML(heading)}</h3><p>${escapeHTML(summary)}</p><div class="dn-cm-actions"><button class="dn-cm-button" data-record-action="edit" data-id="${escapeHTML(record.id)}">Editar</button><button class="dn-cm-button" data-record-action="delete" data-id="${escapeHTML(record.id)}">Excluir</button>${shareType ? `<button class="dn-cm-button" data-record-action="share" data-id="${escapeHTML(record.id)}">Compartilhar</button>` : ""}</div></article>`;
       }).join("") : `<div class="dn-empty">${escapeHTML(emptyMessage)}</div>`;
     } catch (error) {
       list.innerHTML = `<div class="dn-module-error">Não foi possível carregar os dados. ${escapeHTML(error?.message || "")}</div>`;
