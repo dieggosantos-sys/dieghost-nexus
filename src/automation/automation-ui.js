@@ -168,7 +168,7 @@ export function mountAutomationUI({ container, user } = {}) {
           <button class="dn-auto-btn dn-auto-primary" type="button" data-act="new">＋ Nova automação</button>
         </header>
         <div class="dn-auto-note">
-          As regras ficam privadas na sua conta e o runtime é iniciado pelo dashboard. Os gatilhos integrados ao jogo incluem combate, turnos, dano, cura, condições, XP, níveis, criação de personagens e aquisição/fabricação de itens. A simulação continua local e não altera dados salvos.
+          As regras ficam privadas na sua conta e o runtime é iniciado pelo dashboard. Os gatilhos integrados incluem combate, turnos, dano, cura, condições, XP, níveis, criação de personagens, aquisição e uso de itens e conclusão de missões. Recompensas automáticas podem atualizar o perfil de progressão selecionado; ações de inventário salvam o inventário e o perfil associado. A simulação continua local e não altera dados salvos.
         </div>
         <div id="dnAutomationEditor"></div>
         <div id="dnAutomationMessage" class="dn-auto-message" role="status" aria-live="polite"></div>
