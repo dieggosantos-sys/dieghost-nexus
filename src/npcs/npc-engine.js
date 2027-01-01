@@ -72,7 +72,11 @@ export function normalizeNPCMemory(input = {}) {
 export function createNPCRecord(input = {}) {
   const userId = safeId(input.createdBy || input.ownerId, "Criador");
   const ownerId = safeId(input.ownerId || userId, "Proprietário");
-  if (!cleanText(input.name, NPC_LIMITS.name)) throw new Error("O NPC precisa de um nome.");
+  const rawName = String(input.name ?? "").normalize("NFKC").trim();
+  if (!rawName) throw new Error("O NPC precisa de um nome.");
+  if (rawName.length > NPC_LIMITS.name) {
+    throw new RangeError(`O nome do NPC deve ter no máximo ${NPC_LIMITS.name} caracteres.`);
+  }
   const visibility = VISIBILITY.has(input.visibility) ? input.visibility : "campaign";
   const status = STATUSES.has(input.status) ? input.status : "alive";
   const relationships = Array.isArray(input.relationships)
@@ -95,7 +99,7 @@ export function createNPCRecord(input = {}) {
     ownerId,
     campaignId: input.campaignId ? safeId(input.campaignId, "Campanha") : null,
     createdBy: userId,
-    name: cleanText(input.name, NPC_LIMITS.name),
+    name: cleanText(rawName, NPC_LIMITS.name),
     role: cleanText(input.role, NPC_LIMITS.role),
     species: cleanText(input.species, NPC_LIMITS.species),
     archetype: cleanText(input.archetype, NPC_LIMITS.role),
