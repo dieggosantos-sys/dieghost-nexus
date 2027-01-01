@@ -48,7 +48,7 @@ export const CAMPAIGN_ROLES = Object.freeze({
   player: Object.freeze({
     ...NONE,
     "campaign.view": true, "content.viewPublic": true, "content.create": true,
-    "characters.editOwn": true, "characters.deleteOwn": true,
+    "characters.create": true, "characters.editOwn": true, "characters.deleteOwn": true,
     "maps.view": true, "tokens.moveOwn": true, "combat.act": true,
     "dice.roll": true, "chat.send": true, "reports.view": true
   }),
