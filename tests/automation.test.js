@@ -143,3 +143,44 @@ test("gameplay automation events validate known triggers and preserve mutable co
     /Gatilho de automação inválido/
   );
 });
+
+test("automation XP updates cumulative XP, level thresholds and rank", () => {
+  const context = {
+    state: {
+      character: {
+        level: 1,
+        xp: 0,
+        totalXP: 0,
+        config: {
+          maxLevel: 10,
+          baseXP: 100,
+          xpPerLevel: 50,
+          ranks: [
+            { name: "E", minLevel: 1 },
+            { name: "D", minLevel: 2 },
+            { name: "C", minLevel: 3 }
+          ]
+        }
+      }
+    }
+  };
+
+  const result = executeAction(createAction("add_xp", { amount: 250 }), context);
+  assert.equal(result.success, true);
+  assert.equal(result.totalXP, 250);
+  assert.equal(result.level, 3);
+  assert.equal(result.levelsGained, 2);
+  assert.equal(context.state.character.xp, 0);
+  assert.equal(context.state.character.rank, "C");
+});
+
+test("character-only automation actions reject events without a character context", () => {
+  assert.throws(
+    () => executeAction(createAction("add_xp", { amount: 10 }), { state: {} }),
+    /precisa de um personagem no contexto/
+  );
+  assert.throws(
+    () => executeAction(createAction("heal", { amount: 10 }), { state: { character: null } }),
+    /precisa de um personagem no contexto/
+  );
+});
