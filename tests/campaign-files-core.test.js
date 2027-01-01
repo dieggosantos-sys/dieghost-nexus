@@ -21,8 +21,7 @@ const base = () => ({
     path: "campaigns/campaign-1/users/gm-1/documents/file_report.pdf",
     size: 1024,
     contentType: "application/pdf",
-    status: "ready",
-    contentType: "application/pdf"
+    status: "ready"
   },
   now: 1000
 });
