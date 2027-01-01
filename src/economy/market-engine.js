@@ -119,9 +119,13 @@ export function quoteShopPurchase(shop, walletInput, requestedLines, options = {
     }
     lines.push({ itemId, name: item.name, quantity, unitPrice: item.unitPrice, total: lineTotal });
   }
+  const reservedCurrency = options.reservedCurrency && typeof options.reservedCurrency === "object"
+    ? options.reservedCurrency : {};
   for (const [currency, due] of Object.entries(total)) {
-    if ((wallet[currency] || 0) < due) {
-      throw new Error(`Saldo insuficiente de ${currency}. Necessário: ${due}; disponível: ${wallet[currency] || 0}.`);
+    const reserved = amount(reservedCurrency[currency] ?? 0, "Valor reservado");
+    const available = Math.max(0, (wallet[currency] || 0) - reserved);
+    if (available < due) {
+      throw new Error(`Saldo insuficiente de ${currency} após reservas. Necessário: ${due}; disponível: ${available}.`);
     }
   }
   return { lines, total, discountBasisPoints: discount };
