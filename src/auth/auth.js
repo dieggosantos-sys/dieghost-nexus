@@ -5,6 +5,7 @@ import {
   GoogleAuthProvider,
   signInWithPopup,
   sendPasswordResetEmail,
+  updateProfile,
   signOut,
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
@@ -54,4 +55,12 @@ export function sendPasswordRecovery(email) {
     throw new Error("Informe seu e-mail para recuperar a senha.");
   }
   return sendPasswordResetEmail(auth, normalizedEmail);
+}
+
+
+export async function updateCurrentUserProfile(user, changes = {}) {
+  if (!user) throw new Error("Nenhum usuário autenticado.");
+  const displayName = String(changes.displayName || "").trim().slice(0, 60);
+  if (displayName) await updateProfile(user, { displayName });
+  return user.reload();
 }
