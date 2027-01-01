@@ -69,6 +69,25 @@ test("Dashboard navigation IDs remain unique",()=>{
  assert.equal(new Set(ids).size,ids.length,"Duplicate dashboard navigation ID found.");
 });
 
+test("Every dashboard destination has a working direct or dynamic mount path",()=>{
+ const dashboard=read("src/dashboard/dashboard.js");
+ const navigation=dashboard.match(/const NAVIGATION = \[([\s\S]*?)\n\];/);
+ const moduleMap=dashboard.match(/const MODULES = \{([\s\S]*?)\n\};/);
+ const directMap=dashboard.match(/const directModules = \{([^}]+)\}/);
+ assert.ok(navigation&&moduleMap&&directMap,"Dashboard route declarations are incomplete.");
+ const ids=[...navigation[1].matchAll(/id:"([^"]+)"/g)].map(match=>match[1]);
+ const dynamic=new Set([...moduleMap[1].matchAll(/^\s*([A-Za-z][A-Za-z0-9_]*):\{/gm)].map(match=>match[1]));
+ const direct=new Set([...directMap[1].matchAll(/([A-Za-z][A-Za-z0-9_]*):mount[A-Za-z0-9_]+/g)].map(match=>match[1]));
+ const noModule=new Set(["overview"]);
+ for(const id of ids){
+  assert.ok(noModule.has(id)||dynamic.has(id)||direct.has(id),`Dashboard destination "${id}" has no mount handler.`);
+ }
+ for(const id of direct){
+  assert.ok(ids.includes(id),`Direct dashboard module "${id}" is not navigable.`);
+ }
+});
+
+
 test("Sensitive root collections are guarded by explicit Firestore rules",()=>{
  const rules=read("firestore.rules");
  const start=rules.indexOf("match /{collection}/{document=**}");
