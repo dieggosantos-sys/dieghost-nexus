@@ -1,6 +1,7 @@
 import {
   AutomationEngine,
   createAutomation,
+  createCondition,
   createAction,
   validateAutomation
 } from "./automation.js";
@@ -96,6 +97,12 @@ export function mountAutomation({ container, user } = {}) {
           <label>Valor numérico<input name="amount" type="number" value="10" step="1"></label>
           <label>Prioridade<input name="priority" type="number" value="0" min="-1000" max="1000"></label>
         </div>
+        <h4 style="margin-top:14px">Condição opcional</h4>
+        <div class="dn-auto-grid">
+          <label>Caminho do contexto<input name="conditionPath" maxlength="160" placeholder="Ex.: character.level"></label>
+          <label>Operador<select name="conditionOperator"><option value="equals">Igual a</option>${AutomationEngine.operators.map(value => `<option value="${value}">${escapeHTML(value)}</option>`).join("")}</select></label>
+          <label>Valor esperado<input name="conditionValue" maxlength="180" placeholder="Ex.: 5"></label>
+        </div>
         <label>Alvo / nome / mensagem<input name="target" maxlength="180" placeholder="Ex.: Força, Poção, mensagem..."></label>
         <div class="dn-auto-actions">
           <button class="primary" type="submit">Salvar automação</button>
@@ -131,6 +138,9 @@ export function mountAutomation({ container, user } = {}) {
     form.elements.actionType.value = record?.actions?.[0]?.type || "add_xp";
     form.elements.amount.value = record?.actions?.[0]?.params?.amount ?? 10;
     form.elements.priority.value = record?.priority ?? 0;
+    form.elements.conditionPath.value = record?.conditions?.[0]?.path || "";
+    form.elements.conditionOperator.value = record?.conditions?.[0]?.operator || "equals";
+    form.elements.conditionValue.value = record?.conditions?.[0]?.value ?? "";
     form.elements.target.value = record?.actions?.[0]?.params?.target || record?.actions?.[0]?.params?.message || "";
     form.querySelector("[data-form-title]").textContent = editingId ? "Editar automação" : "Nova automação";
     form.querySelector("[data-form-message]").textContent = "";
@@ -192,12 +202,26 @@ export function mountAutomation({ container, user } = {}) {
       params.item = target;
       params.event = target;
     }
+    const conditionPath = formValue("conditionPath").trim();
+    const conditionOperator = formValue("conditionOperator");
+    const rawConditionValue = formValue("conditionValue").trim();
+    let conditionValue = rawConditionValue;
+    if (rawConditionValue === "true") conditionValue = true;
+    else if (rawConditionValue === "false") conditionValue = false;
+    else if (rawConditionValue !== "" && Number.isFinite(Number(rawConditionValue))) {
+      conditionValue = Number(rawConditionValue);
+    }
+    const conditions = conditionPath
+      ? [createCondition(conditionPath, conditionOperator, conditionValue)]
+      : [];
+
     const data = createAutomation({
       id: editingId || undefined,
       name: formValue("name").trim(),
       description: formValue("description").trim(),
       trigger: formValue("trigger"),
       priority: Number(formValue("priority")) || 0,
+      conditions,
       actions: [createAction(actionType, params)]
     });
     const validation = validateAutomation(data);
