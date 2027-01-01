@@ -2401,3 +2401,27 @@ test("campaign dice presets are visible by audience and writable only by trusted
     name:"Forged Die",faces:[],visibility:"campaign"
   }));
 });
+
+
+test("NPC behavior profiles and private memories are visible only to campaign masters", async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(),"campaigns",CAMPAIGN_ID,"npcBrains","npc-1"),{
+      id:"npc-1",npcId:"npc-1",campaignId:CAMPAIGN_ID,ownerId:"owner-1",createdBy:"gm-1",
+      brain:{
+        npcId:"npc-1",name:"Mira",emotion:"suspicious",stress:40,
+        personality:{traits:{courage:20,empathy:80}},
+        goals:[{id:"secret",title:"Hide the relic",secret:true}],
+        relationships:[{id:"rel-1",targetId:"player-1",trust:-50}],
+        memories:[{id:"memory-1",text:"A secret meeting",visibility:"gm",importance:10,turn:1}]
+      },
+      createdAt:new Date(),updatedAt:new Date()
+    });
+  });
+  const playerDb=dbFor("player-1");
+  const gmDb=dbFor("gm-1");
+  await assertFails(getDoc(doc(playerDb,"campaigns",CAMPAIGN_ID,"npcBrains","npc-1")));
+  await assertSucceeds(getDoc(doc(gmDb,"campaigns",CAMPAIGN_ID,"npcBrains","npc-1")));
+  await assertFails(setDoc(doc(gmDb,"campaigns",CAMPAIGN_ID,"npcBrains","forged"),{
+    id:"forged",npcId:"npc-1",campaignId:CAMPAIGN_ID,brain:{memories:[]}
+  }));
+});
