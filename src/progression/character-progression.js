@@ -46,7 +46,7 @@ export function mountCharacterProgression({container,user}={}){
  const functions=firebaseConfigReady?getFunctions(app,"us-central1"):null;
  const adjustCall=functions?httpsCallable(functions,"adjustCharacterProgression"):null;
  let campaigns=[],campaign=null,characters=[],selected=null;
- let unsubscribers=[],destroyed=false,busy=false;
+ let unsubscribers=[],historyUnsubscribe=null,destroyed=false,busy=false;
  container.innerHTML=`
  <section class="dn-progression">
   <header><h2>Progressão de personagens</h2><p class="dn-progression-muted">Acompanhe experiência e rank por personagem. Concessões e deduções feitas pela equipe ficam registradas no histórico.</p></header>
@@ -63,7 +63,7 @@ export function mountCharacterProgression({container,user}={}){
   $("#dnProgressionMessage").textContent=value;
   $("#dnProgressionMessage").className=`dn-progression-message ${type}`;
  }
- function cleanup(){for(const stop of unsubscribers)stop?.();unsubscribers=[];characters=[];selected=null;}
+ function cleanup(){for(const stop of unsubscribers)stop?.();unsubscribers=[];historyUnsubscribe?.();historyUnsubscribe=null;characters=[];selected=null;}
  function render(){
   const manager=isManager(campaign);
   const visible=characters.filter(character=>manager||character.ownerId===user.uid);
@@ -91,8 +91,9 @@ export function mountCharacterProgression({container,user}={}){
   $("#dnProgressionDetails").hidden=false;
   $("#dnProgressionCharacterName").textContent=`Histórico: ${character.name||character.id}`;
   $("#dnProgressionHistory").innerHTML='<div class="dn-progression-message">Carregando histórico...</div>';
+  historyUnsubscribe?.();historyUnsubscribe=null;
   const path=collection(db,"characters",character.id,"progressionEvents");
-  unsubscribers.push(onSnapshot(query(path,where("campaignId","==",campaign.id)),snapshot=>{
+  historyUnsubscribe=onSnapshot(query(path,where("campaignId","==",campaign.id)),snapshot=>{
    if(destroyed||selected?.id!==character.id)return;
    const events=snapshot.docs.map(item=>({...item.data(),id:item.id}));
    events.sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0));
@@ -102,7 +103,7 @@ export function mountCharacterProgression({container,user}={}){
      <p>${escapeHTML(event.reason||"Sem motivo.")}</p>
      <span class="dn-progression-muted">${Number(event.previousExperience)} → ${Number(event.nextExperience)} XP · Rank ${escapeHTML(event.nextRank||"—")}</span>
     </article>`).join(""):'<div class="dn-progression-message">Nenhum ajuste registrado.</div>';
-  },error=>notify(error.message||"Falha ao carregar histórico.","error")));
+  },error=>notify(error.message||"Falha ao carregar histórico.","error"));
  }
  async function adjust(character){
   if(busy||!adjustCall||!isManager(campaign))return;
