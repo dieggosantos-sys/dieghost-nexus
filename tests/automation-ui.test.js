@@ -24,7 +24,7 @@ test("automation documents are queried and saved in the authenticated user's pri
 test("automation simulation works on a cloned context and does not write simulation results", () => {
   assert.match(ui, /const context = structuredClone\(input\)/);
   assert.match(ui, /runAutomation\(row, context\)/);
-  assert.match(ui, /A simulação trabalha com uma cópia local/);
+  assert.match(ui, /A simulação continua local e não altera dados salvos/);
   assert.doesNotMatch(ui, /updateDoc\([^)]*executionCount/);
   assert.doesNotMatch(ui, /setDoc\([^)]*context/);
 });
