@@ -112,6 +112,73 @@ after(async () => {
   await env?.cleanup();
 });
 
+test("character records can be created and edited only by their owner", async () => {
+  const ownerDb = dbFor("owner-1");
+  const characterRef = doc(ownerDb, "characters", "character-1");
+  const character = {
+    name: "Kael",
+    concept: "Investigador",
+    race: "Humano",
+    className: "Explorador",
+    level: 1,
+    campaignId: CAMPAIGN_ID,
+    campaignName: "Campaign Emulator",
+    description: "",
+    sheetData: { attributes: { agility: 2 } },
+    ownerId: "owner-1",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  };
+
+  await assertSucceeds(setDoc(characterRef, character));
+  await assertSucceeds(getDoc(characterRef));
+  await assertSucceeds(updateDoc(characterRef, {
+    name: "Kael Mirror",
+    level: 2,
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(characterRef, {
+    ownerId: "player-1",
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(deleteDoc(doc(dbFor("player-1"), "characters", "character-1")));
+  await assertFails(getDoc(doc(dbFor("player-1"), "characters", "character-1")));
+  await assertSucceeds(getDoc(doc(dbFor("gm-1"), "characters", "character-1")));
+});
+
+test("players can create standalone characters but cannot assign them to another user's campaign", async () => {
+  const playerDb = dbFor("player-1");
+  const standalone = {
+    name: "Mira",
+    concept: "",
+    race: "",
+    className: "",
+    level: 1,
+    campaignId: "",
+    campaignName: "",
+    description: "",
+    sheetData: {},
+    ownerId: "player-1",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  };
+
+  await assertSucceeds(setDoc(doc(playerDb, "characters", "standalone-1"), standalone));
+  await assertSucceeds(getDocs(query(
+    collection(playerDb, "characters"),
+    where("ownerId", "==", "player-1")
+  )));
+  await assertFails(setDoc(doc(playerDb, "characters", "spoofed-owner"), {
+    ...standalone,
+    ownerId: "owner-1"
+  }));
+  await assertFails(setDoc(doc(playerDb, "characters", "unauthorized-campaign"), {
+    ...standalone,
+    campaignId: CAMPAIGN_ID,
+    campaignName: "Campaign Emulator"
+  }));
+});
+
 test("initial campaign and owner membership must be created atomically", async () => {
   const db = dbFor("new-owner");
   const batch = writeBatch(db);
