@@ -62,6 +62,23 @@ test("Dashboard routes point to existing modules and exported mount functions",(
  }
 });
 
+test("Market auction controls are connected to exported transactional callables",()=>{
+ const market=read("src/economy/market.js");
+ const functions=read("functions/src/index.js");
+ for(const [variable,name] of [
+  ["createAuctionCall","createCampaignAuction"],
+  ["placeBidCall","placeCampaignAuctionBid"],
+  ["settleAuctionCall","settleCampaignAuction"]
+ ]){
+  assert.match(
+   market,
+   new RegExp("const "+variable+"=functions\\?httpsCallable\\(functions,\\""+name+"\\"\\)")
+  );
+  assert.match(functions,new RegExp("export const "+name+" = onCall"));
+ }
+ assert.match(market,/offers=\[\],auctions=\[\]/);
+});
+
 test("Shop, trade and auction navigation uses the secured market module",()=>{
  const dashboard=read("src/dashboard/dashboard.js");
  const market=read("src/economy/market.js");
