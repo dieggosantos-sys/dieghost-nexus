@@ -28,6 +28,7 @@ const NAVIGATION = [
   { id:"dice", label:"Dados", icon:"⚄", description:"Rolagens personalizadas", group:"Regras e personagens" },
   { id:"systems", label:"Sistemas", icon:"✧", description:"Sistemas personalizados", group:"Regras e personagens" },
   { id:"rules", label:"Regras", icon:"▤", description:"Configuração de regras", group:"Regras e personagens" },
+  { id:"automation", label:"Automações", icon:"⚙", description:"Gatilhos, condições e ações automáticas", group:"Regras e personagens" },
   { id:"sheets", label:"Fichas", icon:"▤", description:"Modelos de ficha", group:"Regras e personagens" },
   { id:"characterSheets", label:"Fichas de personagens", icon:"♙", description:"Aplicar e editar fichas personalizadas", group:"Regras e personagens" },
   { id:"attributes", label:"Atributos", icon:"◈", description:"Atributos personalizados", group:"Regras e personagens" },
@@ -91,6 +92,7 @@ const MODULES = {
   conditions:{path:"../conditions/conditions.js",exportName:"mountConditions",options:()=>({})},
   status:{path:"../status/status.js",exportName:"mountStatus",options:()=>({})},
   rules:{path:"../rules/rules.js",exportName:"mountRules",options:user=>({user})},
+  automation:{path:"../automation/automation-ui.js",exportName:"mountAutomationUI",options:user=>({user})},
   mapSync:{path:"../maps/campaign-map-sync.js",exportName:"mountCampaignMapSync",options:user=>({user})},
   maps:{path:"../maps/maps.js",exportName:"mountMaps",options:user=>({user})},
   tokens:{path:"../tokens/tokens.js",exportName:"mountTokens",options:user=>({user})},
@@ -158,6 +160,7 @@ const FEATURES = [
   {id:"dice",title:"Dados personalizados",description:"Crie dados com faces, pesos e resultados próprios.",icon:"⚄",group:"Prepare sua sessão"},
   {id:"combat",title:"Central de combate",description:"Organize participantes, turnos e efeitos.",icon:"⚔",group:"Prepare sua sessão"},
   {id:"systems",title:"Construtor de sistemas",description:"Estruture regras e mecânicas para seu RPG.",icon:"✧",group:"Crie seu RPG"},
+  {id:"automation",title:"Automações",description:"Configure gatilhos, condições e várias ações por evento.",icon:"⚙",group:"Crie seu RPG"},
   {id:"sheets",title:"Construtor de fichas",description:"Crie modelos com campos e cálculos personalizados.",icon:"▤",group:"Crie seu RPG"},
   {id:"characterSheets",title:"Fichas de personagens",description:"Aplique modelos e edite atributos dos personagens.",icon:"♙",group:"Crie seu RPG"},
   {id:"board",title:"Tabuleiro",description:"Mova tokens diretamente sobre os mapas.",icon:"▣",group:"Prepare sua sessão"}
