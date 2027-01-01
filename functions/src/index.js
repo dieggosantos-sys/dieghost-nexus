@@ -1275,3 +1275,176 @@ export const claimCampaignQuestRewards = onCall({
     throw new HttpsError("internal", "Não foi possível reivindicar as recompensas.");
   }
 });
+
+
+export const installCommunityContent = onCall({
+  region: "us-central1",
+  maxInstances: 30
+}, async request => {
+  const userId = request.auth?.uid;
+  if (!userId) throw new HttpsError("unauthenticated", "Entre na sua conta para instalar conteúdo.");
+  const templateId = marketSafeId(request.data?.templateId, "Conteúdo");
+  const templateRef = db.collection("nexusCommunityCatalog").doc(templateId);
+  const installRef = db.collection("users").doc(userId)
+    .collection("nexusCommunityLibrary").doc(templateId);
+  try {
+    return await db.runTransaction(async transaction => {
+      const [templateSnap, installSnap] = await Promise.all([
+        transaction.get(templateRef),
+        transaction.get(installRef)
+      ]);
+      if (!templateSnap.exists) throw new HttpsError("not-found", "Conteúdo não encontrado.");
+      const template = templateSnap.data();
+      if (template.status !== "approved" || template.visibility !== "public") {
+        throw new HttpsError("permission-denied", "Este conteúdo ainda não está disponível para instalação.");
+      }
+      if (installSnap.exists) return { installed: true, alreadyInstalled: true };
+      transaction.create(installRef, {
+        id: templateId,
+        sourceTemplateId: templateId,
+        title: template.title,
+        description: template.description,
+        category: template.category,
+        tags: template.tags || [],
+        content: template.content,
+        version: template.version || 1,
+        authorId: template.authorId,
+        installedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      transaction.update(templateRef, {
+        downloads: Number(template.downloads || 0) + 1,
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      return { installed: true, alreadyInstalled: false };
+    });
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("internal", "Não foi possível instalar o conteúdo.");
+  }
+});
+
+export const rateCommunityContent = onCall({
+  region: "us-central1",
+  maxInstances: 30
+}, async request => {
+  const userId = request.auth?.uid;
+  if (!userId) throw new HttpsError("unauthenticated", "Entre na sua conta para avaliar.");
+  const templateId = marketSafeId(request.data?.templateId, "Conteúdo");
+  const rating = Number(request.data?.rating);
+  const comment = String(request.data?.comment || "").trim().slice(0, 500);
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+    throw new HttpsError("invalid-argument", "A avaliação precisa ser de 1 a 5.");
+  }
+  const templateRef = db.collection("nexusCommunityCatalog").doc(templateId);
+  const ratingRef = templateRef.collection("ratings").doc(userId);
+  try {
+    return await db.runTransaction(async transaction => {
+      const [templateSnap, ratingSnap] = await Promise.all([
+        transaction.get(templateRef),
+        transaction.get(ratingRef)
+      ]);
+      if (!templateSnap.exists) throw new HttpsError("not-found", "Conteúdo não encontrado.");
+      const template = templateSnap.data();
+      if (template.status !== "approved" || template.visibility !== "public") {
+        throw new HttpsError("failed-precondition", "Somente conteúdo público aprovado pode receber avaliações.");
+      }
+      const count = Math.max(0, Number(template.ratingCount || 0));
+      const previous = ratingSnap.exists ? Number(ratingSnap.data().rating || 0) : 0;
+      const sum = Number.isFinite(Number(template.ratingSum))
+        ? Number(template.ratingSum)
+        : Number(template.averageRating || 0) * count;
+      const nextCount = ratingSnap.exists ? count : count + 1;
+      const nextSum = sum - previous + rating;
+      const average = nextCount ? Math.round(nextSum / nextCount * 100) / 100 : 0;
+      transaction.set(ratingRef, {
+        userId,
+        rating,
+        comment,
+        createdAt: ratingSnap.exists
+          ? ratingSnap.data().createdAt
+          : FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      transaction.update(templateRef, {
+        ratingCount: nextCount,
+        ratingSum: nextSum,
+        averageRating: average,
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      return { ratingCount: nextCount, averageRating: average };
+    });
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("internal", "Não foi possível salvar a avaliação.");
+  }
+});
+
+export const reportCommunityContent = onCall({
+  region: "us-central1",
+  maxInstances: 20
+}, async request => {
+  const userId = request.auth?.uid;
+  if (!userId) throw new HttpsError("unauthenticated", "Entre na sua conta para denunciar.");
+  const templateId = marketSafeId(request.data?.templateId, "Conteúdo");
+  const reason = String(request.data?.reason || "").trim().slice(0, 500);
+  if (!reason) throw new HttpsError("invalid-argument", "Informe o motivo da denúncia.");
+  const templateRef = db.collection("nexusCommunityCatalog").doc(templateId);
+  const reportRef = db.collection("nexusCommunityReports").doc();
+  try {
+    await db.runTransaction(async transaction => {
+      const templateSnap = await transaction.get(templateRef);
+      if (!templateSnap.exists || templateSnap.data().status !== "approved") {
+        throw new HttpsError("not-found", "Conteúdo público não encontrado.");
+      }
+      transaction.create(reportRef, {
+        id: reportRef.id,
+        templateId,
+        authorId: templateSnap.data().authorId,
+        reporterId: userId,
+        reason,
+        status: "open",
+        createdAt: FieldValue.serverTimestamp()
+      });
+    });
+    return { reportId: reportRef.id, status: "open" };
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("internal", "Não foi possível enviar a denúncia.");
+  }
+});
+
+export const moderateCommunityContent = onCall({
+  region: "us-central1",
+  maxInstances: 10
+}, async request => {
+  const moderatorId = request.auth?.uid;
+  if (!moderatorId) throw new HttpsError("unauthenticated", "Entre na sua conta.");
+  if (request.auth.token.admin !== true && request.auth.token.moderator !== true) {
+    throw new HttpsError("permission-denied", "Somente moderadores autorizados podem aprovar conteúdo.");
+  }
+  const templateId = marketSafeId(request.data?.templateId, "Conteúdo");
+  const status = request.data?.status;
+  const note = String(request.data?.note || "").trim().slice(0, 500);
+  if (!["approved", "rejected"].includes(status)) {
+    throw new HttpsError("invalid-argument", "Status de moderação inválido.");
+  }
+  const templateRef = db.collection("nexusCommunityCatalog").doc(templateId);
+  try {
+    await db.runTransaction(async transaction => {
+      const templateSnap = await transaction.get(templateRef);
+      if (!templateSnap.exists) throw new HttpsError("not-found", "Conteúdo não encontrado.");
+      transaction.update(templateRef, {
+        status,
+        moderatedBy: moderatorId,
+        moderatedAt: FieldValue.serverTimestamp(),
+        moderationNote: note.slice(0, 500),
+        updatedAt: FieldValue.serverTimestamp()
+      });
+    });
+    return { templateId, status };
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("internal", "Não foi possível moderar o conteúdo.");
+  }
+});
