@@ -307,11 +307,14 @@ async function requireQuestParticipant(transaction, campaignId, questId, userId)
   const member = memberSnapshot.data();
   const quest = questSnapshot.data();
   if (campaign.status === "archived" || quest.campaignId !== campaignId ||
-      quest.ownerId !== campaign.ownerId || quest.status === "failed") {
+      quest.ownerId !== campaign.ownerId || ["failed", "archived"].includes(quest.status)) {
     throw new HttpsError("failed-precondition", "Esta missão não está disponível nesta campanha.");
   }
   if (quest.visibility === "gm" && !["owner", "gm", "co_gm"].includes(member.role)) {
     throw new HttpsError("permission-denied", "Esta missão é reservada à equipe de mestres.");
+  }
+  if (member.role === "spectator") {
+    throw new HttpsError("permission-denied", "Espectadores não podem iniciar ou alterar o progresso de missões.");
   }
   return {
     campaign,
@@ -412,6 +415,12 @@ export const updateQuestObjectiveProgress = onCall({
       );
       if (!result.progress) {
         throw new HttpsError("failed-precondition", "Inicie a missão antes de atualizar objetivos.");
+      }
+      const objective = result.quest.objectives.find(item => item.id === objectiveId);
+      const manager = ["owner", "gm", "co_gm"].includes(result.member.role);
+      if (!objective) throw new HttpsError("not-found", "Objetivo não encontrado.");
+      if (!manager && (objective.hidden === true || objective.visibility === "gm")) {
+        throw new HttpsError("permission-denied", "Este objetivo está oculto para jogadores.");
       }
       const updated = applyParticipantQuestProgress(
         result.quest,
