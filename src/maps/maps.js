@@ -1,4 +1,5 @@
 import { listRecords, saveRecord, deleteRecord } from "../data/store.js";
+import { publishContent } from "../data/sharing.js";
 
 
 /**
@@ -970,6 +971,7 @@ export function mountMaps({ container, user = null }) {
       <div class="maps-toolbar">
         <button id="maps-create">+ Criar mapa</button>
         <button id="maps-import">Importar mapa</button>
+        <button id="maps-share">Compartilhar mapa</button>
         <input id="maps-file" type="file"
           accept=".json,application/json" hidden>
       </div>
@@ -1358,6 +1360,31 @@ export function mountMaps({ container, user = null }) {
 
       render();
       notify("Mapa excluído.");
+    }
+  });
+
+  $("#maps-share").addEventListener("click", async () => {
+    if (!user?.uid) {
+      notify("Faça login para compartilhar mapas.", true);
+      return;
+    }
+    const map = collection.get(selectedMapId);
+    if (!map) {
+      notify("Selecione um mapa antes de compartilhar.", true);
+      return;
+    }
+    const button = $("#maps-share");
+    button.disabled = true;
+    button.textContent = "Publicando...";
+    try {
+      const shareId = await publishContent(user, "map", "maps", map.id);
+      notify(`Mapa publicado na comunidade. Código: ${shareId}`);
+      button.textContent = "Publicado";
+    } catch (error) {
+      notify(error.message || "Não foi possível compartilhar o mapa.", true);
+      button.textContent = "Compartilhar mapa";
+    } finally {
+      button.disabled = false;
     }
   });
 
