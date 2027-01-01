@@ -1059,3 +1059,113 @@ test("GM-only campaign network visibility is hidden from players", async () => {
     doc(dbFor("player-1"), "relationshipNetworks", CAMPAIGN_ID)
   ));
 });
+
+
+test("campaign quest documents enforce manager permissions and one-time rewards", async () => {
+  const gmDb = dbFor("gm-1");
+  const playerDb = dbFor("player-1");
+  const questRef = doc(gmDb, "quests", "quest-shared");
+  const now = serverTimestamp();
+  const baseQuest = {
+    id: "quest-shared",
+    campaignId: CAMPAIGN_ID,
+    ownerId: "owner-1",
+    createdBy: "gm-1",
+    title: "Find the missing map",
+    description: "Search the old archive.",
+    giver: "Mira",
+    location: "Old archive",
+    visibility: "campaign",
+    objectives: [
+      {
+        id: "clue",
+        title: "Find a clue",
+        description: "",
+        type: "checkbox",
+        target: 1,
+        progress: 0,
+        required: true,
+        dependencies: [],
+        status: "available",
+        visibility: "campaign"
+      }
+    ],
+    rewards: [{ type: "xp", amount: 100, name: "Experience", description: "" }],
+    status: "available",
+    rewardClaimed: false,
+    createdAt: now,
+    updatedAt: now
+  };
+  await assertSucceeds(setDoc(questRef, baseQuest));
+
+  await assertSucceeds(getDoc(doc(playerDb, "quests", "quest-shared")));
+  await assertFails(setDoc(doc(playerDb, "quests", "forged-quest"), {
+    ...baseQuest,
+    id: "forged-quest",
+    createdBy: "player-1"
+  }));
+
+  await assertSucceeds(updateDoc(questRef, {
+    objectives: [{
+      ...baseQuest.objectives[0],
+      progress: 1,
+      status: "completed"
+    }],
+    status: "completed",
+    updatedAt: serverTimestamp()
+  }));
+
+  await assertSucceeds(updateDoc(questRef, {
+    rewardClaimed: true,
+    updatedAt: serverTimestamp()
+  }));
+
+  await assertFails(updateDoc(questRef, {
+    rewardClaimed: false,
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(questRef, {
+    rewards: [{ type: "xp", amount: 999999, name: "Forged", description: "" }],
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(doc(playerDb, "quests", "quest-shared"), {
+    status: "failed",
+    updatedAt: serverTimestamp()
+  }));
+});
+
+test("GM-only quests are hidden from players and outsiders", async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), "quests", "quest-gm-only"), {
+      id: "quest-gm-only",
+      campaignId: CAMPAIGN_ID,
+      ownerId: "owner-1",
+      createdBy: "gm-1",
+      title: "Hidden plan",
+      description: "A secret objective.",
+      giver: "",
+      location: "",
+      visibility: "gm",
+      objectives: [{
+        id: "hidden",
+        title: "Prepare the ambush",
+        description: "",
+        type: "checkbox",
+        target: 1,
+        progress: 0,
+        required: true,
+        dependencies: [],
+        status: "available",
+        visibility: "gm"
+      }],
+      rewards: [],
+      status: "available",
+      rewardClaimed: false,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    });
+  });
+  await assertFails(getDoc(doc(dbFor("player-1"), "quests", "quest-gm-only")));
+  await assertSucceeds(getDoc(doc(dbFor("gm-1"), "quests", "quest-gm-only")));
+  await assertFails(getDoc(doc(dbFor("outsider"), "quests", "quest-gm-only")));
+});
