@@ -210,6 +210,88 @@ export function createTradeOffer(input = {}) {
   };
 }
 
+function normalizePortfolio(input = {}) {
+  const balances = normalizeWallet(input.balances || {});
+  const itemsInput = Array.isArray(input.items) ? input.items : [];
+  const items = new Map();
+  for (const item of itemsInput) {
+    const itemId = safeId(item.itemId, "Item");
+    const quantity = amount(item.quantity, "Quantidade", { min: 1, max: 1000000 });
+    const existing = items.get(itemId);
+    items.set(itemId, {
+      itemId,
+      name: text(item.name, 100),
+      quantity: (existing?.quantity || 0) + quantity
+    });
+  }
+  return { balances, items: [...items.values()] };
+}
+
+function applyAssetLines(portfolioInput, itemLines, currencyInput, direction) {
+  const portfolio = normalizePortfolio(portfolioInput);
+  const items = new Map(portfolio.items.map(item => [item.itemId, { ...item }]));
+  const balances = { ...portfolio.balances };
+  if (direction === "debit") {
+    for (const line of itemLines) {
+      const current = items.get(line.itemId);
+      if (!current || current.quantity < line.quantity) {
+        throw new Error(`Quantidade insuficiente do item ${line.name || line.itemId}.`);
+      }
+    }
+    for (const [currency, value] of Object.entries(currencyInput)) {
+      if ((balances[currency] || 0) < value) {
+        throw new Error(`Saldo insuficiente de ${currency} para concluir a troca.`);
+      }
+    }
+    for (const line of itemLines) {
+      const current = items.get(line.itemId);
+      current.quantity -= line.quantity;
+      if (!current.quantity) items.delete(line.itemId);
+    }
+    for (const [currency, value] of Object.entries(currencyInput)) {
+      balances[currency] = (balances[currency] || 0) - value;
+    }
+  } else {
+    for (const line of itemLines) {
+      const current = items.get(line.itemId);
+      items.set(line.itemId, {
+        itemId: line.itemId,
+        name: line.name || current?.name || line.itemId,
+        quantity: (current?.quantity || 0) + line.quantity
+      });
+    }
+    for (const [currency, value] of Object.entries(currencyInput)) {
+      balances[currency] = (balances[currency] || 0) + value;
+      if (!Number.isSafeInteger(balances[currency])) {
+        throw new RangeError("Saldo recebido excede o limite seguro.");
+      }
+    }
+  }
+  return { balances, items: [...items.values()] };
+}
+
+export function settleTradeOffer(offer, makerPortfolio, targetPortfolio, now = Date.now()) {
+  if (!offer || offer.status !== "pending") throw new Error("Esta oferta não está mais pendente.");
+  if (Number(offer.expiresAt) <= now) throw new Error("A oferta expirou.");
+  const makerAfterDebit = applyAssetLines(
+    makerPortfolio, offer.offeredItems, offer.offeredCurrency, "debit"
+  );
+  const targetAfterDebit = applyAssetLines(
+    targetPortfolio, offer.requestedItems, offer.requestedCurrency, "debit"
+  );
+  const makerFinal = applyAssetLines(
+    makerAfterDebit, offer.requestedItems, offer.requestedCurrency, "credit"
+  );
+  const targetFinal = applyAssetLines(
+    targetAfterDebit, offer.offeredItems, offer.offeredCurrency, "credit"
+  );
+  return {
+    makerPortfolio: makerFinal,
+    targetPortfolio: targetFinal,
+    offer: { ...offer, status: "accepted", acceptedAt: now, updatedAt: now }
+  };
+}
+
 export function transitionTradeOffer(offer, actorId, action, now = Date.now()) {
   actorId = safeId(actorId, "Participante");
   if (!offer || offer.status !== "pending") throw new Error("Esta oferta não está mais pendente.");
