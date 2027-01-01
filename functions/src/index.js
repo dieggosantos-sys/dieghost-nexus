@@ -1,3 +1,4 @@
+import { applyQuestRewardBundle } from "./reward-core.js";
 import { initializeApp, getApps } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
@@ -1110,5 +1111,162 @@ export const settleCampaignAuction = onCall({
   } catch (error) {
     if (error instanceof HttpsError) throw error;
     throw new HttpsError("internal", "Não foi possível liquidar o leilão.");
+  }
+});
+
+
+export const claimCampaignQuestRewards = onCall({
+  region: "us-central1",
+  maxInstances: 40
+}, async request => {
+  const userId = request.auth?.uid;
+  if (!userId) throw new HttpsError("unauthenticated", "Entre na sua conta para reivindicar recompensas.");
+
+  const questId = marketSafeId(request.data?.questId, "Missão");
+  const requestedCharacterId = request.data?.characterId
+    ? marketSafeId(request.data.characterId, "Personagem")
+    : null;
+  const questRef = db.collection("quests").doc(questId);
+  const ledgerRef = db.collection("questRewardClaims").doc();
+
+  try {
+    return await db.runTransaction(async transaction => {
+      const questSnap = await transaction.get(questRef);
+      if (!questSnap.exists) throw new HttpsError("not-found", "Missão não encontrada.");
+      const quest = { ...questSnap.data(), id: questSnap.id };
+      const campaignId = marketSafeId(quest.campaignId, "Campanha");
+      const { campaign, role } = await getCampaignMarketMember(transaction, campaignId, userId);
+
+      if (quest.visibility === "gm" && !["owner", "gm", "co_gm"].includes(role)) {
+        throw new HttpsError("permission-denied", "Esta missão está reservada à equipe de mestres.");
+      }
+      if (quest.status !== "completed") {
+        throw new HttpsError("failed-precondition", "Conclua a missão antes de reivindicar recompensas.");
+      }
+      if (quest.rewardClaimed === true) {
+        throw new HttpsError("already-exists", "As recompensas desta missão já foram reivindicadas.");
+      }
+
+      const rewards = Array.isArray(quest.rewards) ? quest.rewards : [];
+      const requiresCharacter = rewards.some(reward => ["xp", "rank"].includes(reward.type));
+      if (requiresCharacter && !requestedCharacterId) {
+        throw new HttpsError("invalid-argument", "Informe o personagem que receberá experiência ou rank.");
+      }
+      const characterRef = requestedCharacterId
+        ? db.collection("characters").doc(requestedCharacterId)
+        : null;
+      const walletRef = db.collection("campaigns").doc(campaignId)
+        .collection("marketWallets").doc(userId);
+      const progressionRef = requestedCharacterId
+        ? characterRef.collection("progression").doc("state")
+        : null;
+
+      const [characterSnap, walletSnap, progressionSnap] = await Promise.all([
+        characterRef ? transaction.get(characterRef) : Promise.resolve(null),
+        transaction.get(walletRef),
+        progressionRef ? transaction.get(progressionRef) : Promise.resolve(null)
+      ]);
+
+      let character = null;
+      if (characterSnap) {
+        if (!characterSnap.exists) {
+          throw new HttpsError("not-found", "Personagem não encontrado.");
+        }
+        character = characterSnap.data();
+        if (character.ownerId !== userId || character.campaignId !== campaignId) {
+          throw new HttpsError("permission-denied", "O personagem precisa pertencer a você e à campanha.");
+        }
+      }
+
+      const walletData = walletSnap.exists ? walletSnap.data() : {
+        balances: {},
+        items: [],
+        auctionEscrow: {}
+      };
+      const progressionData = progressionSnap?.exists ? progressionSnap.data() : {};
+      const currentProgression = {
+        experience: Number(
+          progressionData.experience ??
+          character?.experience ??
+          character?.exp ??
+          0
+        ),
+        rank: String(progressionData.rank ?? character?.rank ?? "")
+      };
+
+      let result;
+      try {
+        result = applyQuestRewardBundle(
+          quest,
+          {
+            balances: walletData.balances || {},
+            items: walletData.items || [],
+            auctionEscrow: walletData.auctionEscrow || {}
+          },
+          currentProgression,
+          {
+            campaignId,
+            characterId: requestedCharacterId,
+            ownerId: userId,
+            now: FieldValue.serverTimestamp()
+          }
+        );
+      } catch (error) {
+        throw new HttpsError("failed-precondition", error.message);
+      }
+
+      transaction.set(walletRef, {
+        campaignId,
+        ownerId: campaign.ownerId,
+        userId,
+        ...result.portfolio,
+        updatedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+
+      if (characterRef && result.progression) {
+        transaction.set(progressionRef, {
+          campaignId,
+          ownerId: userId,
+          characterId: requestedCharacterId,
+          experience: result.progression.experience,
+          rank: result.progression.rank,
+          updatedAt: FieldValue.serverTimestamp()
+        }, { merge: true });
+      }
+
+      transaction.update(questRef, {
+        rewardClaimed: true,
+        rewardClaimedBy: userId,
+        rewardClaimedAt: FieldValue.serverTimestamp(),
+        rewardClaimId: ledgerRef.id,
+        rewardCharacterId: requestedCharacterId,
+        updatedAt: FieldValue.serverTimestamp()
+      });
+
+      transaction.create(ledgerRef, {
+        id: ledgerRef.id,
+        campaignId,
+        ownerId: campaign.ownerId,
+        questId,
+        characterId: requestedCharacterId,
+        userId,
+        grant: result.grant,
+        createdAt: FieldValue.serverTimestamp()
+      });
+
+      return {
+        questId,
+        claimId: ledgerRef.id,
+        characterId: requestedCharacterId,
+        experience: result.progression?.experience ?? null,
+        rank: result.progression?.rank ?? null,
+        balances: result.portfolio.balances,
+        items: result.grant.items,
+        customRewards: result.grant.custom
+      };
+    });
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("internal", "Não foi possível reivindicar as recompensas.");
   }
 });
