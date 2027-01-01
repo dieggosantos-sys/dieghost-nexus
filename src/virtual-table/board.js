@@ -1,6 +1,12 @@
 import { createMapCollection, clampPosition, snapPosition, createRegion, createPoint, addMapLayer, updateMapLayer, removeMapLayer, reorderMapLayers, MAP_LAYER_TYPES } from "../maps/maps.js";
 import { createTokenCollection } from "../tokens/tokens.js";
-import { createFogState, setFogCell, revealFogArea, hideFogArea, getFogStats, resetFog, revealAllFog } from "./fog-of-war.js";
+import {
+  createFogState, setFogCell, revealFogArea, hideFogArea, getFogStats,
+  resetFog, revealAllFog, getFogView, setFogVisibilityMode,
+  setFogCellForUser, revealFogAreaForUser, hideFogAreaForUser,
+  resetFogForUser, revealAllFogForUser
+} from "./fog-of-war.js";
+import { listCampaignParticipants } from "../campaigns/campaign-firestore.js";
 import { addMapElement, updateMapElement, removeMapElement, MAP_ELEMENT_TYPES } from "../maps/map-elements.js";
 import { loadLocalCollection, saveLocalCollection } from "../core/local-store.js";
 
@@ -34,6 +40,8 @@ export function mountBoard({ container, user } = {}) {
   const campaignMapSyncs = new Map();
   const campaignTokenSyncs = new Map();
   let campaigns = [];
+  const campaignParticipantsById = new Map();
+  let selectedFogUserId = "";
   const maps = createMapCollection(loadLocalCollection(mapKey), records => {
     saveLocalCollection(mapKey, records);
     mapsCloudSync?.sync(records).catch(error => console.warn("Tabuleiro: sincronização pessoal de mapas pendente.", error));
@@ -82,6 +90,27 @@ export function mountBoard({ container, user } = {}) {
       return;
     }
 
+    const campaign = map.campaignId
+      ? campaigns.find(item => item.id === map.campaignId) || null
+      : null;
+    const fogRole = campaign?.membershipRole ||
+      (map.ownerId === user.uid ? "owner" : "player");
+    const isFogManager = !map.campaignId
+      ? map.ownerId === user.uid
+      : ["owner", "gm", "co_gm"].includes(fogRole);
+    const campaignParticipants = map.campaignId
+      ? campaignParticipantsById.get(map.campaignId) || []
+      : [];
+    const fogTargets = map.campaignId
+      ? campaignParticipants.filter(item => ["player", "spectator"].includes(item.role))
+      : [{ userId: user.uid, role: "owner", isSelf: true }];
+    if (!fogTargets.some(item => item.userId === selectedFogUserId)) {
+      selectedFogUserId = fogTargets[0]?.userId || "";
+    }
+    const targetFogUserId = isFogManager
+      ? (selectedFogUserId || user.uid)
+      : user.uid;
+
     const layers = Array.isArray(map.layers) ? map.layers : [];
     const getLayer = type => layers.find(layer => layer.type === type);
     const isLayerVisible = type => getLayer(type)?.visible !== false;
@@ -113,12 +142,15 @@ export function mountBoard({ container, user } = {}) {
       cellSize: map.metadata?.fogState?.cellSize || gridSize,
       enabled: map.metadata?.fogState?.enabled === true
     });
+    const fogView = fog.visibilityMode === "individual" && isFogManager
+      ? getFogView(fog, targetFogUserId, "player")
+      : getFogView(fog, user.uid, fogRole);
     const fogVisible = fog.enabled && isLayerVisible("fog");
-    const fogStats = getFogStats(fog);
+    const fogStats = getFogStats(fogView);
     const fogCells = fogVisible ? Array.from({ length: fog.rows * fog.columns }, (_, index) => {
       const x = index % fog.columns;
       const y = Math.floor(index / fog.columns);
-      const revealed = fog.revealed.includes(x + ":" + y);
+      const revealed = fogView.revealed.includes(x + ":" + y);
       return '<button type="button" class="dn-board-fog-cell ' + (revealed ? "revealed" : "hidden") + '" data-fog-cell="' + x + ":" + y + '" aria-label="' + (revealed ? "Área revelada" : "Área oculta") + ', coluna ' + (x + 1) + ', linha ' + (y + 1) + '" tabindex="0"></button>';
     }).join("") : "";
     const regionMarkup = (isLayerVisible("objects") ? (map.regions || []).filter(region => region.visible !== false) : []).map(region => {
@@ -160,7 +192,16 @@ export function mountBoard({ container, user } = {}) {
 
     root.innerHTML = '<div class="dn-board-toolbar"><select id="dnBoardMap" aria-label="Mapa ativo">' + options + '</select><button type="button" id="dnBoardCreate">＋ Criar token</button><button type="button" id="dnBoardAddPoint">＋ Ponto</button><button type="button" id="dnBoardAddRegion">＋ Região</button><button type="button" id="dnBoardAddNote">＋ Anotação</button><button type="button" id="dnBoardAddObject">＋ Objeto</button><button type="button" id="dnBoardDrawTerrain">✎ Desenhar terreno</button><span class="dn-board-status">' + boardTokens.length + ' token(s)</span></div>' +
       '<details class="dn-board-layers" open><summary>Gerenciador de camadas (' + layers.length + ')</summary><div class="dn-board-layer-manager">' + layers.map((layer, index) => '<div class="dn-board-layer-row"><label><input type="checkbox" data-layer-toggle="' + esc(layer.id) + '" ' + (layer.visible !== false ? "checked" : "") + '> <strong>' + esc(layer.name) + '</strong> <small>' + esc(layer.type) + ' · ' + Math.round((Number(layer.opacity) || 0) * 100) + '%</small></label><button type="button" data-layer-edit="' + esc(layer.id) + '">Editar</button><button type="button" data-layer-up="' + esc(layer.id) + '" ' + (index === 0 ? "disabled" : "") + '>↑</button><button type="button" data-layer-down="' + esc(layer.id) + '" ' + (index === layers.length - 1 ? "disabled" : "") + '>↓</button><button type="button" data-layer-delete="' + esc(layer.id) + '">Excluir</button></div>').join("") + '</div><div class="dn-board-layer-add"><button type="button" id="dnLayerAdd">＋ Nova camada</button><small>Altere a ordem com ↑/↓.</small></div></details>' +
-      '<div class="dn-board-fog-tools"><label><input type="checkbox" id="dnFogEnabled" ' + (fog.enabled ? "checked" : "") + '> Fog of War</label><label>Ferramenta <select id="dnFogMode"><option value="reveal">Revelar</option><option value="hide">Ocultar</option></select></label><label>Raio <input id="dnFogRadius" type="number" min="0" max="100000" step="25" value="0"></label><button type="button" id="dnFogRevealAll">Revelar tudo</button><button type="button" id="dnFogReset">Ocultar tudo</button><span class="dn-board-fog-stats">' + fogStats.percentage + '% revelado</span></div>' +
+      '<div class="dn-board-fog-tools">' +
+      (isFogManager
+        ? '<label><input type="checkbox" id="dnFogEnabled" ' + (fog.enabled ? "checked" : "") + '> Fog of War</label>' +
+          '<label>Visibilidade <select id="dnFogVisibilityMode"><option value="shared" ' + (fog.visibilityMode === "shared" ? "selected" : "") + '>Compartilhada</option><option value="individual" ' + (fog.visibilityMode === "individual" ? "selected" : "") + '>Individual</option></select></label>' +
+          (fog.visibilityMode === "individual"
+            ? '<label>Jogador <select id="dnFogPlayer">' + fogTargets.map(item => '<option value="' + esc(item.userId) + '" ' + (item.userId === targetFogUserId ? "selected" : "") + '>' + esc(item.userId) + ' · ' + esc(item.role) + '</option>').join("") + '</select></label>'
+            : '') +
+          '<label>Ferramenta <select id="dnFogMode"><option value="reveal">Revelar</option><option value="hide">Ocultar</option></select></label><label>Raio <input id="dnFogRadius" type="number" min="0" max="100000" step="25" value="0"></label><button type="button" id="dnFogRevealAll">Revelar tudo</button><button type="button" id="dnFogReset">Ocultar tudo</button>'
+        : '<span>Fog of War · ' + (fog.visibilityMode === "individual" ? "Exploração individual" : "Visibilidade compartilhada") + '</span>') +
+      '<span class="dn-board-fog-stats">' + fogStats.percentage + '% revelado</span></div>' +
       '<div class="dn-board-wrap"><div class="dn-board-canvas" id="dnBoardCanvas" style="aspect-ratio:' + map.dimensions.width + '/' + map.dimensions.height + ';">' +
       '<div class="dn-board-background" style="display:' + (isLayerVisible("background") ? "block" : "none") + ';opacity:' + layerOpacity("background") + ';z-index:' + layerZIndex("background", 0) + ';background-color:' + color(map.background?.color) + ';background-image:' + (image ? 'url("' + image + '")' : "none") + ';background-size:' + (["contain","cover","fill"].includes(map.background?.fit) ? map.background.fit : "contain") + ';background-position:center;background-repeat:no-repeat"></div>' +
       '<div class="dn-board-grid" style="' + gridStyle + '"></div><svg class="dn-board-elements" viewBox="0 0 ' + map.dimensions.width + ' ' + map.dimensions.height + '" preserveAspectRatio="none" style="z-index:' + layerZIndex("terrain", 1) + ';">' + terrainMarkup + '</svg>' + elementMarkup + '<div id="dnBoardCoordinates" class="dn-board-coordinates" style="display:' + (map.settings?.showCoordinates ? "block" : "none") + '">X: 0 · Y: 0</div>' + regionMarkup + pointMarkup +
@@ -175,73 +216,109 @@ export function mountBoard({ container, user } = {}) {
       }).join("") + '</div></div><div class="dn-board-panel" id="dnBoardPanel">Selecione um token. Arraste-o para mudar de posição.</div>';
 
     const saveFog = nextFog => {
-      const currentMap = maps.get(map.id);
-      maps.update(map.id, {
-        metadata: { ...(currentMap?.metadata || {}), fogState: nextFog }
-      });
-      render();
-    };
-
-    root.querySelector("#dnFogEnabled").addEventListener("change", event => {
-      saveFog(createFogState({ ...fog, enabled: event.target.checked }));
-    });
-    root.querySelector("#dnFogMode").addEventListener("change", event => {
-      root.querySelectorAll("[data-fog-cell]").forEach(cell => {
-        cell.dataset.mode = event.target.value;
-      });
-    });
-    root.querySelector("#dnFogRadius").addEventListener("change", event => {
-      const value = Math.max(0, Math.min(100000, Number(event.target.value) || 0));
-      event.target.value = String(value);
-    });
-    root.querySelector("#dnFogRevealAll").addEventListener("click", () => {
-      saveFog(revealAllFog({ ...fog, enabled: true }));
-    });
-    root.querySelector("#dnFogReset").addEventListener("click", () => {
-      saveFog(resetFog({ ...fog, enabled: true }));
-    });
-    let fogDraft = null;
-    const paintFogCell = cell => {
-      if (!fogDraft || !cell?.dataset?.fogCell) return;
-      const [x, y] = cell.dataset.fogCell.split(":").map(Number);
-      const centerX = (x + 0.5) * fog.cellSize;
-      const centerY = (y + 0.5) * fog.cellSize;
+      if (!isFogManager) return;
       try {
-        fogDraft.state = fogDraft.radius > 0
-          ? (fogDraft.mode === "reveal"
-              ? revealFogArea(fogDraft.state, centerX, centerY, fogDraft.radius)
-              : hideFogArea(fogDraft.state, centerX, centerY, fogDraft.radius))
-          : setFogCell(fogDraft.state, x, y, fogDraft.mode === "reveal");
+        const currentMap = maps.get(map.id);
+        maps.update(map.id, {
+          metadata: { ...(currentMap?.metadata || {}), fogState: nextFog }
+        });
+        render();
       } catch (error) {
-        console.error("Tabuleiro: falha ao pintar Fog of War.", error);
+        console.warn("Tabuleiro: não foi possível salvar o Fog of War.", error);
       }
     };
-    const finishFogPaint = event => {
-      if (!fogDraft || (event?.pointerId !== undefined && event.pointerId !== fogDraft.pointerId)) return;
-      const completed = fogDraft;
-      fogDraft = null;
-      document.removeEventListener("pointerup", finishFogPaint);
-      document.removeEventListener("pointercancel", finishFogPaint);
-      saveFog({ ...completed.state, enabled: true });
-    };
-    root.querySelectorAll("[data-fog-cell]").forEach(cell => {
-      cell.addEventListener("pointerdown", event => {
-        if (event.button !== 0) return;
-        event.preventDefault();
-        fogDraft = {
-          pointerId: event.pointerId,
-          mode: root.querySelector("#dnFogMode").value,
-          radius: Math.max(0, Number(root.querySelector("#dnFogRadius").value) || 0),
-          state: { ...fog, revealed: [...fog.revealed] }
-        };
-        paintFogCell(cell);
+
+    if (isFogManager) {
+      root.querySelector("#dnFogEnabled").addEventListener("change", event => {
+        saveFog(createFogState({ ...fog, enabled: event.target.checked }));
       });
-      cell.addEventListener("pointerenter", event => {
-        if (fogDraft && event.pointerId === fogDraft.pointerId) paintFogCell(cell);
+      root.querySelector("#dnFogVisibilityMode").addEventListener("change", event => {
+        const next = setFogVisibilityMode(fog, event.target.value);
+        if (event.target.value === "individual" && !selectedFogUserId) {
+          selectedFogUserId = fogTargets[0]?.userId || user.uid;
+        }
+        saveFog(next);
       });
-    });
-    document.addEventListener("pointerup", finishFogPaint);
-    document.addEventListener("pointercancel", finishFogPaint);
+      const playerSelect = root.querySelector("#dnFogPlayer");
+      playerSelect?.addEventListener("change", event => {
+        selectedFogUserId = event.target.value;
+        render();
+      });
+      root.querySelector("#dnFogMode").addEventListener("change", event => {
+        root.querySelectorAll("[data-fog-cell]").forEach(cell => {
+          cell.dataset.mode = event.target.value;
+        });
+      });
+      root.querySelector("#dnFogRadius").addEventListener("change", event => {
+        const value = Math.max(0, Math.min(100000, Number(event.target.value) || 0));
+        event.target.value = String(value);
+      });
+      root.querySelector("#dnFogRevealAll").addEventListener("click", () => {
+        const next = fog.visibilityMode === "individual"
+          ? revealAllFogForUser(fog, targetFogUserId)
+          : revealAllFog(fog);
+        saveFog({ ...next, enabled: true });
+      });
+      root.querySelector("#dnFogReset").addEventListener("click", () => {
+        const next = fog.visibilityMode === "individual"
+          ? resetFogForUser(fog, targetFogUserId)
+          : resetFog(fog);
+        saveFog({ ...next, enabled: true });
+      });
+
+      let fogDraft = null;
+      const paintFogCell = cell => {
+        if (!fogDraft || !cell?.dataset?.fogCell) return;
+        const [x, y] = cell.dataset.fogCell.split(":").map(Number);
+        const centerX = (x + 0.5) * fog.cellSize;
+        const centerY = (y + 0.5) * fog.cellSize;
+        try {
+          if (fogDraft.visibilityMode === "individual") {
+            fogDraft.state = fogDraft.radius > 0
+              ? (fogDraft.mode === "reveal"
+                  ? revealFogAreaForUser(fogDraft.state, fogDraft.targetUserId, centerX, centerY, fogDraft.radius)
+                  : hideFogAreaForUser(fogDraft.state, fogDraft.targetUserId, centerX, centerY, fogDraft.radius))
+              : setFogCellForUser(fogDraft.state, fogDraft.targetUserId, x, y, fogDraft.mode === "reveal");
+          } else {
+            fogDraft.state = fogDraft.radius > 0
+              ? (fogDraft.mode === "reveal"
+                  ? revealFogArea(fogDraft.state, centerX, centerY, fogDraft.radius)
+                  : hideFogArea(fogDraft.state, centerX, centerY, fogDraft.radius))
+              : setFogCell(fogDraft.state, x, y, fogDraft.mode === "reveal");
+          }
+        } catch (error) {
+          console.error("Tabuleiro: falha ao pintar Fog of War.", error);
+        }
+      };
+      const finishFogPaint = event => {
+        if (!fogDraft || (event?.pointerId !== undefined && event.pointerId !== fogDraft.pointerId)) return;
+        const completed = fogDraft;
+        fogDraft = null;
+        document.removeEventListener("pointerup", finishFogPaint);
+        document.removeEventListener("pointercancel", finishFogPaint);
+        saveFog({ ...completed.state, enabled: true });
+      };
+      root.querySelectorAll("[data-fog-cell]").forEach(cell => {
+        cell.addEventListener("pointerdown", event => {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          fogDraft = {
+            pointerId: event.pointerId,
+            mode: root.querySelector("#dnFogMode").value,
+            radius: Math.max(0, Number(root.querySelector("#dnFogRadius").value) || 0),
+            visibilityMode: fog.visibilityMode,
+            targetUserId: targetFogUserId,
+            state: { ...fog, revealed: [...fog.revealed] }
+          };
+          paintFogCell(cell);
+        });
+        cell.addEventListener("pointerenter", event => {
+          if (fogDraft && event.pointerId === fogDraft.pointerId) paintFogCell(cell);
+        });
+      });
+      document.addEventListener("pointerup", finishFogPaint);
+      document.addEventListener("pointercancel", finishFogPaint);
+    }
 
     const saveLayers = nextLayers => {
       try { maps.update(map.id, { layers: nextLayers }); render(); }
