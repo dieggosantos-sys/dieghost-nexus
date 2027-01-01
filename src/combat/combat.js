@@ -15,6 +15,7 @@ import {
 import { db } from "../firebase/config.js";
 import { rollStandard } from "../dice/dice.js";
 import { emitAutomationEvent } from "../automation/automation.js";
+import { listCampaignsForUser } from "../campaigns/campaign-firestore.js";
 
 const COLLECTION = "combatSessions";
 const MAX_PARTICIPANTS = 100;
@@ -98,6 +99,15 @@ function createParticipant(data = {}) {
     energy: validNumber(data.energy, maxEnergy, 0, maxEnergy),
     maxEnergy,
     defense: validNumber(data.defense, 0),
+    level: Math.max(1, Math.floor(validNumber(data.level, 1, 1, 999))),
+    xp: validNumber(data.xp, 0),
+    totalXP: validNumber(data.totalXP, 0),
+    rank: cleanText(data.rank, 40),
+    attributes: data.attributes && typeof data.attributes === "object"
+      ? clone(data.attributes) : {},
+    inventory: data.inventory && typeof data.inventory === "object"
+      ? clone(data.inventory) : { items: [] },
+    characterId: cleanText(data.characterId, 128),
     active: data.active !== false,
     defeated: false,
     statuses: [],
@@ -663,191 +673,420 @@ export async function deleteCombat(userId, combatId) {
 // Interface inicial do módulo.
 
 export function mountCombat({ container, user }) {
-  if (!container) throw new Error("Container não informado.");
-
+  if (!(container instanceof HTMLElement)) throw new Error("Container não informado.");
   if (!user?.uid) {
     container.textContent = "Faça login para acessar os combates.";
     return { destroy() {} };
   }
 
   let sessions = [];
+  let campaigns = [];
+  let selectedCombat = null;
   let destroyed = false;
+  let busy = false;
+  let requestNumber = 0;
 
   const style = document.createElement("style");
   style.textContent = `
-    .dn-combat { color:#e8eaf2; font-family:inherit; }
-    .dn-combat * { box-sizing:border-box; }
-    .dn-combat-panel {
-      background:#171a27;
-      border:1px solid #30354a;
-      border-radius:12px;
-      padding:16px;
-      margin:14px 0;
-    }
-    .dn-combat input,.dn-combat textarea {
-      display:block;
-      width:100%;
-      padding:10px;
-      margin:8px 0;
-      background:#10131e;
-      border:1px solid #363c52;
-      color:white;
-      border-radius:8px;
-    }
-    .dn-combat button {
-      background:#5947ba;
-      color:white;
-      border:0;
-      border-radius:8px;
-      padding:10px 13px;
-      margin:4px;
-      cursor:pointer;
-    }
-    .dn-combat button.danger { background:#823744; }
-    .dn-combat-card {
-      background:#171a27;
-      border:1px solid #30354a;
-      border-radius:10px;
-      padding:13px;
-      margin:10px 0;
-    }
-    .dn-combat-muted { color:#a5adbf; font-size:13px; }
-    .dn-combat-message { color:#b8e9c5; margin:10px 0; }
+    .dn-combat{display:grid;gap:15px;color:#e8eaf2}
+    .dn-combat *{box-sizing:border-box}
+    .dn-combat h2,.dn-combat h3{margin:0 0 7px}
+    .dn-combat p{margin:5px 0}
+    .dn-combat-panel,.dn-combat-card{background:#171a27;border:1px solid #30354a;border-radius:12px;padding:15px}
+    .dn-combat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .dn-combat-field{display:grid;gap:6px;min-width:0}
+    .dn-combat-field.full{grid-column:1/-1}
+    .dn-combat-field label{color:#c9c4dd;font-size:11px;font-weight:700}
+    .dn-combat input,.dn-combat textarea,.dn-combat select{width:100%;min-width:0;padding:10px;border:1px solid #363c52;border-radius:8px;background:#10131e;color:#fff;font:inherit;font-size:12px}
+    .dn-combat textarea{min-height:70px;resize:vertical}
+    .dn-combat button{padding:9px 12px;border:1px solid #ffffff20;border-radius:8px;background:#5947ba;color:#fff;font:inherit;font-size:11px;cursor:pointer}
+    .dn-combat button.secondary{background:#282a3b}
+    .dn-combat button.danger{background:#823744}
+    .dn-combat button:disabled{opacity:.45;cursor:not-allowed}
+    .dn-combat-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
+    .dn-combat-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .dn-combat-muted{color:#a5adbf;font-size:12px;line-height:1.55}
+    .dn-combat-message{min-height:18px;color:#b8e9c5;font-size:12px}
+    .dn-combat-message.error{color:#ff8995}
+    .dn-combat-participant{padding:12px;border:1px solid #ffffff17;border-radius:10px;background:#202033}
+    .dn-combat-participant.current{border-color:#9a82ff;background:#2b2740}
+    .dn-combat-meter{height:7px;border-radius:20px;background:#ffffff16;overflow:hidden;margin:7px 0}
+    .dn-combat-meter span{display:block;height:100%;background:linear-gradient(90deg,#6d9fff,#a279ff)}
+    .dn-combat-badge{display:inline-block;padding:3px 7px;border-radius:20px;background:#ffffff12;color:#d5caff;font-size:9px;font-weight:800;margin:2px}
+    .dn-combat-log{display:grid;gap:6px;max-height:250px;overflow:auto}
+    .dn-combat-log p{padding:7px 9px;border-radius:7px;background:#10131e;color:#aeb6c8;font-size:11px}
+    @media(max-width:680px){.dn-combat-grid,.dn-combat-list{grid-template-columns:1fr}.dn-combat-field.full{grid-column:auto}}
   `;
 
   const root = document.createElement("section");
   root.className = "dn-combat";
-
   container.replaceChildren(style, root);
 
   root.innerHTML = `
-    <h2>Central de Combate</h2>
-    <p class="dn-combat-muted">
-      Gerencie encontros, participantes, turnos e resultados.
-    </p>
-
-    <div class="dn-combat-panel">
+    <header>
+      <h2>Central de Combate</h2>
+      <p class="dn-combat-muted">Prepare encontros, controle iniciativa, turnos, ações, recursos e condições. Cada alteração é salva na sessão.</p>
+    </header>
+    <div id="dnCombatMessage" class="dn-combat-message" role="status" aria-live="polite"></div>
+    <section class="dn-combat-panel">
       <h3>Novo combate</h3>
-      <form id="dnCombatCreate">
-        <input id="dnCombatName" required maxlength="100"
-          placeholder="Nome do combate">
-        <textarea id="dnCombatDescription" maxlength="1500"
-          placeholder="Descrição do encontro"></textarea>
-        <button type="submit">Criar combate</button>
+      <form id="dnCombatCreate" class="dn-combat-grid">
+        <div class="dn-combat-field"><label>Nome</label><input id="dnCombatName" required maxlength="100" placeholder="Nome do encontro"></div>
+        <div class="dn-combat-field"><label>Campanha (opcional)</label><select id="dnCombatCampaign"><option value="">Combate independente</option></select></div>
+        <div class="dn-combat-field full"><label>Descrição</label><textarea id="dnCombatDescription" maxlength="1500" placeholder="Descrição do encontro"></textarea></div>
+        <div class="dn-combat-field full"><button type="submit">Criar combate</button></div>
       </form>
-    </div>
-
-    <div id="dnCombatMessage" class="dn-combat-message"
-      role="status" aria-live="polite"></div>
-
-    <div id="dnCombatList"></div>
+    </section>
+    <section class="dn-combat-panel">
+      <div class="dn-combat-actions" style="justify-content:space-between;align-items:center;margin-top:0">
+        <h3>Seus combates</h3>
+        <button type="button" class="secondary" data-act="refresh">Atualizar</button>
+      </div>
+      <div id="dnCombatList" class="dn-combat-list"></div>
+    </section>
+    <div id="dnCombatWorkspace"></div>
   `;
 
   const $ = selector => root.querySelector(selector);
   const list = $("#dnCombatList");
+  const workspace = $("#dnCombatWorkspace");
   const message = $("#dnCombatMessage");
 
   function showMessage(value, error = false) {
     message.textContent = value;
-    message.style.color = error ? "#ff8995" : "#b8e9c5";
+    message.classList.toggle("error", error);
+  }
+
+  function renderCampaigns() {
+    const select = $("#dnCombatCampaign");
+    const current = select.value;
+    select.innerHTML = '<option value="">Combate independente</option>' +
+      campaigns.map(campaign =>
+        '<option value="' + escapeHTML(campaign.id) + '">' +
+        escapeHTML(campaign.name || "Campanha") + "</option>"
+      ).join("");
+    if (campaigns.some(campaign => campaign.id === current)) select.value = current;
+  }
+
+  function escapeHTML(value) {
+    return String(value ?? "").replace(/[&<>"']/g, character => ({
+      "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+    }[character]));
+  }
+
+  function renderList() {
+    if (!sessions.length) {
+      list.innerHTML = '<div class="dn-combat-muted">Nenhum combate cadastrado.</div>';
+      return;
+    }
+    list.innerHTML = sessions.map(combat => `
+      <article class="dn-combat-card">
+        <h3>${escapeHTML(combat.name)}</h3>
+        <p class="dn-combat-muted">${escapeHTML(combat.status)} · Rodada ${Number(combat.round)||0} · ${combat.participants?.length||0} participante(s)</p>
+        <div class="dn-combat-actions">
+          <button type="button" data-open="${escapeHTML(combat.id)}">${selectedCombat?.id===combat.id?"Selecionado":"Abrir"}</button>
+          <button type="button" class="danger" data-delete="${escapeHTML(combat.id)}">Excluir</button>
+        </div>
+      </article>
+    `).join("");
+  }
+
+  function renderParticipant(participant) {
+    const current = selectedCombat.status === "active"
+      && getCurrentParticipant(selectedCombat)?.id === participant.id;
+    const healthPercent = participant.maxHealth > 0
+      ? Math.max(0,Math.min(100,participant.health/participant.maxHealth*100))
+      : 0;
+    const energyPercent = participant.maxEnergy > 0
+      ? Math.max(0,Math.min(100,participant.energy/participant.maxEnergy*100))
+      : 0;
+    return `
+      <article class="dn-combat-participant ${current?"current":""}">
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
+          <strong>${escapeHTML(participant.name)}</strong>
+          <span class="dn-combat-badge">${escapeHTML(participant.team)}</span>
+        </div>
+        <p class="dn-combat-muted">Iniciativa ${Number(participant.initiative)||0} · Defesa ${Number(participant.defense)||0} · Nível ${Number(participant.level)||1}</p>
+        <p class="dn-combat-muted">Vida: ${Number(participant.health)||0}/${Number(participant.maxHealth)||0}</p>
+        <div class="dn-combat-meter"><span style="width:${healthPercent}%"></span></div>
+        <p class="dn-combat-muted">Energia: ${Number(participant.energy)||0}/${Number(participant.maxEnergy)||0}</p>
+        <div class="dn-combat-meter"><span style="width:${energyPercent}%"></span></div>
+        <div>${(participant.statuses||[]).map(status=>'<span class="dn-combat-badge">'+escapeHTML(status.name)+' ('+Number(status.duration||0)+')</span>').join("")||'<span class="dn-combat-muted">Sem condições</span>'}</div>
+        <div class="dn-combat-actions">
+          ${selectedCombat.status==="preparing"?'<button type="button" class="secondary" data-roll="'+escapeHTML(participant.id)+'">Rolar iniciativa</button><button type="button" class="danger" data-remove="'+escapeHTML(participant.id)+'">Remover</button>':""}
+          ${selectedCombat.status==="active"&&!participant.defeated?'<button type="button" class="secondary" data-energy="'+escapeHTML(participant.id)+'">Ajustar energia</button>':""}
+          ${participant.statuses?.map(status=>'<button type="button" class="secondary" data-remove-status="'+escapeHTML(participant.id)+'" data-status="'+escapeHTML(status.id)+'">Remover '+escapeHTML(status.name)+'</button>').join("")||""}
+        </div>
+      </article>
+    `;
+  }
+
+  function renderWorkspace() {
+    if (!selectedCombat) {
+      workspace.innerHTML = "";
+      renderList();
+      return;
+    }
+    const combat = selectedCombat;
+    const current = getCurrentParticipant(combat);
+    workspace.innerHTML = `
+      <section class="dn-combat-panel">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+          <div><h3>${escapeHTML(combat.name)}</h3><p class="dn-combat-muted">${escapeHTML(combat.description||"Sem descrição")} · Estado: ${escapeHTML(combat.status)} · Rodada: ${Number(combat.round)||0}</p></div>
+          <button type="button" class="secondary" data-act="close">Fechar</button>
+        </div>
+        ${combat.status==="preparing"?`
+          <form id="dnCombatParticipantForm" class="dn-combat-grid">
+            <div class="dn-combat-field"><label>Nome do participante</label><input name="name" required maxlength="70"></div>
+            <div class="dn-combat-field"><label>Equipe</label><select name="team"><option value="ally">Aliado</option><option value="enemy">Inimigo</option><option value="neutral">Neutro</option></select></div>
+            <div class="dn-combat-field"><label>Vida máxima</label><input name="maxHealth" type="number" min="1" value="20"></div>
+            <div class="dn-combat-field"><label>Energia máxima</label><input name="maxEnergy" type="number" min="0" value="10"></div>
+            <div class="dn-combat-field"><label>Defesa</label><input name="defense" type="number" min="0" value="0"></div>
+            <div class="dn-combat-field"><label>Modificador de iniciativa</label><input name="initiative" type="number" value="0"></div>
+            <div class="dn-combat-field full"><label>Observações</label><input name="notes" maxlength="1000"></div>
+            <div class="dn-combat-field full"><button type="submit">Adicionar participante</button></div>
+          </form>
+          <div class="dn-combat-actions">
+            <button type="button" data-act="roll-all">Rolar todas as iniciativas</button>
+            <button type="button" data-act="start" ${combat.participants.filter(item=>item.active&&!item.defeated).length<2?"disabled":""}>Iniciar combate</button>
+          </div>
+        `: ""}
+        ${combat.status==="active"?`
+          <div class="dn-combat-actions">
+            <span class="dn-combat-badge">Turno: ${escapeHTML(current?.name||"—")}</span>
+            <button type="button" data-act="next">Próximo turno</button>
+            <button type="button" class="danger" data-act="finish">Finalizar combate</button>
+          </div>
+          <form id="dnCombatActionForm" class="dn-combat-grid">
+            <div class="dn-combat-field"><label>Ator</label><select name="actorId">${combat.participants.filter(item=>item.active&&!item.defeated).map(item=>'<option value="'+escapeHTML(item.id)+'" '+(item.id===current?.id?"selected":"")+'>'+escapeHTML(item.name)+'</option>').join("")}</select></div>
+            <div class="dn-combat-field"><label>Alvo</label><select name="targetId">${combat.participants.filter(item=>item.active&&!item.defeated).map(item=>'<option value="'+escapeHTML(item.id)+'">'+escapeHTML(item.name)+'</option>').join("")}</select></div>
+            <div class="dn-combat-field"><label>Ação</label><input name="name" maxlength="70" value="Ataque"></div>
+            <div class="dn-combat-field"><label>Tipo</label><select name="type"><option value="attack">Ataque</option><option value="heal">Cura</option><option value="custom">Personalizada</option></select></div>
+            <div class="dn-combat-field"><label>Dano</label><input name="damage" type="number" min="0" value="5"></div>
+            <div class="dn-combat-field"><label>Cura</label><input name="healing" type="number" min="0" value="5"></div>
+            <div class="dn-combat-field"><label>Custo de energia</label><input name="energyCost" type="number" min="0" value="0"></div>
+            <div class="dn-combat-field"><label>Ignorar defesa</label><select name="ignoreDefense"><option value="false">Não</option><option value="true">Sim</option></select></div>
+            <div class="dn-combat-field full"><button type="submit">Executar ação</button></div>
+          </form>
+          <form id="dnCombatStatusForm" class="dn-combat-grid">
+            <div class="dn-combat-field"><label>Participante</label><select name="participantId">${combat.participants.map(item=>'<option value="'+escapeHTML(item.id)+'">'+escapeHTML(item.name)+'</option>').join("")}</select></div>
+            <div class="dn-combat-field"><label>Condição</label><input name="name" required maxlength="70" placeholder="Envenenado"></div>
+            <div class="dn-combat-field"><label>Tipo</label><select name="type">${STATUS_TYPES.map(type=>'<option value="'+escapeHTML(type)+'">'+escapeHTML(type)+'</option>').join("")}</select></div>
+            <div class="dn-combat-field"><label>Duração em rodadas</label><input name="duration" type="number" min="1" value="2"></div>
+            <div class="dn-combat-field"><label>Dano por rodada</label><input name="damagePerRound" type="number" min="0" value="0"></div>
+            <div class="dn-combat-field"><label>Cura por rodada</label><input name="healingPerRound" type="number" min="0" value="0"></div>
+            <div class="dn-combat-field"><label>Modificador de defesa</label><input name="defenseModifier" type="number" value="0"></div>
+            <div class="dn-combat-field"><button type="submit">Aplicar condição</button></div>
+          </form>
+        `: ""}
+        ${combat.status==="finished"?'<div class="dn-combat-badge">Combate encerrado</div>':""}
+        <h3 style="margin-top:15px">Participantes</h3>
+        <div class="dn-combat-list">${combat.participants.map(renderParticipant).join("")||'<p class="dn-combat-muted">Adicione participantes para começar.</p>'}</div>
+        <h3 style="margin-top:15px">Registro</h3>
+        <div class="dn-combat-log">${(combat.log||[]).slice(0,50).map(item=>'<p>'+escapeHTML(item.message)+' · '+new Date(item.timestamp||Date.now()).toLocaleTimeString("pt-BR")+'</p>').join("")||'<p>Nenhuma ação registrada.</p>'}</div>
+      </section>
+    `;
   }
 
   function render() {
-    list.innerHTML = sessions.length
-      ? sessions.map(combat => `
-          <article class="dn-combat-card">
-            <h3>${cleanText(combat.name, 100)}</h3>
-            <p class="dn-combat-muted">
-              Estado: ${cleanText(combat.status)}
-              · Rodada: ${Number(combat.round) || 0}
-              · Participantes: ${combat.participants?.length || 0}
-            </p>
-            <button data-open="${combat.id}">Abrir combate</button>
-            <button class="danger" data-delete="${combat.id}">
-              Excluir
-            </button>
-          </article>
-        `).join("")
-      : "<p>Nenhum combate cadastrado.</p>";
+    renderList();
+    renderWorkspace();
   }
 
   async function refresh() {
+    if (destroyed) return [];
+    const request = ++requestNumber;
     try {
       sessions = await getCombats(user.uid);
-      if (!destroyed) render();
+      if (destroyed || request !== requestNumber) return sessions;
+      if (selectedCombat) {
+        selectedCombat = sessions.find(item=>item.id===selectedCombat.id) || null;
+      }
+      render();
+      return sessions;
     } catch (error) {
       console.error(error);
-      list.textContent = "Não foi possível carregar os combates.";
+      if (!destroyed) showMessage("Não foi possível carregar os combates.",true);
+      return sessions;
+    }
+  }
+
+  async function saveSelected(successMessage) {
+    if (!selectedCombat) return;
+    selectedCombat.updatedAt = Date.now();
+    try {
+      await updateCombat(user.uid, selectedCombat.id, selectedCombat);
+      sessions = sessions.map(item=>item.id===selectedCombat.id?clone(selectedCombat):item);
+      render();
+      if (successMessage) showMessage(successMessage);
+    } catch (error) {
+      showMessage("A alteração não pôde ser salva: "+error.message,true);
+      throw error;
+    }
+  }
+
+  async function mutateSelected(operation, successMessage) {
+    if (!selectedCombat || busy) return;
+    const snapshot = clone(selectedCombat);
+    busy = true;
+    try {
+      operation(selectedCombat);
+      await saveSelected(successMessage);
+    } catch (error) {
+      selectedCombat = snapshot;
+      render();
+      showMessage(error.message || "Não foi possível alterar o combate.",true);
+    } finally {
+      busy = false;
     }
   }
 
   async function handleCreate(event) {
     event.preventDefault();
-
+    if (busy) return;
+    busy = true;
     try {
       const combat = createCombat({
         name: $("#dnCombatName").value,
-        description: $("#dnCombatDescription").value
+        description: $("#dnCombatDescription").value,
+        campaignId: $("#dnCombatCampaign").value
       });
-
-      await saveCombat(user.uid, combat);
-
+      combat.id = await saveCombat(user.uid, combat);
+      sessions.unshift(combat);
+      selectedCombat = combat;
       $("#dnCombatCreate").reset();
-      showMessage("Combate criado com sucesso!");
-      await refresh();
+      renderCampaigns();
+      render();
+      showMessage("Combate criado. Adicione pelo menos dois participantes para iniciar.");
     } catch (error) {
-      showMessage(error.message, true);
+      showMessage(error.message || "Não foi possível criar o combate.",true);
+    } finally {
+      busy = false;
     }
   }
 
   async function handleListClick(event) {
     const openButton = event.target.closest("[data-open]");
     const deleteButton = event.target.closest("[data-delete]");
+    const actionButton = event.target.closest("button[data-act]");
 
     if (openButton) {
       try {
-        const combat = await getCombat(user.uid, openButton.dataset.open);
-        if (!combat) return;
-
-        showMessage(
-          `${combat.name}: ${combat.participants.length} participantes. ` +
-          "A sessão foi carregada com sucesso."
-        );
+        selectedCombat = await getCombat(user.uid, openButton.dataset.open);
+        if (selectedCombat) {
+          render();
+          showMessage("Sessão de combate carregada.");
+        }
       } catch (error) {
-        showMessage(error.message, true);
+        showMessage(error.message,true);
       }
+      return;
     }
 
     if (deleteButton) {
       const id = deleteButton.dataset.delete;
       const combat = sessions.find(item => item.id === id);
-
-      if (!combat || !confirm(`Excluir o combate "${combat.name}"?`)) {
-        return;
-      }
-
+      if (!combat || !globalThis.confirm(`Excluir o combate "${combat.name}"?`)) return;
       try {
-        await deleteCombat(user.uid, id);
+        await deleteCombat(user.uid,id);
+        if (selectedCombat?.id===id) selectedCombat=null;
         showMessage("Combate excluído.");
         await refresh();
       } catch (error) {
-        showMessage(error.message, true);
+        showMessage(error.message,true);
       }
+      return;
+    }
+
+    if (actionButton) {
+      const action=actionButton.dataset.act;
+      if (action==="refresh") refresh();
+      else if (action==="close") { selectedCombat=null; render(); }
+      else if (action==="roll-all") mutateSelected(rollAllInitiatives,"Iniciativas definidas.");
+      else if (action==="start") mutateSelected(startCombat,"Combate iniciado.");
+      else if (action==="next") mutateSelected(nextTurn,"Próximo turno iniciado.");
+      else if (action==="finish") mutateSelected(finishCombat,"Combate finalizado.");
     }
   }
 
-  $("#dnCombatCreate").addEventListener("submit", handleCreate);
-  list.addEventListener("click", handleListClick);
+  async function handleWorkspaceSubmit(event) {
+    const form=event.target;
+    if (!form?.id) return;
+    event.preventDefault();
+    const data=new FormData(form);
+    if (form.id==="dnCombatParticipantForm") {
+      await mutateSelected(combat=>{
+        addParticipant(combat,{
+          name:data.get("name"),team:data.get("team"),
+          maxHealth:Number(data.get("maxHealth")),maxEnergy:Number(data.get("maxEnergy")),
+          defense:Number(data.get("defense")),initiative:Number(data.get("initiative")),
+          notes:data.get("notes")
+        });
+      },"Participante adicionado.");
+    } else if (form.id==="dnCombatActionForm") {
+      await mutateSelected(combat=>{
+        performAction(combat,{
+          actorId:data.get("actorId"),targetId:data.get("targetId"),
+          name:data.get("name"),type:data.get("type"),
+          damage:Number(data.get("damage")),healing:Number(data.get("healing")),
+          energyCost:Number(data.get("energyCost")),
+          ignoreDefense:data.get("ignoreDefense")==="true"
+        });
+      },"Ação executada.");
+    } else if (form.id==="dnCombatStatusForm") {
+      await mutateSelected(combat=>{
+        applyStatus(combat,data.get("participantId"),{
+          name:data.get("name"),type:data.get("type"),
+          duration:Number(data.get("duration")),
+          damagePerRound:Number(data.get("damagePerRound")),
+          healingPerRound:Number(data.get("healingPerRound")),
+          defenseModifier:Number(data.get("defenseModifier"))
+        });
+      },"Condição aplicada.");
+    }
+  }
 
+  async function handleWorkspaceClick(event) {
+    const button=event.target.closest("button");
+    if(!button||!selectedCombat)return;
+    const {roll,remove,energy,removeStatus, status, act}=button.dataset;
+    if(roll) await mutateSelected(combat=>rollInitiative(combat,roll),"Iniciativa definida.");
+    else if(remove){
+      await mutateSelected(combat=>removeParticipant(combat,remove),"Participante removido.");
+    }else if(energy){
+      const amount=Number(globalThis.prompt("Variação de energia (use negativo para gastar):","-1"));
+      if(Number.isFinite(amount))await mutateSelected(combat=>changeEnergy(combat,energy,amount),"Energia atualizada.");
+    }else if(removeStatus&&status){
+      await mutateSelected(combat=>removeStatus(combat,removeStatus,status),"Condição removida.");
+    }
+  }
+
+  async function initialize() {
+    try {
+      campaigns = await listCampaignsForUser(user.uid);
+      if (destroyed) return;
+      renderCampaigns();
+    } catch (error) {
+      console.warn("Não foi possível carregar as campanhas para associar ao combate.",error);
+    }
+  }
+
+  $("#dnCombatCreate").addEventListener("submit",handleCreate);
+  list.addEventListener("click",handleListClick);
+  workspace.addEventListener("submit",handleWorkspaceSubmit);
+  workspace.addEventListener("click",handleWorkspaceClick);
+  void initialize();
   refresh();
 
   return {
     refresh,
-
     destroy() {
       destroyed = true;
-      $("#dnCombatCreate").removeEventListener("submit", handleCreate);
-      list.removeEventListener("click", handleListClick);
+      requestNumber++;
+      $("#dnCombatCreate")?.removeEventListener("submit",handleCreate);
+      list.removeEventListener("click",handleListClick);
+      workspace.removeEventListener("submit",handleWorkspaceSubmit);
+      workspace.removeEventListener("click",handleWorkspaceClick);
       container.replaceChildren();
     }
   };
