@@ -966,9 +966,10 @@ service cloud.firestore {
         && request.resource.data.rewards.size() <= 30
         && request.resource.data.prerequisites is list
         && request.resource.data.prerequisites.size() <= 50
+        && request.resource.data.status in ['available', 'active', 'completed', 'failed', 'archived']
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'title', 'description', 'giver', 'location', 'category',
-          'visibility', 'prerequisites', 'objectives', 'rewards', 'updatedAt'
+          'visibility', 'prerequisites', 'objectives', 'rewards', 'status', 'updatedAt'
         ]);
 
       allow delete: if canManageCampaignQuest(resource.data);
