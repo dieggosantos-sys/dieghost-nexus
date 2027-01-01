@@ -92,12 +92,34 @@ export function normalizeCharacterInput(input = {}) {
     throw new RangeError(`O nível deve ser um número inteiro entre 1 e ${CHARACTER_LIMITS.level}.`);
   }
 
+  const maxHealth = Math.max(0, Number.isFinite(Number(input.maxHealth))
+    ? Number(input.maxHealth) : 100);
+  const maxEnergy = Math.max(0, Number.isFinite(Number(input.maxEnergy))
+    ? Number(input.maxEnergy) : 100);
+  const numberField = (value, fallback = 0) => {
+    const number = Number(value);
+    return Number.isFinite(number) ? Math.max(0, number) : fallback;
+  };
+  const attributes = sanitizeSheetData(input.attributes ?? {});
+  const statuses = Array.isArray(input.statuses)
+    ? sanitizeValue(input.statuses.slice(0, 100), 0, { count: 0 })
+    : [];
+
   return {
     name: text(input.name, CHARACTER_LIMITS.name),
     concept: text(input.concept, CHARACTER_LIMITS.concept),
     race: text(input.race, CHARACTER_LIMITS.race),
     className: text(input.className, CHARACTER_LIMITS.className),
     level,
+    xp: numberField(input.xp),
+    totalXP: numberField(input.totalXP),
+    rank: text(input.rank || "E", 40),
+    attributes,
+    health: Math.min(maxHealth, numberField(input.health, maxHealth)),
+    maxHealth,
+    energy: Math.min(maxEnergy, numberField(input.energy, maxEnergy)),
+    maxEnergy,
+    statuses,
     campaignId: text(input.campaignId, 128),
     description: text(input.description, CHARACTER_LIMITS.description),
     sheetData: sanitizeSheetData(input.sheetData ?? {})
@@ -170,6 +192,15 @@ export function updateCharacterRecord(existing, input, {
 
   const validation = validateCharacterInput({
     ...input,
+    xp: input.xp ?? existing.xp ?? 0,
+    totalXP: input.totalXP ?? existing.totalXP ?? 0,
+    rank: input.rank ?? existing.rank ?? "E",
+    attributes: input.attributes ?? existing.attributes ?? {},
+    health: input.health ?? existing.health ?? existing.maxHealth ?? 100,
+    maxHealth: input.maxHealth ?? existing.maxHealth ?? 100,
+    energy: input.energy ?? existing.energy ?? existing.maxEnergy ?? 100,
+    maxEnergy: input.maxEnergy ?? existing.maxEnergy ?? 100,
+    statuses: input.statuses ?? existing.statuses ?? [],
     sheetData: input.sheetData ?? existing.sheetData ?? {}
   }, { ownerId, campaigns });
   if (!validation.valid) {
