@@ -1,4 +1,5 @@
 import { listRecords, saveRecord, deleteRecord } from "../data/store.js";
+import { publishContent } from "../data/sharing.js";
 
 
 /**
@@ -928,6 +929,7 @@ export function mountTokens({ container, user = null, map = null }) {
         <button id="tokens-create">+ Criar token</button>
         <button id="tokens-export">Exportar tokens</button>
         <button id="tokens-import">Importar tokens</button>
+        <button id="tokens-share">Compartilhar token</button>
         <input id="tokens-file" type="file"
           accept=".json,application/json" hidden>
       </div>
@@ -1326,6 +1328,31 @@ export function mountTokens({ container, user = null, map = null }) {
 
       render();
       notify("Token excluído.");
+    }
+  });
+
+  $("#tokens-share").addEventListener("click", async () => {
+    if (!user?.uid) {
+      notify("Faça login para compartilhar tokens.", true);
+      return;
+    }
+    const token = collection.get(selectedTokenId);
+    if (!token) {
+      notify("Selecione um token antes de compartilhar.", true);
+      return;
+    }
+    const button = $("#tokens-share");
+    button.disabled = true;
+    button.textContent = "Publicando...";
+    try {
+      const shareId = await publishContent(user, "token", "tokens", token.id);
+      notify(`Token publicado na comunidade. Código: ${shareId}`);
+      button.textContent = "Publicado";
+    } catch (error) {
+      notify(error.message || "Não foi possível compartilhar o token.", true);
+      button.textContent = "Compartilhar token";
+    } finally {
+      button.disabled = false;
     }
   });
 
