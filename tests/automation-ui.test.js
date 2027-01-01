@@ -28,3 +28,33 @@ test("automation simulation works on a cloned context and does not write simulat
   assert.doesNotMatch(ui, /updateDoc\([^)]*executionCount/);
   assert.doesNotMatch(ui, /setDoc\([^)]*context/);
 });
+
+test("live automation runtime is mounted once with the dashboard and scopes rules to the signed-in user", () => {
+  const runtime = readFileSync(pathModule.join(root, "src/automation/automation-runtime.js"), "utf8");
+  assert.match(dashboard, /mountAutomationRuntime\(\{user\}\)/);
+  assert.match(dashboard, /automationRuntime\?\.destroy\?\.\(\)/);
+  assert.match(runtime, /where\("ownerId",\s*"==",\s*user\.uid\)/);
+  assert.match(runtime, /onSnapshot\(/);
+  assert.match(runtime, /runAutomation\(rule, context\)/);
+  assert.match(runtime, /executionCount:\s*updatedRule\.executionCount/);
+});
+
+test("combat, progression, character creation and inventory emit supported gameplay triggers", () => {
+  const modules = [
+    ["src/combat/combat.js", ["combat_start", "turn_end", "turn_start", "damage_received", "healing_received", "status_applied", "status_removed", "combat_end"]],
+    ["src/progression/progression.js", ["xp_gained", "level_up"]],
+    ["src/characters/characters.js", ["character_created"]],
+    ["src/economy/inventory-ui.js", ["item_acquired"]]
+  ];
+
+  for (const [file, triggers] of modules) {
+    const source = readFileSync(pathModule.join(root, file), "utf8");
+    assert.match(source, /emitAutomationEvent/);
+    for (const trigger of triggers) {
+      assert.ok(
+        source.includes('"'+trigger+'"'),
+        `${file} does not emit the ${trigger} trigger.`
+      );
+    }
+  }
+});
