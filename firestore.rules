@@ -920,6 +920,85 @@ service cloud.firestore {
         && tokenMoveFieldsOnly(oldData, newData);
     }
 
+    match /maps/{mapId} {
+      function validFogState(metadata) {
+        return !metadata.keys().hasAny(['fogState'])
+          || (
+            metadata.fogState is map
+            && metadata.fogState.enabled is bool
+            && metadata.fogState.width is number
+            && metadata.fogState.height is number
+            && metadata.fogState.width >= 1
+            && metadata.fogState.height >= 1
+            && metadata.fogState.width <= 20000
+            && metadata.fogState.height <= 20000
+            && metadata.fogState.cellSize is number
+            && metadata.fogState.cellSize >= 1
+            && metadata.fogState.cellSize <= 10000
+            && metadata.fogState.visibilityMode in ['shared', 'individual']
+            && metadata.fogState.revealed is list
+            && metadata.fogState.revealed.size() <= 100000
+            && metadata.fogState.revealedByUser is map
+            && metadata.fogState.revealedByUser.keys().size() <= 200
+          );
+      }
+
+      function validMapDocument(data) {
+        return data.id == mapId
+          && data.name is string
+          && data.name.size() >= 1
+          && data.name.size() <= 100
+          && data.description is string
+          && data.description.size() <= 2000
+          && data.type is string
+          && data.type.size() <= 40
+          && data.visibility in ['private', 'campaign', 'public', 'gm']
+          && data.ownerId is string
+          && data.createdBy is string
+          && data.dimensions is map
+          && data.dimensions.width is number
+          && data.dimensions.height is number
+          && data.dimensions.width >= 1
+          && data.dimensions.height >= 1
+          && data.dimensions.width <= 20000
+          && data.dimensions.height <= 20000
+          && data.grid is map
+          && data.background is map
+          && data.settings is map
+          && data.layers is list
+          && data.layers.size() <= 80
+          && data.regions is list
+          && data.regions.size() <= 500
+          && data.points is list
+          && data.points.size() <= 1000
+          && data.elements is list
+          && data.elements.size() <= 5000
+          && data.metadata is map
+          && data.metadata.keys().size() <= 100
+          && validFogState(data.metadata);
+      }
+
+      function fogMetadataIsManagerOnly(oldData, newData) {
+        return !newData.diff(oldData).affectedKeys().hasAny(['metadata'])
+          || !hasCampaignScope(oldData)
+          || hasCampaignPermission(oldData.campaignId, 'maps.edit');
+      }
+
+      allow get, list: if canReadContentDocument(resource.data);
+
+      allow create: if signedIn()
+        && canCreateContentDocument(request.resource.data)
+        && validMapDocument(request.resource.data)
+        && request.resource.data.id == mapId;
+
+      allow update: if canUpdateContentDocument(resource.data, request.resource.data)
+        && validMapDocument(request.resource.data)
+        && request.resource.data.id == resource.data.id
+        && fogMetadataIsManagerOnly(resource.data, request.resource.data);
+
+      allow delete: if canDeleteContentDocument(resource.data);
+    }
+
     match /tokens/{tokenId} {
       allow get, list: if canReadContentDocument(resource.data);
       allow update: if canUpdateTokenDocument(resource.data, request.resource.data);
@@ -2325,7 +2404,7 @@ service cloud.firestore {
           'nexusCommunityCatalog', 'questRewardClaims', 'characters',
           'journalEntries', 'journalChapters', 'campaignSessions', 'quests',
           'npcs', 'communityTemplates', 'communityReports', 'campaigns',
-          'combatSessions', 'tokens', 'shops', 'tradeOffers', 'auctions', 'campaignMaps', 'campaignTokens', 'campaignTimeline',
+          'combatSessions', 'maps', 'tokens', 'shops', 'tradeOffers', 'auctions', 'campaignMaps', 'campaignTokens', 'campaignTimeline',
           'campaignJourneys', 'campaignDice', 'factionNetworks', 'relationshipNetworks'
         ];
       }
