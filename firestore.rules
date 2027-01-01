@@ -1063,13 +1063,13 @@ service cloud.firestore {
         && request.resource.data.title.size() > 0
         && request.resource.data.title.size() <= 100
         && request.resource.data.visibility in ['campaign', 'gm']
-        && request.resource.data.objectives is list
-        && request.resource.data.objectives.size() >= 1
-        && request.resource.data.objectives.size() <= 50
-        && request.resource.data.rewards is list
-        && request.resource.data.rewards.size() <= 30
-        && request.resource.data.prerequisites is list
-        && request.resource.data.prerequisites.size() <= 50
+        && request.resource.data.get('objectives', []) is list
+        && request.resource.data.get('objectives', []).size() >= 1
+        && request.resource.data.get('objectives', []).size() <= 50
+        && request.resource.data.get('rewards', []) is list
+        && request.resource.data.get('rewards', []).size() <= 30
+        && request.resource.data.get('prerequisites', []) is list
+        && request.resource.data.get('prerequisites', []).size() <= 50
         && request.resource.data.status == 'available'
         && request.resource.data.keys().hasOnly([
           'id', 'campaignId', 'ownerId', 'createdBy', 'title', 'description',
@@ -1087,13 +1087,13 @@ service cloud.firestore {
         && request.resource.data.title is string
         && request.resource.data.title.size() > 0
         && request.resource.data.title.size() <= 100
-        && request.resource.data.objectives is list
-        && request.resource.data.objectives.size() >= 1
-        && request.resource.data.objectives.size() <= 50
-        && request.resource.data.rewards is list
-        && request.resource.data.rewards.size() <= 30
-        && request.resource.data.prerequisites is list
-        && request.resource.data.prerequisites.size() <= 50
+        && request.resource.data.get('objectives', []) is list
+        && request.resource.data.get('objectives', []).size() >= 1
+        && request.resource.data.get('objectives', []).size() <= 50
+        && request.resource.data.get('rewards', []) is list
+        && request.resource.data.get('rewards', []).size() <= 30
+        && request.resource.data.get('prerequisites', []) is list
+        && request.resource.data.get('prerequisites', []).size() <= 50
         && request.resource.data.status in ['available', 'active', 'completed', 'failed', 'archived']
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'title', 'description', 'giver', 'location', 'category',
