@@ -333,10 +333,44 @@ export function executeAction(action, context = {}) {
 
   switch (action.type) {
     case "add_xp": {
-      const amount = ensureFinite(params.amount);
-      state.character ||= {};
-      state.character.xp = ensureFinite(state.character.xp) + amount;
-      return { success: true, result: state.character.xp };
+      const amount = Math.max(0, ensureFinite(params.amount));
+      const character = state.character;
+      const previousLevel = Math.max(1, Math.floor(ensureFinite(character.level, 1)));
+      const config = character.config || {};
+      const maxLevel = Math.max(1, Math.floor(ensureFinite(config.maxLevel, 100)));
+      const baseXP = Math.max(1, ensureFinite(config.baseXP, 100));
+      const xpPerLevel = Math.max(0, ensureFinite(config.xpPerLevel, 50));
+
+      character.xp = Math.max(0, ensureFinite(character.xp)) + amount;
+      character.totalXP = Math.max(0, ensureFinite(character.totalXP)) + amount;
+      character.level = previousLevel;
+
+      let levelsGained = 0;
+      while (character.level < maxLevel) {
+        const required = baseXP + Math.max(0, character.level - 1) * xpPerLevel;
+        if (character.xp < required) break;
+        character.xp -= required;
+        character.level += 1;
+        levelsGained += 1;
+      }
+      if (character.level >= maxLevel) character.xp = 0;
+
+      const ranks = Array.isArray(config.ranks) ? config.ranks : [];
+      if (ranks.length) {
+        const eligible = ranks
+          .filter(rank => Number.isFinite(Number(rank.minLevel)) &&
+            character.level >= Number(rank.minLevel))
+          .sort((a, b) => Number(a.minLevel) - Number(b.minLevel));
+        if (eligible.length) character.rank = eligible.at(-1).name;
+      }
+
+      return {
+        success: true,
+        result: character.xp,
+        totalXP: character.totalXP,
+        level: character.level,
+        levelsGained
+      };
     }
 
     case "remove_xp": {
@@ -350,9 +384,17 @@ export function executeAction(action, context = {}) {
     }
 
     case "set_level": {
-      state.character ||= {};
-      state.character.level = Math.max(1, ensureFinite(params.level, 1));
-      return { success: true, result: state.character.level };
+      const character = state.character;
+      const config = character.config || {};
+      const maximum = Math.max(1, Math.floor(ensureFinite(config.maxLevel, 999)));
+      character.level = Math.min(maximum, Math.max(1, Math.floor(ensureFinite(params.level, 1))));
+      const ranks = Array.isArray(config.ranks) ? config.ranks : [];
+      const eligible = ranks
+        .filter(rank => Number.isFinite(Number(rank.minLevel)) &&
+          character.level >= Number(rank.minLevel))
+        .sort((a, b) => Number(a.minLevel) - Number(b.minLevel));
+      if (eligible.length) character.rank = eligible.at(-1).name;
+      return { success: true, result: character.level };
     }
 
     case "apply_damage": {
