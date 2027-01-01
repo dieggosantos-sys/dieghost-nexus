@@ -93,7 +93,7 @@ export function mountCampaignRolls({container,user}={}){
  }
  function cleanup(){for(const stop of unsubscribers)stop?.();unsubscribers=[];rolls=[];presets=[];}
  function render(){
-   const visibleRolls=[...localRolls,...rolls];
+   const visibleRolls=[...localRolls.filter(item=>item.campaignId===campaign?.id),...rolls];
    $("#dnRollHistory").innerHTML=visibleRolls.length?visibleRolls.map(roll=>`
     <article class="dn-roll-card">
      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
@@ -153,7 +153,8 @@ function renderPresets(){
    presets=snapshot.docs.map(item=>({...item.data(),id:item.id}));
    renderPresets();
   },error=>notify(error.message||"Não foi possível carregar dados personalizados.","error")));
-  $("#dnRollVisibility").disabled=!isManager(campaign);
+  $("#dnRollVisibility").disabled=!CLOUD_FUNCTIONS_ENABLED || !isManager(campaign);
+   if(!CLOUD_FUNCTIONS_ENABLED) $("#dnRollVisibility").title="Resultados locais não são compartilhados com os membros da campanha.";
   $("#dnRollButton").disabled=campaign.membershipRole==="spectator";
   if(!isManager(campaign))$("#dnRollVisibility").value="campaign";
   renderPresets();
@@ -210,7 +211,7 @@ function renderPresets(){
     const label=customPreset?.name||`D${sides}`;
     const formula=`${count}${customPreset?"×"+label:"d"+sides}${modifier>0?" + "+modifier:modifier<0?" - "+Math.abs(modifier):""}`;
     const localResult={
-     id:crypto.randomUUID(),userId:user.uid,
+     id:crypto.randomUUID(),userId:user.uid,campaignId:campaign.id,
      userDisplayName:user.displayName||user.email||"Você",
      formula,visibility:"local · não compartilhada",
      faces:chosen.map(item=>item.value),
