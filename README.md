@@ -290,7 +290,7 @@ O botão de login Google está implementado e depende de o provedor Google perma
 5. Execute `npm run firebase:deploy`. Esse comando publica **somente** as regras/índices do Firestore e os arquivos estáticos do Hosting; não tenta criar Storage nem implantar Cloud Functions.
 6. Abra `https://dieghost-nexus.web.app` e teste cadastro, login Google, login por e-mail, criação de campanha/personagem e os módulos Firestore.
 
-O script `npm run firebase:deploy:paid` existe apenas para uma eventual migração futura ao Blaze. **Não o execute no modo gratuito.** A configuração de Storage e as Cloud Functions permanecem no repositório para uma futura migração, mas não são necessárias para o deploy Spark.
+Não existe comando de implantação paga neste modo. Storage e Cloud Functions permanecem apenas no código e nos emuladores para referência futura; não serão publicados. Uma eventual migração exigirá revisão explícita da configuração, das permissões e dos custos antes de qualquer ativação.
 
 
 ## Verificações
