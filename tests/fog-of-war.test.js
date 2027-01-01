@@ -4,7 +4,8 @@ import {
   createFogState, setFogCell, revealFogArea, hideFogArea,
   isFogRevealed, getFogStats, resetFog, revealAllFog,
   getFogView, setFogVisibilityMode, setFogCellForUser,
-  revealFogAreaForUser, hideFogAreaForUser, resetFogForUser, applyFogCommand
+  revealFogAreaForUser, hideFogAreaForUser, resetFogForUser,
+  revealAllFogForUser, applyFogCommand
 } from "../src/virtual-table/fog-of-war.js";
 
 test("fog state creates a bounded cell grid", () => {
@@ -133,4 +134,21 @@ test("resetting fog clears shared and per-player exploration", async () => {
   const base = setFogVisibilityMode(createFogState({ width: 100, height: 100, cellSize: 50 }), "individual");
   const partial = setFogCellForUser(base, "playerA", 0, 0, true);
   assert.equal(resetFog(partial).revealedByUser.playerA, undefined);
+});
+
+
+test("reveal all and reset all affect only the selected player's exploration", () => {
+  const base = setFogVisibilityMode(
+    createFogState({ width: 200, height: 100, cellSize: 50 }),
+    "individual"
+  );
+  const alice = setFogCellForUser(base, "player_alice", 0, 0, true);
+  const bob = revealAllFogForUser(alice, "player_bob");
+
+  assert.equal(getFogStats(getFogView(bob, "player_bob")).percentage, 100);
+  assert.equal(getFogView(bob, "player_alice").revealed.length, 1);
+
+  const cleared = resetFogForUser(bob, "player_bob");
+  assert.equal(getFogView(cleared, "player_bob").revealed.length, 0);
+  assert.equal(getFogView(cleared, "player_alice").revealed.length, 1);
 });
