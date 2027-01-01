@@ -109,6 +109,15 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 - Modelos públicos e não listados; registros ocultos não aparecem no catálogo.
 - O payload é exportado como JSON para que cada módulo possa importar conforme seu próprio esquema.
 
+## Personalidade e comportamento de NPCs
+- Personalidade com dez traços ajustáveis, temperamento, valores, medos e tabus.
+- Objetivos com prioridade, progresso, estado e visibilidade secreta.
+- Relacionamentos com confiança, respeito, medo, afeto, suspeita e dívida.
+- Memórias com importância, peso emocional, tags, turno e decaimento de relevância.
+- Motor de decisão para diálogo, ajuda, negociação, investigação, combate, defesa, fuga e recusa.
+- Simulação de emoção, estresse e alerta com contexto e alternativas explicáveis.
+- Memórias e objetivos secretos ficam em documentos acessíveis apenas à equipe de mestres.
+
 ## Exploração, viagens e encontros
 - Planejamento de rotas com pontos de passagem, terrenos e distâncias.
 - Estimativa de tempo considerando velocidade base, ritmo, clima, terreno, horas por dia, descanso e fadiga.
