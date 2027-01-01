@@ -100,6 +100,16 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 - Modelos públicos e não listados; registros ocultos não aparecem no catálogo.
 - O payload é exportado como JSON para que cada módulo possa importar conforme seu próprio esquema.
 
+## Missões, objetivos e recompensas
+- Quadro de missões por campanha com estados disponível, ativa, concluída e falhada.
+- Objetivos do tipo checklist, contador, coleta, derrotas e metas personalizadas.
+- Dependências entre objetivos com detecção de referências inválidas e ciclos.
+- Progresso limitado pela meta de cada objetivo; objetivos bloqueados não podem ser avançados.
+- Conclusão automática quando todos os objetivos obrigatórios terminam.
+- Recompensas declarativas de XP, moeda, itens, rank e tipos customizados.
+- Registro transacional de reivindicação para impedir entrega duplicada.
+- Regras Firestore limitam criação e progressão a mestres e co-mestres, e ocultam missões exclusivas da equipe.
+
 ## NPCs e memória de campanha
 - Estúdio dedicado para criar e editar NPCs com espécie, função, arquétipo, personalidade, objetivos, medos, estilo de fala, biografia e estado.
 - Relações com personagens e outros NPCs, afinidade de -100 a 100 e confiança de 0 a 100.
