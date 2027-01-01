@@ -1,5 +1,8 @@
 import { db, firebaseConfigReady } from "../firebase/config.js";
-import { listCampaignsForUser } from "../campaigns/campaign-firestore.js";
+import {
+  ensureOwnerMembership,
+  listCampaignsForUser
+} from "../campaigns/campaign-firestore.js";
 import {
   addDoc,
   collection,
@@ -194,8 +197,13 @@ export function mountSessions({container,user}={}){
   ),snapshot=>{
    if(destroyed)return;
    sessions=snapshot.docs.map(item=>({...item.data(),id:item.id}));
+   if(selected){
+    selected=sessions.find(item=>item.id===selected.id)||null;
+    if(!selected)stopEventListener();
+   }
    $("#dnSessionsStatus").textContent="Sincronizado";
    render();
+   if(selected)renderDetails();
   },error=>{
    $("#dnSessionsStatus").textContent="Indisponível";
    notify(error.message||"Não foi possível carregar sessões.","error");
@@ -208,6 +216,10 @@ export function mountSessions({container,user}={}){
    $("#dnSessionsCreate").hidden=true;render();return;
   }
   try{
+   campaigns=await listCampaignsForUser(user.uid);
+   for(const item of campaigns.filter(row=>row.ownerId===user.uid)){
+    await ensureOwnerMembership(item.id,user.uid);
+   }
    campaigns=await listCampaignsForUser(user.uid);
    $("#dnSessionsCampaign").innerHTML=campaigns.length
     ?campaigns.map(item=>`<option value="${escapeHTML(item.id)}">${escapeHTML(item.name)} · ${escapeHTML(item.membershipRole)}</option>`).join("")
