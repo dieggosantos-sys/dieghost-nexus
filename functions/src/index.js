@@ -1696,6 +1696,9 @@ export const rollCampaignDice = onCall({
       throw new HttpsError("permission-denied", "Você não é membro ativo desta campanha.");
     }
     const role = campaign.ownerId === userId ? "owner" : memberSnap.data().role;
+    if (role === "spectator") {
+      throw new HttpsError("permission-denied", "Espectadores não podem realizar rolagens.");
+    }
     if (visibility === "gm" && !["owner", "gm", "co_gm"].includes(role)) {
       throw new HttpsError("permission-denied", "Somente mestres podem criar rolagens secretas.");
     }
