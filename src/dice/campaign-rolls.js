@@ -14,7 +14,7 @@ const CSS=`
 .dn-rolls-panel{padding:15px;border:1px solid #ffffff18;border-radius:12px;background:#191927}
 .dn-rolls-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .dn-rolls label{display:grid;gap:6px;color:#c9c4dd;font-size:10px;font-weight:800}
-.dn-rolls input,.dn-rolls select{width:100%;min-width:0;padding:10px;border:1px solid #ffffff22;border-radius:8px;background:#11111d;color:#fff;font:inherit;font-size:12px}
+.dn-rolls input,.dn-rolls select,.dn-rolls textarea{width:100%;min-width:0;padding:10px;border:1px solid #ffffff22;border-radius:8px;background:#11111d;color:#fff;font:inherit;font-size:12px}
 .dn-rolls .full{grid-column:1/-1}
 .dn-rolls button{padding:9px 12px;border:1px solid #ffffff22;border-radius:8px;background:#ffffff0a;color:#fff;font:inherit;font-size:10px;font-weight:800;cursor:pointer}
 .dn-rolls button.primary{border:0;background:linear-gradient(110deg,#8059db,#507de3)}
@@ -189,7 +189,11 @@ export function mountCampaignRolls({container,user}={}){
  const onCampaignChange=()=>{campaign=campaigns.find(item=>item.id===$("#dnRollCampaign").value)||null;listen();};
  const onPreset=event=>{
   const button=event.target.closest("button[data-sides]");
-  if(button){$("#dnRollSides").value=button.dataset.sides;$("#dnRollPreset").value="standard:"+button.dataset.sides;renderPresets();}
+  if(button){
+   $("#dnRollSides").value=button.dataset.sides;
+   $("#dnRollPreset").value=button.dataset.sides==="20"?"":"standard:"+button.dataset.sides;
+   renderPresets();
+  }
  };
  const onPresetChange=()=>renderPresets();
  async function saveCustomDie(){
