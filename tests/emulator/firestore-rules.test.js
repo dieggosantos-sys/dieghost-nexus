@@ -10,6 +10,7 @@ import {
   collection,
   collectionGroup,
   doc,
+  deleteDoc,
   getDoc,
   getDocs,
   query,
