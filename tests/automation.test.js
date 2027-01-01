@@ -69,3 +69,33 @@ test("automation validation rejects unknown actions", () => {
   assert.equal(result.valid, false);
   assert.ok(result.errors.some(error => error.includes("Ação inválida")));
 });
+
+test("automation cooldown blocks repeats and allows execution at the deadline", () => {
+  const automation = createAutomation({
+    name: "Cooldown test",
+    trigger: "manual",
+    cooldown: 10,
+    lastExecutedAt: 1000,
+    actions: [{ type: "add_xp", params: { amount: 5 } }]
+  });
+
+  const blockedContext = {
+    trigger: "manual",
+    now: 5000,
+    character: { xp: 10 }
+  };
+  const blocked = runAutomation(automation, blockedContext);
+  assert.equal(blocked.executed, false);
+  assert.equal(blocked.retryAfterMs, 6000);
+  assert.equal(blockedContext.character.xp, 10);
+
+  const availableContext = {
+    trigger: "manual",
+    now: 11000,
+    character: { xp: 10 }
+  };
+  const available = runAutomation(automation, availableContext);
+  assert.equal(available.executed, true);
+  assert.equal(available.automation.lastExecutedAt, 11000);
+  assert.equal(availableContext.character.xp, 15);
+});
