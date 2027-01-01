@@ -1285,8 +1285,8 @@ export const installCommunityContent = onCall({
   if (!userId) throw new HttpsError("unauthenticated", "Entre na sua conta para instalar conteúdo.");
   const templateId = marketSafeId(request.data?.templateId, "Conteúdo");
   const templateRef = db.collection("nexusCommunityCatalog").doc(templateId);
-  const installRef = db.collection("users").doc(userId)
-    .collection("nexusCommunityLibrary").doc(templateId);
+  const installRef = db.collection("nexusCommunityLibrary").doc(userId)
+    .collection("items").doc(templateId);
   try {
     return await db.runTransaction(async transaction => {
       const [templateSnap, installSnap] = await Promise.all([
