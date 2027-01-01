@@ -888,3 +888,108 @@ test("community reports are created only by the authenticated reporter and remai
     createdAt: serverTimestamp()
   }));
 });
+
+
+test("NPC memories protect GM secrets and private creator notes", async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), "npcs", "npc-campaign"), {
+      id: "npc-campaign",
+      campaignId: CAMPAIGN_ID,
+      ownerId: "owner-1",
+      createdBy: "player-1",
+      visibility: "campaign",
+      name: "Mira",
+      status: "alive"
+    });
+  });
+
+  const playerDb = dbFor("player-1");
+  const gmDb = dbFor("gm-1");
+  const basePath = ["npcs", "npc-campaign", "memories"];
+  const playerMemory = doc(playerDb, ...basePath, "player-memory");
+  await assertSucceeds(setDoc(playerMemory, {
+    npcId: "npc-campaign",
+    campaignId: CAMPAIGN_ID,
+    ownerId: "owner-1",
+    createdBy: "player-1",
+    id: null,
+    summary: "The party met the informant.",
+    category: "event",
+    significance: 2,
+    visibility: "campaign",
+    source: "manual",
+    createdAt: serverTimestamp()
+  }));
+
+  const secretMemory = doc(playerDb, ...basePath, "spoofed-gm-memory");
+  await assertFails(setDoc(secretMemory, {
+    npcId: "npc-campaign",
+    campaignId: CAMPAIGN_ID,
+    ownerId: "owner-1",
+    createdBy: "player-1",
+    id: null,
+    summary: "Hidden secret",
+    category: "secret",
+    significance: 5,
+    visibility: "gm",
+    source: "manual",
+    createdAt: serverTimestamp()
+  }));
+
+  const gmSecret = doc(gmDb, ...basePath, "gm-memory");
+  await assertSucceeds(setDoc(gmSecret, {
+    npcId: "npc-campaign",
+    campaignId: CAMPAIGN_ID,
+    ownerId: "owner-1",
+    createdBy: "gm-1",
+    id: null,
+    summary: "The informant works for the duke.",
+    category: "secret",
+    significance: 5,
+    visibility: "gm",
+    source: "manual",
+    createdAt: serverTimestamp()
+  }));
+
+  await assertFails(getDoc(doc(playerDb, ...basePath, "gm-memory")));
+  await assertSucceeds(getDoc(doc(gmDb, ...basePath, "gm-memory")));
+  await assertSucceeds(getDoc(playerMemory));
+  await assertFails(updateDoc(playerMemory, { summary: "Tampered memory" }));
+});
+
+test("NPC private memories are readable only by the creator and managers cannot reveal them", async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), "npcs", "npc-private"), {
+      id: "npc-private",
+      campaignId: CAMPAIGN_ID,
+      ownerId: "owner-1",
+      createdBy: "player-1",
+      visibility: "campaign",
+      name: "Secret Keeper",
+      status: "alive"
+    });
+  });
+  const playerDb = dbFor("player-1");
+  const privateRef = doc(playerDb, "npcs", "npc-private", "memories", "private-note");
+  await assertSucceeds(setDoc(privateRef, {
+    npcId: "npc-private",
+    campaignId: CAMPAIGN_ID,
+    ownerId: "owner-1",
+    createdBy: "player-1",
+    id: null,
+    summary: "A personal interpretation.",
+    category: "conversation",
+    significance: 1,
+    visibility: "private",
+    source: "manual",
+    createdAt: serverTimestamp()
+  }));
+  await assertSucceeds(getDoc(privateRef));
+  await assertFails(getDoc(doc(
+    dbFor("gm-1"),
+    "npcs",
+    "npc-private",
+    "memories",
+    "private-note"
+  )));
+});
