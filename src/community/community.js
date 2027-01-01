@@ -161,7 +161,7 @@ export function mountCommunity({ container, user } = {}) {
         <div class="dn-community-msg" id="dnCommunityFormMessage" role="status"></div>
       </section>
       <section class="dn-community-panel">
-        <h3 style="margin:0 0 6px;font-size:15px">Importar um arquivo JSON</h3>
+        <h3 style="margin:0 0 6px;font-size:15px">Carregar um modelo JSON no formulário</h3>
         <p class="dn-community-muted" style="margin:0 0 10px">Você pode carregar um modelo JSON exportado e publicá-lo na biblioteca da comunidade.</p>
         <input id="dnCommunityImport" type="file" accept="application/json,.json">
       </section>
@@ -200,7 +200,7 @@ export function mountCommunity({ container, user } = {}) {
         <p>${escapeHTML(record.description)}</p>
         <div class="dn-community-meta">Por ${escapeHTML(record.authorName || "Aventureiro")} · ★ ${Number(record.ratingAverage || 0).toFixed(1)} (${Number(record.ratingCount || 0)}) · ${Number(record.downloads || 0)} downloads</div>
         <div class="dn-community-actions">
-          <button type="button" data-action="download" data-id="${escapeHTML(record.id)}">Importar modelo</button>
+          <button type="button" data-action="download" data-id="${escapeHTML(record.id)}">Baixar JSON</button>
           <button type="button" data-action="rate" data-id="${escapeHTML(record.id)}">Avaliar</button>
           ${record.authorId !== user.uid ? `<button type="button" data-action="report" data-id="${escapeHTML(record.id)}">Denunciar</button>` : ""}
         </div>
