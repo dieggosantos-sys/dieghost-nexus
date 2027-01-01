@@ -145,6 +145,7 @@ export function mountJournalUI({ container, user } = {}) {
   let message = "";
   let messageType = "";
   let entryUnsubscribers = [];
+  let entrySnapshots = [];
   let chapterUnsubscribe = null;
   let loadToken = 0;
 
