@@ -1,0 +1,82 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
+const read=relative=>fs.readFileSync(path.join(root,relative),"utf8");
+
+test("Firebase and Firestore deployment configuration references real project files",()=>{
+ const firebase=JSON.parse(read("firebase.json"));
+ const firestore=firebase.firestore;
+ assert.ok(firestore);
+ assert.ok(fs.existsSync(path.join(root,firestore.rules||"firestore.rules")));
+ assert.ok(fs.existsSync(path.join(root,firestore.indexes||"firestore.indexes.json")));
+ assert.ok(fs.existsSync(path.join(root,firebase.storage?.rules||"storage.rules")));
+ const functions=Array.isArray(firebase.functions)?firebase.functions:[firebase.functions];
+ for(const entry of functions.filter(Boolean)){
+  assert.ok(fs.existsSync(path.join(root,entry.source,"package.json")));
+ }
+ assert.ok(firebase.emulators?.firestore?.port);
+});
+
+test("Firestore composite indexes are valid and do not contain duplicate definitions",()=>{
+ const config=JSON.parse(read("firestore.indexes.json"));
+ assert.ok(Array.isArray(config.indexes));
+ const keys=config.indexes.map(index=>[
+  index.collectionGroup,
+  index.queryScope,
+  index.fields.map(field=>`${field.fieldPath}:${field.order||field.arrayConfig||""}`).join(",")
+ ].join("|"));
+ assert.equal(new Set(keys).size,keys.length,"Duplicate Firestore index definition found.");
+ for(const index of config.indexes){
+  assert.ok(index.collectionGroup);
+  assert.ok(index.fields.length>=2);
+  for(const field of index.fields){
+   assert.ok(field.fieldPath);
+   assert.ok(field.order||field.arrayConfig);
+  }
+ }
+});
+
+test("Dashboard routes point to existing modules and exported mount functions",()=>{
+ const dashboard=read("src/dashboard/dashboard.js");
+ const routes=[...dashboard.matchAll(/^\s{2}([A-Za-z][A-Za-z0-9_]*):\{path:"([^"]+)",exportName:"([^"]+)"/gm)];
+ assert.ok(routes.length>0,"No dashboard routes were detected.");
+ const keys=routes.map(match=>match[1]);
+ assert.equal(new Set(keys).size,keys.length,"Duplicate dashboard route key detected.");
+ for(const [,key,relative,exportName] of routes){
+  const absolute=path.resolve(root,"src/dashboard",relative);
+  assert.ok(fs.existsSync(absolute),`Route ${key} points to missing file ${relative}.`);
+  const module=fs.readFileSync(absolute,"utf8");
+  const exported=new RegExp(`export\\s+(?:async\\s+)?(?:function|const|class)\\s+${exportName}\\b`);
+  assert.match(module,exported,`Module ${relative} does not export ${exportName}.`);
+ }
+});
+
+test("Dashboard navigation IDs remain unique",()=>{
+ const dashboard=read("src/dashboard/dashboard.js");
+ const ids=[...dashboard.matchAll(/\bid:"([^"]+)"\s*,\s*label:/g)].map(match=>match[1]);
+ assert.ok(ids.length>0,"No dashboard navigation entries found.");
+ assert.equal(new Set(ids).size,ids.length,"Duplicate dashboard navigation ID found.");
+});
+
+test("Sensitive root collections are excluded from the permissive generic Firestore rule",()=>{
+ const rules=read("firestore.rules");
+ const start=rules.indexOf("match /{collection}/{document=**}");
+ const end=rules.indexOf("\n    }\n  }\n}",start);
+ assert.ok(start>=0&&end>start,"Generic Firestore catch-all rule was not found.");
+ const generic=rules.slice(start,end);
+ const protectedCollections=[
+  "campaigns","campaignInviteLookups","campaignTimeline","campaignJourneys",
+  "campaignMaps","campaignTokens","characters","questRewardClaims",
+  "auctions","nexusCommunityCatalog","nexusCommunityLibrary","nexusCommunityReports"
+ ];
+ for(const collectionName of protectedCollections){
+  assert.ok(
+   generic.includes(`collection != '${collectionName}'`),
+   `Generic catch-all is missing the exclusion for ${collectionName}.`
+  );
+ }
+});
