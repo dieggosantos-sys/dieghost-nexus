@@ -15,16 +15,52 @@ export const BACKUP_COLLECTIONS = Object.freeze([
   "npcs",
   "items",
   "inventories",
+  "equipment",
+  "abilities",
+  "customAttributes",
+  "customSkills",
   "quests",
   "campaignSessions",
+  "sessionEvents",
   "worlds",
   "calendarSystems",
+  "campaignCalendars",
   "campaignEvents",
   "missions",
   "locations",
   "creatures",
-  "npcMemories",
-  "sessionEvents"
+  "bestiary",
+  "explorationEntries",
+  "journeys",
+  "worldEvents",
+  "environments",
+  "factions",
+  "characterRelationships",
+  "factionNetworks",
+  "relationshipNetworks",
+  "timelineEntries",
+  "economyEntries",
+  "craftingRecipes",
+  "shops",
+  "currencies",
+  "templates",
+  "libraryEntries",
+  "scenes",
+  "mapLayers",
+  "fogZones",
+  "campaignMessages",
+  "notifications",
+  "tradeOffers",
+  "auctions",
+  "campaignReports",
+  "documents",
+  "mediaReferences",
+  "visualThemes",
+  "customizationPresets",
+  "backupRecords",
+  "journalEntries",
+  "journalChapters",
+  "npcMemories"
 ]);
 
 const NESTED_BACKUP_COLLECTIONS = Object.freeze({
@@ -207,7 +243,11 @@ export function prepareCampaignRestore(backup, {
   for (const collectionName of BACKUP_COLLECTIONS.filter(name => !NESTED_BACKUP_COLLECTIONS[name])) {
     for (const source of sourceCollections[collectionName] || []) {
       const sourceId = safeId(source.id, "ID original");
-      newIds.set(`${collectionName}:${sourceId}`, safeId(idFactory(), "Novo registro"));
+      const stableCampaignDocument = ["factionNetworks", "relationshipNetworks"].includes(collectionName);
+      newIds.set(
+        `${collectionName}:${sourceId}`,
+        stableCampaignDocument ? targetCampaignId : safeId(idFactory(), "Novo registro")
+      );
     }
   }
 
@@ -234,7 +274,37 @@ export function prepareCampaignRestore(backup, {
       if (collectionName === "characters" && data.sheetId) {
         data.sheetId = newIds.get(`sheets:${data.sheetId}`) || data.sheetId;
       }
-      data.campaignId = targetCampaignId;
+      if (collectionName === "journalEntries" && data.chapterId) {
+        data.chapterId = newIds.get(`journalChapters:${data.chapterId}`) || data.chapterId;
+      }
+      if (collectionName === "mapLayers" && data.mapId) {
+        data.mapId = newIds.get(`maps:${data.mapId}`) || data.mapId;
+      }
+      if (collectionName === "fogZones" && data.mapId) {
+        data.mapId = newIds.get(`maps:${data.mapId}`) || data.mapId;
+      }
+      if (collectionName === "characterRelationships") {
+        for (const field of ["fromId", "toId"]) {
+          const target = newIds.get(`characters:${data[field]}`)
+            || newIds.get(`npcs:${data[field]}`)
+            || newIds.get(`factions:${data[field]}`);
+          if (target) data[field] = target;
+        }
+      }
+      if (collectionName === "campaignSessions" && Array.isArray(data.attendees)) {
+        data.attendees = data.attendees.map(attendee => {
+          if (!attendee || typeof attendee !== "object") {
+            return { name: String(attendee || "").slice(0, 120), status: "invited" };
+          }
+          const { userId, uid, ...safeAttendee } = attendee;
+          return { ...safeAttendee, status: "invited" };
+        });
+      }
+      if (["factionNetworks", "relationshipNetworks"].includes(collectionName)) {
+        data.campaignId = targetCampaignId;
+      } else {
+        data.campaignId = targetCampaignId;
+      }
       data.ownerId = targetOwnerId;
       data.createdBy = importedBy;
       data.importedFromBackup = {
