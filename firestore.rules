@@ -101,7 +101,8 @@ service cloud.firestore {
         ])
         || (role == 'player' && permission in [
           'campaign.view', 'content.viewPublic', 'content.create', 'content.editOwn',
-          'content.deleteOwn', 'characters.editOwn', 'characters.deleteOwn', 'maps.view',
+          'content.deleteOwn', 'characters.create', 'characters.editOwn',
+          'characters.deleteOwn', 'maps.view',
           'tokens.moveOwn', 'combat.act', 'dice.roll', 'chat.read', 'chat.send', 'reports.view'
         ])
         || (role == 'spectator' && permission in [
@@ -1358,7 +1359,8 @@ service cloud.firestore {
         return data.campaignId == ''
           || (
             data.campaignId is string
-            && isCampaignOwner(data.campaignId)
+            && hasActiveMembership(data.campaignId)
+            && hasCampaignPermission(data.campaignId, 'characters.create')
           );
       }
 
