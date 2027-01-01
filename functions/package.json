@@ -7,7 +7,7 @@
     "node": "22"
   },
   "scripts": {
-    "check": "node --check src/index.js && node --check src/invitation-core.js && node --check src/campaign-files-core.js && node --check src/quest-core.js && node --check src/market-core.js && node --check src/reward-core.js && node --check src/dice-core.js"
+    "check": "node --check src/index.js && node --check src/invitation-core.js && node --check src/campaign-files-core.js && node --check src/quest-core.js && node --check src/market-core.js && node --check src/reward-core.js && node --check src/dice-core.js && node --check src/npc-brain-core.js"
   },
   "dependencies": {
     "firebase-admin": "^14.7.0",
