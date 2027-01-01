@@ -26,7 +26,6 @@ const TRIGGERS = [
   "status_removed",
   "item_used",
   "item_acquired",
-  "mission_completed",
   "quest_completed",
   "character_created",
   "custom_event"
