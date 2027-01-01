@@ -100,6 +100,15 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 - Modelos públicos e não listados; registros ocultos não aparecem no catálogo.
 - O payload é exportado como JSON para que cada módulo possa importar conforme seu próprio esquema.
 
+## Sessões e diário de campanha
+- Agendamento de sessões com data, local, capítulo e resumo.
+- Estados de sessão com transições válidas entre agendada, ativa, concluída e cancelada.
+- Lista de convidados, controle de presença e limite de participantes por sessão.
+- Diário de acontecimentos por sessão, com categorias para combate, descoberta, decisão, recompensa e anotações.
+- Eventos podem ser visíveis à campanha ou apenas à equipe de mestres.
+- Exportação da sessão e do diário em JSON.
+- Regras Firestore impedem jogadores de alterar o ciclo de vida da sessão e mantêm notas privadas fora das consultas públicas.
+
 ## Missões, objetivos e recompensas
 - Quadro de missões por campanha com estados disponível, ativa, concluída e falhada.
 - Objetivos do tipo checklist, contador, coleta, derrotas e metas personalizadas.
