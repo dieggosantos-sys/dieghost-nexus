@@ -645,16 +645,9 @@ service cloud.firestore {
           return hasActiveMembership(campaignId)
             && data.campaignId == campaignId
             && (
-              (
-                data.visibility == 'campaign'
-                && (
-                  data.get('senderId', null) is string
-                  || data.get('userId', null) is string
-                )
-              )
+              data.visibility == 'campaign'
               || (
                 data.visibility == 'gm'
-                && data.get('userId', null) is string
                 && campaignRole(campaignId) in ['owner', 'gm', 'co_gm']
               )
             );
