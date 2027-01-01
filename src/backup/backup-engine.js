@@ -348,3 +348,22 @@ export function prepareCampaignRestore(backup, {
   }
   return prepared;
 }
+
+
+export function getCampaignRestoreDocumentPath(record) {
+  if (!record || typeof record !== "object" || Array.isArray(record)) {
+    throw new TypeError("Registro de restauração inválido.");
+  }
+  const collectionName = safeId(record.collection, "Coleção");
+  const documentId = safeId(record.id, "Documento");
+  if (!BACKUP_COLLECTIONS.includes(collectionName)) {
+    throw new Error("Coleção não permitida para restauração.");
+  }
+  if (NESTED_BACKUP_COLLECTIONS[collectionName]) {
+    const config = NESTED_BACKUP_COLLECTIONS[collectionName];
+    const parentId = safeId(record.parentId, "Registro pai");
+    const nestedName = collectionName === "npcMemories" ? "memories" : "events";
+    return `${config.parentCollection}/${parentId}/${nestedName}/${documentId}`;
+  }
+  return `${collectionName}/${documentId}`;
+}
