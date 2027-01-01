@@ -30,6 +30,12 @@ test("Firestore composite indexes are valid and do not contain duplicate definit
   index.fields.map(field=>`${field.fieldPath}:${field.order||field.arrayConfig||""}`).join(",")
  ].join("|"));
  assert.equal(new Set(keys).size,keys.length,"Duplicate Firestore index definition found.");
+ const campaignFilesIndex=config.indexes.find(index=>
+  index.collectionGroup==="files"
+  && index.queryScope==="COLLECTION"
+  && index.fields.map(field=>field.fieldPath).join(",")==="visibility,status"
+ );
+ assert.ok(campaignFilesIndex,"Campaign file visibility/status index is missing.");
  for(const index of config.indexes){
   assert.ok(index.collectionGroup);
   assert.ok(index.fields.length>=2);
