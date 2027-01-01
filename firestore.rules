@@ -1072,23 +1072,23 @@ service cloud.firestore {
     }
 
     match /{collection}/{document=**} {
-      allow read: if collection != 'campaigns'
+      allow read: if collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canReadContentDocument(resource.data);
 
-      allow create: if collection != 'campaigns'
+      allow create: if collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canCreateContentDocument(request.resource.data);
 
-      allow update: if collection != 'campaigns'
+      allow update: if collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
         && collection != 'tokens'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canUpdateContentDocument(resource.data, request.resource.data);
 
-      allow delete: if collection != 'campaigns'
+      allow delete: if collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canDeleteContentDocument(resource.data);
