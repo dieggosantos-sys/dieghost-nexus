@@ -1,4 +1,4 @@
-import { db, app, firebaseConfigReady } from "../firebase/config.js";
+import { db, app, firebaseConfigReady, CLOUD_FUNCTIONS_ENABLED } from "../firebase/config.js";
 import {
   addDoc,
   collection,
@@ -21,8 +21,9 @@ import {
   validateCommunityTemplate
 } from "./community-engine.js";
 
-const rateTemplateCallable = httpsCallable(getFunctions(app, "us-central1"), "rateCommunityTemplate");
-const downloadTemplateCallable = httpsCallable(getFunctions(app, "us-central1"), "downloadCommunityTemplate");
+const functions = CLOUD_FUNCTIONS_ENABLED ? getFunctions(app, "us-central1") : null;
+const rateTemplateCallable = functions ? httpsCallable(functions, "rateCommunityTemplate") : null;
+const downloadTemplateCallable = functions ? httpsCallable(functions, "downloadCommunityTemplate") : null;
 
 const CSS = `
 .dn-community{display:grid;gap:15px;color:#f5f3ff}
@@ -276,8 +277,8 @@ export function mountCommunity({ container, user } = {}) {
     if (!record) return;
     if (button.dataset.action === "download") {
       try {
-        const response = await downloadTemplateCallable({ templateId: record.id });
-        const payload = response.data?.payload;
+        const response = downloadTemplateCallable ? await downloadTemplateCallable({ templateId: record.id }) : null;
+        const payload = response?.data?.payload || record.payload;
         if (!payload || typeof payload !== "object") throw new Error("O servidor não retornou um modelo válido.");
         downloadJSON(record.title, {
           schemaVersion: 1,
@@ -289,6 +290,10 @@ export function mountCommunity({ container, user } = {}) {
         showFormMessage(error.message || "Não foi possível importar o modelo.", "error");
       }
     } else if (button.dataset.action === "rate") {
+      if (!rateTemplateCallable) {
+        showFormMessage("Avaliações comunitárias exigem uma função segura no servidor e ficam indisponíveis no plano gratuito.", "error");
+        return;
+      }
       const stars = Number(window.prompt("Sua avaliação (1 a 5 estrelas):", "5"));
       if (!Number.isInteger(stars) || stars < 1 || stars > 5) return;
       const comment = window.prompt("Comentário opcional:", "") || "";
