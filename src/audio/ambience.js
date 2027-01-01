@@ -311,6 +311,7 @@ export function mountAmbience({ container } = {}) {
   }
 
   function updateControls() {
+    const previousRate = settings.rate;
     settings = normalizeAmbienceSettings({
       ...settings,
       volume: Number($("#dnAmbienceVolume").value),
@@ -320,6 +321,10 @@ export function mountAmbience({ container } = {}) {
     persist();
     if (master && context) {
       master.gain.setTargetAtTime(settings.muted ? 0 : settings.volume, context.currentTime, 0.08);
+    }
+    if (playing && settings.rate !== previousRate) {
+      clearAudio();
+      buildPreset(settings.preset);
     }
     renderStatus();
   }
