@@ -32,6 +32,18 @@ test("quest creation validates objective dependencies and unlocks only the first
   assert.equal(record.objectives[2].status, "locked");
 });
 
+test("quest records retain campaign-level prerequisites", () => {
+  const record = createQuest({
+    id: "quest-next",
+    campaignId: "campaign-1",
+    title: "The next chapter",
+    prerequisites: ["quest-first", "quest-side"]
+    ,
+    objectives: [{ id: "start", title: "Begin" }]
+  });
+  assert.deepEqual(record.prerequisites, ["quest-first", "quest-side"]);
+});
+
 test("quest dependency graph rejects missing references and cycles", () => {
   assert.throws(() => createQuest({
     id: "quest-bad",
