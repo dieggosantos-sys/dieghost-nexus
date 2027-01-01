@@ -1552,3 +1552,41 @@ export const adjustCharacterProgression = onCall({
     throw new HttpsError("internal", "Não foi possível ajustar a progressão do personagem.");
   }
 });
+
+
+export const resolveCommunityReport = onCall({
+  region: "us-central1",
+  maxInstances: 10
+}, async request => {
+  const moderatorId = request.auth?.uid;
+  if (!moderatorId) throw new HttpsError("unauthenticated", "Entre na sua conta.");
+  if (request.auth.token.admin !== true && request.auth.token.moderator !== true) {
+    throw new HttpsError("permission-denied", "Somente moderadores podem encerrar denúncias.");
+  }
+  const reportId = marketSafeId(request.data?.reportId, "Denúncia");
+  const status = request.data?.status;
+  const note = String(request.data?.note || "").trim().slice(0, 500);
+  if (!["reviewed", "dismissed", "actioned"].includes(status)) {
+    throw new HttpsError("invalid-argument", "Resultado da denúncia inválido.");
+  }
+  const reportRef = db.collection("nexusCommunityReports").doc(reportId);
+  try {
+    await db.runTransaction(async transaction => {
+      const snapshot = await transaction.get(reportRef);
+      if (!snapshot.exists) throw new HttpsError("not-found", "Denúncia não encontrada.");
+      if (snapshot.data().status !== "open") {
+        throw new HttpsError("failed-precondition", "Esta denúncia já foi analisada.");
+      }
+      transaction.update(reportRef, {
+        status,
+        moderatorId,
+        moderatorNote: note,
+        reviewedAt: FieldValue.serverTimestamp()
+      });
+    });
+    return { reportId, status };
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("internal", "Não foi possível encerrar a denúncia.");
+  }
+});
