@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -85,4 +86,27 @@ test("Sensitive root collections are excluded from the permissive generic Firest
    `Generic catch-all is missing the exclusion for ${collectionName}.`
   );
  }
+});
+
+
+test("Landing page inline module script parses and entry buttons open the correct auth mode",()=>{
+ const html=read("index.html");
+ const opening='<script type="module">';
+ const start=html.indexOf(opening);
+ const end=html.indexOf("</script>",start+opening.length);
+ assert.ok(start>=0&&end>start,"Inline module script is missing or unclosed.");
+ const temporary=path.join(root,".index-inline-check.mjs");
+ try{
+  fs.writeFileSync(temporary,html.slice(start+opening.length,end));
+  const check=spawnSync(process.execPath,["--check",temporary],{encoding:"utf8"});
+  assert.equal(check.status,0,check.stderr||check.stdout);
+ }finally{
+  fs.rmSync(temporary,{force:true});
+ }
+
+ const script=html.slice(start+opening.length,end);
+ assert.match(script,/openLogin[\s\S]*?openModal\(false\)/);
+ assert.match(script,/startButton[\s\S]*?openModal\(true\)/);
+ assert.match(script,/showLogin[\s\S]*?openModal\(true\)/);
+ assert.match(script,/bottomStart[\s\S]*?openModal\(false\)/);
 });
