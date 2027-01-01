@@ -1,6 +1,3 @@
-import { listRecords, saveRecord, deleteRecord } from "../data/store.js";
-import { publishContent } from "../data/sharing.js";
-
 
 /**
  * DieGhost Nexus
@@ -959,9 +956,9 @@ export function mountTokens({ container, user = null, map = null }) {
   collection.create = data => {
     const token = originalCreate(data);
     if (!hydrating && user?.uid) {
-      saveRecord(user, "tokens", token.id, token).catch(error =>
-        notify(error.message || "Falha ao salvar token.", true)
-      );
+      import("../data/store.js").then(({ saveRecord }) =>
+        saveRecord(user, "tokens", token.id, token)
+      ).catch(error => notify(error.message || "Falha ao salvar token.", true));
     }
     return token;
   };
@@ -969,9 +966,9 @@ export function mountTokens({ container, user = null, map = null }) {
   collection.update = (id, changes) => {
     const token = originalUpdate(id, changes);
     if (!hydrating && user?.uid) {
-      saveRecord(user, "tokens", id, token).catch(error =>
-        notify(error.message || "Falha ao atualizar token.", true)
-      );
+      import("../data/store.js").then(({ saveRecord }) =>
+        saveRecord(user, "tokens", id, token)
+      ).catch(error => notify(error.message || "Falha ao atualizar token.", true));
     }
     return token;
   };
@@ -979,9 +976,9 @@ export function mountTokens({ container, user = null, map = null }) {
   collection.delete = id => {
     const removed = originalDelete(id);
     if (removed && !hydrating && user?.uid) {
-      deleteRecord(user, "tokens", id).catch(error =>
-        notify(error.message || "Falha ao excluir token.", true)
-      );
+      import("../data/store.js").then(({ deleteRecord }) =>
+        deleteRecord(user, "tokens", id)
+      ).catch(error => notify(error.message || "Falha ao excluir token.", true));
     }
     return removed;
   };
@@ -993,6 +990,7 @@ export function mountTokens({ container, user = null, map = null }) {
       return;
     }
     try {
+      const { listRecords } = await import("../data/store.js");
       const saved = await listRecords(user, "tokens");
       if (destroyed) return;
       saved.forEach(record => originalCreate({
@@ -1345,6 +1343,7 @@ export function mountTokens({ container, user = null, map = null }) {
     button.disabled = true;
     button.textContent = "Publicando...";
     try {
+      const { publishContent } = await import("../data/sharing.js");
       const shareId = await publishContent(user, "token", "tokens", token.id);
       notify(`Token publicado na comunidade. Código: ${shareId}`);
       button.textContent = "Publicado";
