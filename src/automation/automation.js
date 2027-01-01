@@ -320,6 +320,16 @@ export function createAction(type, params = {}) {
 export function executeAction(action, context = {}) {
   const state = context.state || context;
   const params = action.params || {};
+  const characterActions = new Set([
+    "add_xp", "remove_xp", "set_level", "apply_damage", "heal",
+    "add_energy", "remove_energy", "apply_status", "remove_status",
+    "set_attribute", "modify_attribute"
+  ]);
+
+  if (characterActions.has(action.type) &&
+      (!state.character || typeof state.character !== "object" || Array.isArray(state.character))) {
+    throw new Error("Esta ação de automação precisa de um personagem no contexto.");
+  }
 
   switch (action.type) {
     case "add_xp": {
