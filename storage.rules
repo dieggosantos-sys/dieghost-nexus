@@ -1,96 +1,145 @@
 rules_version = '2';
+
 service firebase.storage {
   match /b/{bucket}/o {
     function signedIn() {
       return request.auth != null;
     }
 
+    function validCategory(category) {
+      return category in ['maps', 'tokens', 'characters', 'documents', 'media'];
+    }
+
+    function validContentType(contentType) {
+      return contentType in [
+        'image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml',
+        'audio/mpeg', 'audio/ogg', 'audio/wav', 'audio/webm',
+        'video/mp4', 'video/webm',
+        'application/pdf', 'application/json', 'text/plain', 'text/markdown',
+        'application/rtf', 'application/zip'
+      ];
+    }
+
+    function validUpload() {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 50 * 1024 * 1024
+        && validContentType(request.resource.contentType);
+    }
+
     function campaignDocument(campaignId) {
-      return firestore.get(/databases/(default)/documents/campaigns/$(campaignId)).data;
+      return firestore.get(
+        /databases/(default)/documents/campaigns/$(campaignId)
+      ).data;
     }
 
     function membershipDocument(campaignId) {
-      return firestore.get(/databases/(default)/documents/campaigns/$(campaignId)/members/$(request.auth.uid)).data;
-    }
-
-    function campaignOwner(campaignId) {
-      return campaignDocument(campaignId).ownerId == request.auth.uid;
+      return firestore.get(
+        /databases/(default)/documents/campaigns/$(campaignId)/members/$(request.auth.uid)
+      ).data;
     }
 
     function activeMember(campaignId) {
       return signedIn()
-        && firestore.exists(/databases/(default)/documents/campaigns/$(campaignId)/members/$(request.auth.uid))
+        && firestore.exists(
+          /databases/(default)/documents/campaigns/$(campaignId)/members/$(request.auth.uid)
+        )
         && membershipDocument(campaignId).status == 'active'
-        && membershipDocument(campaignId).userId == request.auth.uid;
+        && membershipDocument(campaignId).userId == request.auth.uid
+        && membershipDocument(campaignId).campaignId == campaignId;
     }
 
     function manager(campaignId) {
-      return campaignOwner(campaignId)
-        || (
-          activeMember(campaignId)
-          && membershipDocument(campaignId).role in ['gm', 'co_gm']
-        );
+      return activeMember(campaignId)
+        && membershipDocument(campaignId).role in ['owner', 'gm', 'co_gm'];
     }
 
-    function fileDocument(fileId) {
-      return firestore.get(/databases/(default)/documents/campaignFiles/$(fileId)).data;
+    function campaignFileExists(campaignId, fileId) {
+      return firestore.exists(
+        /databases/(default)/documents/campaigns/$(campaignId)/files/$(fileId)
+      );
     }
 
-    function fileExists(fileId) {
-      return firestore.exists(/databases/(default)/documents/campaignFiles/$(fileId));
+    function campaignFile(campaignId, fileId) {
+      return firestore.get(
+        /databases/(default)/documents/campaigns/$(campaignId)/files/$(fileId)
+      ).data;
     }
 
-    function canReadFile(campaignId, fileId) {
+    function canUploadCampaignFile(campaignId, uploaderId, category, fileName) {
+      let fileId = request.resource.metadata.fileId;
       return signedIn()
-        && fileExists(fileId)
-        && fileDocument(fileId).campaignId == campaignId
-        && fileDocument(fileId).status == 'ready'
+        && activeMember(campaignId)
+        && uploaderId == request.auth.uid
+        && validCategory(category)
+        && fileId is string
+        && fileId.size() > 0
+        && campaignFileExists(campaignId, fileId)
+        && campaignFile(campaignId, fileId).campaignId == campaignId
+        && campaignFile(campaignId, fileId).ownerId == campaignDocument(campaignId).ownerId
+        && campaignFile(campaignId, fileId).uploadedBy == request.auth.uid
+        && campaignFile(campaignId, fileId).category == category
+        && campaignFile(campaignId, fileId).status == 'uploading'
+        && campaignFile(campaignId, fileId).path
+          == 'campaigns/' + campaignId + '/users/' + uploaderId + '/' + category + '/' + fileName
+        && campaignFile(campaignId, fileId).size == request.resource.size
+        && campaignFile(campaignId, fileId).contentType == request.resource.contentType
+        && request.resource.metadata.fileId == fileId
+        && request.resource.metadata.campaignId == campaignId
+        && request.resource.metadata.uploadedBy == request.auth.uid
+        && request.resource.metadata.category == category
         && (
-          fileDocument(fileId).visibility == 'campaign'
-          || manager(campaignId)
-        )
-        && (campaignOwner(campaignId) || activeMember(campaignId));
-    }
-
-    function canUploadFile(campaignId, fileId, fileName) {
-      return signedIn()
-        && fileExists(fileId)
-        && fileDocument(fileId).campaignId == campaignId
-        && fileDocument(fileId).uploaderId == request.auth.uid
-        && fileDocument(fileId).path == 'campaigns/' + campaignId + '/' + fileId + '/' + fileName
-        && fileDocument(fileId).status == 'uploading'
-        && (campaignOwner(campaignId) || activeMember(campaignId))
-        && (
-          fileDocument(fileId).visibility == 'campaign'
-          || manager(campaignId)
-        )
-        && request.resource.size == fileDocument(fileId).size
-        && request.resource.contentType == fileDocument(fileId).contentType
-        && request.resource.size > 0
-        && request.resource.size <= 25 * 1024 * 1024
-        && request.resource.contentType in [
-          'image/png', 'image/jpeg', 'image/webp', 'image/gif',
-          'application/pdf', 'text/plain', 'application/json',
-          'audio/mpeg', 'audio/ogg', 'audio/wav', 'audio/webm',
-          'video/mp4', 'video/webm'
-        ];
-    }
-
-    match /campaigns/{campaignId}/{fileId}/{fileName} {
-      allow read: if canReadFile(campaignId, fileId);
-      allow create: if canUploadFile(campaignId, fileId, fileName);
-      allow update: if false;
-      allow delete: if signedIn()
-        && fileExists(fileId)
-        && fileDocument(fileId).campaignId == campaignId
-        && (campaignOwner(campaignId)
+          campaignFile(campaignId, fileId).visibility == 'campaign'
           || (
-            activeMember(campaignId)
-            && (
-              fileDocument(fileId).uploaderId == request.auth.uid
-              || membershipDocument(campaignId).role in ['gm', 'co_gm']
-            )
-          ));
+            campaignFile(campaignId, fileId).visibility == 'gm'
+            && manager(campaignId)
+          )
+        )
+        && validUpload();
+    }
+
+    function canCleanupPendingCampaignFile(campaignId, uploaderId, category, fileName) {
+      let fileId = resource.metadata.fileId;
+      return signedIn()
+        && uploaderId == request.auth.uid
+        && validCategory(category)
+        && fileId is string
+        && campaignFileExists(campaignId, fileId)
+        && campaignFile(campaignId, fileId).campaignId == campaignId
+        && campaignFile(campaignId, fileId).uploadedBy == request.auth.uid
+        && campaignFile(campaignId, fileId).status == 'uploading'
+        && campaignFile(campaignId, fileId).path
+          == 'campaigns/' + campaignId + '/users/' + uploaderId + '/' + category + '/' + fileName;
+    }
+
+    match /users/{userId}/{category}/{fileName} {
+      allow read: if signedIn()
+        && request.auth.uid == userId
+        && validCategory(category);
+
+      allow create, update: if signedIn()
+        && request.auth.uid == userId
+        && validCategory(category)
+        && validUpload()
+        && request.resource.metadata.uploadedBy == request.auth.uid
+        && request.resource.metadata.category == category;
+
+      allow delete: if signedIn()
+        && request.auth.uid == userId
+        && validCategory(category);
+    }
+
+    match /campaigns/{campaignId}/users/{uploaderId}/{category}/{fileName} {
+      // Campaign objects are downloaded through short-lived server-signed URLs.
+      // The Storage API must never become a direct bypass around Firestore visibility.
+      allow read: if false;
+      allow create: if canUploadCampaignFile(campaignId, uploaderId, category, fileName);
+      allow update: if false;
+      // Only an unfinalized upload can be rolled back by its uploader.
+      // Ready files are removed through the Admin SDK callable function.
+      allow delete: if canCleanupPendingCampaignFile(
+        campaignId, uploaderId, category, fileName
+      );
     }
 
     match /{allPaths=**} {
