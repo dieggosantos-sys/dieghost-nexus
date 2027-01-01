@@ -27,6 +27,8 @@ import {
   exportRuleSet,
   importRuleSet
 } from "../src/rules/rules.js";
+import { createMapCollection, validateMap } from "../src/maps/maps.js";
+import { createTokenCollection, validateToken } from "../src/tokens/tokens.js";
 
 test("automation validates and applies an XP action", () => {
   const automation = createAutomation({
@@ -102,4 +104,31 @@ test("rule sets survive JSON export and import", () => {
 
   const evaluation = evaluateRuleSet(restored, {});
   assert.deepEqual(evaluation.matchedRules, [restored.rules[0].id]);
+});
+
+
+test("maps can be created, updated and deleted in the map engine", () => {
+  const maps = createMapCollection();
+  const map = maps.create({ name: "Floresta de teste", ownerId: "user-1" });
+
+  assert.equal(validateMap(map).valid, true);
+  assert.equal(maps.getAll({ ownerId: "user-1" }).length, 1);
+
+  const updated = maps.update(map.id, { name: "Floresta antiga" });
+  assert.equal(updated.name, "Floresta antiga");
+  assert.equal(maps.delete(map.id), true);
+  assert.equal(maps.getAll().length, 0);
+});
+
+test("tokens can be created, updated and deleted in the token engine", () => {
+  const tokens = createTokenCollection();
+  const token = tokens.create({ name: "Guardião", ownerId: "user-1" });
+
+  assert.equal(validateToken(token).valid, true);
+  assert.equal(tokens.get(token.id).name, "Guardião");
+
+  const updated = tokens.update(token.id, { name: "Guardião ancestral" });
+  assert.equal(updated.name, "Guardião ancestral");
+  assert.equal(tokens.delete(token.id), true);
+  assert.equal(tokens.getAll().length, 0);
 });
