@@ -1930,6 +1930,21 @@ test("character progression rewards and quest claim ledgers are server-managed",
       experience: 250,
       rank: "B"
     });
+    await setDoc(doc(adminDb, "characters", "character-player-1", "progressionEvents", "event-1"), {
+      id: "event-1",
+      campaignId: CAMPAIGN_ID,
+      ownerId: "player-1",
+      characterId: "character-player-1",
+      actorId: "gm-1",
+      experienceDelta: 100,
+      previousExperience: 150,
+      nextExperience: 250,
+      previousRank: "C",
+      nextRank: "B",
+      reason: "Session reward",
+      source: "quest_reward",
+      createdAt: new Date()
+    });
     await setDoc(doc(adminDb, "questRewardClaims", "claim-1"), {
       id: "claim-1",
       campaignId: CAMPAIGN_ID,
@@ -1949,6 +1964,11 @@ test("character progression rewards and quest claim ledgers are server-managed",
   await assertFails(setDoc(
     doc(playerDb, "characters", "character-player-1", "progression", "forged"),
     { experience: 999999, rank: "S" }
+  ));
+  await assertSucceeds(getDoc(doc(playerDb, "characters", "character-player-1", "progressionEvents", "event-1")));
+  await assertFails(setDoc(
+    doc(playerDb, "characters", "character-player-1", "progressionEvents", "forged-event"),
+    { experienceDelta: 999999, reason: "Forged" }
   ));
   await assertSucceeds(getDoc(doc(playerDb, "questRewardClaims", "claim-1")));
   await assertFails(getDoc(doc(otherPlayerDb, "questRewardClaims", "claim-1")));
