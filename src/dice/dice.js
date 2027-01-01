@@ -1,17 +1,11 @@
 
 import {
-  addDoc,
-  collection,
-  deleteDoc,
-  doc,
-  getDocs,
-  query,
-  serverTimestamp,
-  updateDoc,
-  where
-} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-
-import { db } from "../firebase/config.js";
+  createRecord,
+  deleteRecord,
+  listRecords,
+  updateRecord
+} from "../data/store.js";
+import { publishContent } from "../data/sharing.js";
 
 const COLLECTION = "dicePresets";
 const MAX_FACES = 500;
@@ -263,52 +257,22 @@ export const DiceEngine = {
 
 export async function saveDiePreset(userId, data) {
   if (!userId) throw new Error("Usuário não autenticado.");
-
-  const validated = validateDie(data);
-
-  return addDoc(collection(db, COLLECTION), {
-    ...validated,
-    ownerId: userId,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp()
-  });
+  return createRecord(userId, "dice", validateDie(data));
 }
 
 export async function getDiePresets(userId) {
   if (!userId) throw new Error("Usuário não autenticado.");
-
-  const reference = query(
-    collection(db, COLLECTION),
-    where("ownerId", "==", userId)
-  );
-
-  const snapshot = await getDocs(reference);
-
-  return snapshot.docs.map(item => ({
-    id: item.id,
-    ...item.data()
-  }));
+  return listRecords(userId, "dice");
 }
 
 export async function updateDiePreset(userId, id, data) {
-  if (!userId || !id) {
-    throw new Error("Dados de atualização inválidos.");
-  }
-
-  const validated = validateDie(data);
-
-  return updateDoc(doc(db, COLLECTION, id), {
-    ...validated,
-    updatedAt: serverTimestamp()
-  });
+  if (!userId || !id) throw new Error("Dados de atualização inválidos.");
+  return updateRecord(userId, "dice", id, validateDie(data));
 }
 
 export async function deleteDiePreset(userId, id) {
-  if (!userId || !id) {
-    throw new Error("Dados de exclusão inválidos.");
-  }
-
-  return deleteDoc(doc(db, COLLECTION, id));
+  if (!userId || !id) throw new Error("Dados de exclusão inválidos.");
+  return deleteRecord(userId, "dice", id);
 }
 
 export function mountDice({ container, user }) {
@@ -541,6 +505,7 @@ export function mountDice({ container, user }) {
             <p>${escapeHTML(item.description || "Sem descrição")}</p>
             <p>${item.faces.length} faces</p>
             <button data-roll="${escapeHTML(item.id)}">Rolar</button>
+            <button class="secondary" data-share="${escapeHTML(item.id)}">Compartilhar</button>
             <button class="secondary" data-delete="${escapeHTML(item.id)}">
               Excluir
             </button>
@@ -604,6 +569,7 @@ export function mountDice({ container, user }) {
   async function handleLibraryClick(event) {
     const rollButton = event.target.closest("[data-roll]");
     const deleteButton = event.target.closest("[data-delete]");
+    const shareButton = event.target.closest("[data-share]");
 
     if (rollButton) {
       const die = presets.find(item => item.id === rollButton.dataset.roll);
@@ -613,6 +579,25 @@ export function mountDice({ container, user }) {
         showRoll(rollDie(die));
       } catch (error) {
         showMessage(error.message, true);
+      }
+    }
+
+    if (shareButton) {
+      const die = presets.find(item => item.id === shareButton.dataset.share);
+      if (!die) return;
+      shareButton.disabled = true;
+      shareButton.textContent = "Publicando...";
+      try {
+        await publishContent(user, "dice", "dice", die.id, {
+          title: die.name,
+          description: die.description
+        });
+        showMessage("Dado publicado na comunidade!");
+        shareButton.textContent = "Publicado";
+      } catch (error) {
+        showMessage(error.message || "Não foi possível compartilhar o dado.", true);
+        shareButton.disabled = false;
+        shareButton.textContent = "Compartilhar";
       }
     }
 
