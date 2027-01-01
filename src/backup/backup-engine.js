@@ -221,6 +221,19 @@ export function prepareCampaignRestore(backup, {
       if (!newId) throw new Error("Não foi possível gerar o novo identificador do registro.");
       delete data.id;
       delete data.ownerId;
+
+      // Remap references to records that receive new IDs during restore.
+      if (collectionName === "tokens" && data.mapId) {
+        data.mapId = newIds.get(`maps:${data.mapId}`) || data.mapId;
+      }
+      if (collectionName === "quests" && Array.isArray(data.prerequisites)) {
+        data.prerequisites = data.prerequisites.map(id =>
+          newIds.get(`quests:${id}`) || id
+        );
+      }
+      if (collectionName === "characters" && data.sheetId) {
+        data.sheetId = newIds.get(`sheets:${data.sheetId}`) || data.sheetId;
+      }
       data.campaignId = targetCampaignId;
       data.ownerId = targetOwnerId;
       data.createdBy = importedBy;
