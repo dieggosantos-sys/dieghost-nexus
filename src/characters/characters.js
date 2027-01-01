@@ -12,6 +12,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
 import { db } from "../firebase/config.js";
+import { emitAutomationEvent } from "../automation/automation.js";
 import { createCharacterRecord, filterCharacters, updateCharacterRecord } from "./character-engine.js";
 
 const MODULE_NAME = "DieGhost Nexus Characters";
@@ -649,11 +650,22 @@ export function mountCharacters({ container, user }) {
 
         showMessage("Personagem atualizado com sucesso!");
       } else {
-        await addDoc(collection(db, CHARACTERS_COLLECTION), {
+        const newCharacter = {
           ...characterData,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp()
+        };
+        emitAutomationEvent("character_created", {
+          campaignId: characterData.campaignId || null,
+          characterId: characterData.id || null,
+          state: { character: newCharacter },
+          event: {
+            name: newCharacter.name,
+            level: newCharacter.level,
+            campaignId: newCharacter.campaignId || null
+          }
         });
+        await addDoc(collection(db, CHARACTERS_COLLECTION), newCharacter);
 
         showMessage("Personagem criado com sucesso!");
       }
