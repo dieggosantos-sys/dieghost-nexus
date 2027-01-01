@@ -68,7 +68,10 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 - Gatilhos declarativos, condições com operadores validados, combinação de condições, prioridade, tempo de espera e sequências de ações.
 - Regras salvas em documentos privados vinculados ao usuário autenticado.
 - Simulação executada sobre uma cópia local do contexto; testar uma regra não grava alterações em personagens, campanhas ou inventários.
-- A execução automática durante o jogo depende de cada módulo emitir o evento correspondente; a tela já permite preparar e validar as regras, mas essa ligação com todos os eventos de jogo ainda precisa ser concluída.
+- Runtime iniciado automaticamente pelo dashboard e sincronizado com as automações privadas do usuário autenticado.
+- Gatilhos já conectados ao jogo: início/fim de combate, início/fim de turno, dano, cura, aplicação/remoção de condições, XP, subida de nível, criação de personagem e aquisição/fabricação de itens.
+- Ações são aplicadas ao mesmo contexto mutável do módulo de jogo antes de sua persistência; cooldowns e contadores de execução são salvos na automação.
+- Gatilhos de uso de item, conclusão de missão/quest e eventos específicos adicionais ainda precisam ser conectados às telas correspondentes antes de serem usados em campanhas reais.
 
 ## Tecnologias
 - HTML, CSS e JavaScript nativo (ES Modules)
