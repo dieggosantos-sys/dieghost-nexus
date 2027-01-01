@@ -31,7 +31,11 @@ test("roles resolve different default permission sets", () => {
   assert.equal(canCampaign(access, "gm", "sessions.manage"), true);
   assert.equal(canCampaign(access, "gm", "campaign.delete"), false);
   assert.equal(canCampaign(access, "player", "dice.roll"), true);
+  assert.equal(canCampaign(access, "player", "characters.create"), true);
+  assert.equal(canCampaign(access, "player", "characters.editOwn"), true);
+  assert.equal(canCampaign(access, "player", "characters.editAll"), false);
   assert.equal(canCampaign(access, "player", "content.delete"), false);
+  assert.equal(canCampaign(access, "viewer", "characters.create"), false);
   assert.equal(canCampaign(access, "viewer", "maps.view"), true);
   assert.equal(canCampaign(access, "viewer", "combat.act"), false);
   assert.equal(canCampaign(access, "outsider", "campaign.view"), false);
