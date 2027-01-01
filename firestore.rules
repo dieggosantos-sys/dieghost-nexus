@@ -1848,7 +1848,6 @@ service cloud.firestore {
         return request.resource.data.id == shopId
           && request.resource.data.campaignId is string
           && request.resource.data.ownerId == campaignOwnerId(request.resource.data.campaignId)
-          && request.resource.data.createdBy == request.auth.uid
           && request.resource.data.name is string
           && request.resource.data.name.size() > 0
           && request.resource.data.name.size() <= 100
@@ -1870,6 +1869,7 @@ service cloud.firestore {
       allow create: if signedIn()
         && hasCampaignPermission(request.resource.data.campaignId, 'economy.manage')
         && validShopShape()
+        && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
       allow update: if signedIn()
