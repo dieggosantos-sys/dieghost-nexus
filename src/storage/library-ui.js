@@ -121,7 +121,7 @@ export function mountLibraryStorage({ container, user } = {}) {
             <label for="dnLibraryFile">Arquivo (máximo 20 MB)</label>
             <input id="dnLibraryFile" name="file" type="file" required>
           </div>
-          <button class="dn-library-button primary" id="dnLibraryUpload" type="submit">Enviar arquivo</button>
+          <button class="dn-library-button primary" id="dnLibraryUpload" type="submit">Salvar arquivo</button>
         </form>
         <p class="dn-library-muted">Os arquivos ficam no armazenamento local do navegador. Faça backup baixando seus arquivos e mantenha exportações da campanha separadas; limpar os dados do navegador pode apagar esta biblioteca.</p>
          <div class="dn-library-progress" id="dnLibraryProgress" aria-label="Progresso do upload"><span></span></div>
@@ -181,7 +181,7 @@ export function mountLibraryStorage({ container, user } = {}) {
           </div>
         </article>
       `).join("")
-      : '<div class="dn-library-empty">Nenhum arquivo nesta categoria. Envie o primeiro acima.</div>';
+      : '<div class="dn-library-empty">Nenhum arquivo nesta categoria. Salve o primeiro acima.</div>';
   }
 
   async function refresh() {
@@ -224,7 +224,7 @@ export function mountLibraryStorage({ container, user } = {}) {
     const button = $("#dnLibraryUpload");
     loading = true;
     button.disabled = true;
-    setMessage("Enviando arquivo...");
+    setMessage("Salvando arquivo neste navegador...");
     $("#dnLibraryProgress span").style.width = "0%";
     try {
       const result = await uploadLibraryFile({
@@ -237,10 +237,10 @@ export function mountLibraryStorage({ container, user } = {}) {
       });
       $("#dnLibraryUploadForm").reset();
       categorySelect.value = "media";
-      setMessage(`Arquivo "${result.name}" enviado com sucesso.`);
+      setMessage(`Arquivo "${result.name}" salvo neste navegador.`);
       await refreshWhileBusy();
     } catch (error) {
-      setMessage(error.message || "O upload não foi concluído.", "error");
+      setMessage(error.message || "O arquivo não foi salvo.", "error");
     } finally {
       loading = false;
       button.disabled = false;
