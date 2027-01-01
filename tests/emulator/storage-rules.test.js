@@ -18,7 +18,7 @@ import {
   uploadBytes
 } from "firebase/storage";
 
-const PROJECT_ID = "demo-dieghost-nexus-storage";
+const PROJECT_ID = "demo-dieghost-nexus";
 const CAMPAIGN_ID = "campaign-1";
 const OWNER_ID = "owner-1";
 const FILES = {
