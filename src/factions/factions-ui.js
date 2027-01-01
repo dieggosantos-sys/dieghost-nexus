@@ -380,6 +380,19 @@ export function mountFactionsUI({ container, user } = {}) {
     }
   }
 
+  function onChange(event) {
+    if (event.target?.id === "dnFactionCampaign") onCampaignChange(event);
+  }
+
+  function onCampaignChange(event) {
+    const nextId = event.target.value;
+    if (dirty && !window.confirm("Descartar as alterações não salvas e trocar de campanha?")) {
+      event.target.value = selectedCampaignId;
+      return;
+    }
+    loadCampaign(nextId);
+  }
+
   async function initialize() {
     try {
       if (!firebaseConfigReady) throw new Error("Configure o Firebase para acessar as redes de campanha.");
@@ -405,9 +418,7 @@ export function mountFactionsUI({ container, user } = {}) {
 
   container.addEventListener("submit", onSubmit);
   container.addEventListener("click", onClick);
-  container.addEventListener("change", event => {
-    if (event.target?.id === "dnFactionCampaign") onCampaignChange(event);
-  });
+  container.addEventListener("change", onChange);
   render();
   initialize();
 
@@ -420,6 +431,7 @@ export function mountFactionsUI({ container, user } = {}) {
       currentLoad++;
       container.removeEventListener("submit", onSubmit);
       container.removeEventListener("click", onClick);
+      container.removeEventListener("change", onChange);
       container.replaceChildren();
     }
   };
