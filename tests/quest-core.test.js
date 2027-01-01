@@ -34,6 +34,19 @@ test("participant progress starts independently with the initial objective graph
   assert.equal(progress.userId, "player-1");
 });
 
+test("initial objective completion resolves dependencies even when objectives are out of order", () => {
+  const ordered = {
+    ...baseQuest(),
+    objectives: [
+      { id: "third", target: 1, progress: 1, dependencies: ["second"], required: true },
+      { id: "second", target: 1, progress: 1, dependencies: ["first"], required: true },
+      { id: "first", target: 1, progress: 1, dependencies: [], required: true }
+    ]
+  };
+  const progress = initializeParticipantQuestProgress(ordered, "player-1", 100);
+  assert.deepEqual(new Set(progress.completedObjectives), new Set(["first", "second", "third"]));
+});
+
 test("objective progression enforces dependencies and completes the participant quest", () => {
   const quest = baseQuest();
   let progress = initializeParticipantQuestProgress(quest, "player-1", 100);
