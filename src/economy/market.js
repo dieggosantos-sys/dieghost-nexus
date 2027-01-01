@@ -241,7 +241,7 @@ export function mountMarket({container,user}={}){
  }
  function subscribe(){
   stopListeners();shops=[];offers=[];auctions=[];wallet={balances:{},items:[]};
-  if(!firebaseConfigReady||!campaign){renderWallet();renderShops();renderTrades();return;}
+  if(!firebaseConfigReady||!campaign){renderWallet();renderShops();renderTrades();renderAuctions();return;}
   const allowed=manager(campaign)?["campaign","gm"]:["campaign"];
   listeners.push(onSnapshot(query(
    collection(db,"shops"),
@@ -315,7 +315,12 @@ export function mountMarket({container,user}={}){
   const quantity=Number(window.prompt("Quantidade:", "1"));
   if(!Number.isSafeInteger(quantity)||quantity<1)return;
   const shop=shops.find(item=>item.id===shopId);
-  const discount=shop?.bargainingEnabled?Number(window.prompt("Desconto negociado em pontos percentuais (0 até o limite da loja):","0")):0;
+  let discount=0;
+  if(shop?.bargainingEnabled){
+   const discountInput=window.prompt("Desconto negociado em pontos percentuais (0 até o limite da loja):","0");
+   if(discountInput===null)return;
+   discount=Number(discountInput);
+  }
   if(!Number.isFinite(discount)||discount<0||discount>Number(shop?.maxDiscountBasisPoints||0)/100)return;
   setBusy(true);
   try{
