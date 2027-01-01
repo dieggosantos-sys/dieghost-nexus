@@ -139,6 +139,15 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 - Arquivos de campanha são armazenados em caminhos privados por remetente. O acesso de outros membros é concedido por links assinados e temporários emitidos por Cloud Functions após validar associação e visibilidade no Firestore.
 - Metadados de arquivos de campanha são protegidos por regras Firestore; somente gestores ou o remetente podem excluir.
 
+## Backup e restauração de campanhas
+- Exportação de dados estruturados em JSON com manifesto separado dos arquivos do Storage.
+- Validação de formato, versão, IDs, limites de tamanho, profundidade, chaves inseguras e escopo de campanha.
+- Restauração não destrutiva: cria novos IDs e remapeia referências entre mapas, tokens, fichas, NPCs, memórias e sessões.
+- Registros restaurados recebem o proprietário da campanha de destino e identificam o usuário que executou a importação.
+- Membros, convites, participantes, credenciais e propriedade da campanha nunca são restaurados a partir do arquivo.
+- Escrita em lotes com limite seguro; se um lote posterior falhar, lotes anteriores podem já estar persistidos e devem ser revisados antes de repetir.
+- O JSON não embute mídia binária; os metadados do Storage são exportados como manifesto.
+
 ## Aplicativo instalável e suporte offline
 - Manifest PWA com nome, ícone vetorial, tema e escopo relativos para funcionar no GitHub Pages.
 - Service worker com cache do shell e de módulos estáticos visitados.
