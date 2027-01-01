@@ -1403,3 +1403,89 @@ test("campaign NPC profiles enforce campaign, GM-only and creator-private visibi
     createdBy: "outsider"
   }));
 });
+
+
+test("campaign sessions enforce manager lifecycle and protect GM-only event notes", async () => {
+  const gmDb = dbFor("gm-1");
+  const playerDb = dbFor("player-1");
+  const sessionRef = doc(gmDb, "campaignSessions", "session-1");
+  await assertSucceeds(setDoc(sessionRef, {
+    campaignId: CAMPAIGN_ID,
+    ownerId: "owner-1",
+    createdBy: "gm-1",
+    title: "Session Zero",
+    summary: "Prepare the campaign.",
+    location: "Virtual table",
+    chapter: "Prologue",
+    status: "scheduled",
+    visibility: "campaign",
+    startsAt: null,
+    startedAt: null,
+    endedAt: null,
+    attendees: [],
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+  await assertSucceeds(getDoc(doc(playerDb, "campaignSessions", "session-1")));
+  await assertFails(setDoc(doc(playerDb, "campaignSessions", "forged-session"), {
+    campaignId: CAMPAIGN_ID,
+    ownerId: "owner-1",
+    createdBy: "player-1",
+    title: "Forged",
+    summary: "",
+    location: "",
+    chapter: "",
+    status: "scheduled",
+    visibility: "campaign",
+    startsAt: null,
+    startedAt: null,
+    endedAt: null,
+    attendees: [],
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+
+  await assertSucceeds(updateDoc(sessionRef, {
+    status: "active",
+    startedAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+  await assertSucceeds(updateDoc(sessionRef, {
+    status: "completed",
+    startedAt: (await getDoc(sessionRef)).data().startedAt,
+    endedAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(sessionRef, {
+    status: "active",
+    updatedAt: serverTimestamp()
+  }));
+
+  const publicEvent = doc(gmDb, "campaignSessions", "session-1", "events", "public-event");
+  await assertSucceeds(setDoc(publicEvent, {
+    sessionId: "session-1",
+    campaignId: CAMPAIGN_ID,
+    ownerId: "owner-1",
+    createdBy: "gm-1",
+    title: "The group arrived",
+    description: "The party reached the town.",
+    visibility: "campaign",
+    category: "event",
+    createdAt: serverTimestamp()
+  }));
+  const privateEvent = doc(gmDb, "campaignSessions", "session-1", "events", "gm-event");
+  await assertSucceeds(setDoc(privateEvent, {
+    sessionId: "session-1",
+    campaignId: CAMPAIGN_ID,
+    ownerId: "owner-1",
+    createdBy: "gm-1",
+    title: "Hidden motive",
+    description: "The patron is secretly working for the duke.",
+    visibility: "gm",
+    category: "note",
+    createdAt: serverTimestamp()
+  }));
+  await assertSucceeds(getDoc(doc(playerDb, "campaignSessions", "session-1", "events", "public-event")));
+  await assertFails(getDoc(doc(playerDb, "campaignSessions", "session-1", "events", "gm-event")));
+  await assertSucceeds(getDoc(privateEvent));
+});
