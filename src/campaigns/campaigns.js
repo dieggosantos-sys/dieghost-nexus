@@ -1,3 +1,4 @@
+import { publishContent } from "../data/sharing.js";
 
 import {
   addDoc,
@@ -479,6 +480,13 @@ function renderCampaignCard(campaign) {
         >✎ Editar</button>
 
         <button
+          class="dn-campaign-secondary"
+          type="button"
+          data-action="share"
+          data-id="${escapeHTML(campaign.id)}"
+        >Compartilhar</button>
+
+        <button
           class="dn-campaign-danger"
           type="button"
           data-action="delete"
@@ -684,6 +692,20 @@ export function mountCampaigns({ container, user } = {}) {
     showForm(campaign);
   }
 
+  async function shareCampaign(id, button) {
+    try {
+      button.disabled = true;
+      button.textContent = "Publicando...";
+      const shareId = await publishContent(user, "campaign", "campaigns", id);
+      showMessage(`Campanha publicada na comunidade. Código: ${shareId}`, "success");
+      button.textContent = "Publicado";
+    } catch (error) {
+      showMessage(error.message || "Não foi possível compartilhar a campanha.");
+      button.disabled = false;
+      button.textContent = "Compartilhar";
+    }
+  }
+
   async function deleteCampaign(id) {
     const campaign = campaigns.find(item => item.id === id);
 
@@ -728,6 +750,13 @@ export function mountCampaigns({ container, user } = {}) {
       .forEach(button => {
         button.addEventListener("click", () => {
           editCampaign(button.dataset.id);
+        });
+      });
+
+    container.querySelectorAll('[data-action="share"]')
+      .forEach(button => {
+        button.addEventListener("click", () => {
+          shareCampaign(button.dataset.id, button);
         });
       });
 
