@@ -50,10 +50,10 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 - A tela de Mapas permite alternar entre mapas pessoais e mapas de campanhas ativas; a visibilidade e a edição são limitadas pelo cargo e pelo criador do mapa.
 - A tela de Tokens pode listar e criar tokens pessoais ou dentro de uma campanha, com controle de edição por cargo e criador.
 - A sincronização usa snapshots do Firestore e mantém cópia local para recuperação durante períodos sem conexão.
-- O tabuleiro integra mapas e tokens compartilhados, mas operações avançadas de edição de camadas e névoa ainda precisam ser verificadas em uma campanha Firebase real.
+- O tabuleiro integra mapas e tokens compartilhados em tempo real, com camadas, objetos e Fog of War sincronizados pela coleção de mapas da campanha. O servidor aplica autorização por cargo para alterações de mapas e metadados de visibilidade.
 - O tabuleiro inclui um gerenciador visual de camadas: criar, renomear, trocar tipo, ajustar opacidade, alternar visibilidade, excluir e reordenar camadas. As alterações são salvas no mapa.
 - O tabuleiro permite alternar a visibilidade das camadas salvas no mapa.
-- Fog of War integrado ao tabuleiro: o mestre pode ativar/desativar a névoa, pintar áreas arrastando o ponteiro, revelar ou ocultar células, aplicar pincel circular por raio, revelar todo o mapa ou ocultá-lo novamente. O estado fica salvo nos metadados do mapa no navegador.
+- Fog of War integrado ao tabuleiro: owner, mestre e co-mestre podem ativar/desativar a névoa, pintar células, usar pincel circular, revelar o mapa inteiro ou ocultá-lo novamente. O estado compartilhado e o estado individual por jogador ficam nos metadados sincronizados do mapa.
 - As camadas de plano de fundo, terreno/grid e tokens controlam os respectivos elementos visuais do tabuleiro.
 - As alterações de visibilidade são persistidas no mapa local e restauradas ao reabrir a mesa.
 
@@ -62,7 +62,7 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 ## Fog of War
 - Motor independente em `src/virtual-table/fog-of-war.js` para visibilidade por células, com revelação manual, por raio, ocultação de áreas e revelação total.
 - Grade dimensionada pelo tamanho do mapa, validação de coordenadas, limites de células e estatísticas de exploração.
-- Estado puro e imutável, preparado para persistência local ou sincronização posterior; a interface de revelação e ocultação está integrada ao tabuleiro virtual.
+- Estado puro e imutável, integrado à interface e à sincronização dos metadados de mapas pessoais e de campanhas.
 
 ## Automações e gatilhos
 - Editor acessível pelo dashboard para criar, editar, pausar, ativar, simular e excluir automações.
@@ -274,12 +274,11 @@ A branch `development/dieghost-nexus-expansion` contém o trabalho de expansão.
 
 
 ### Fog of War avançado
-- Visibilidade compartilhada ou individual por jogador no motor de Fog of War.
-- Exploração individual persistida por identificador de jogador, sem misturar áreas descobertas por pessoas diferentes.
-- Visualização completa para proprietário, mestre e co-mestre.
-- Comandos de mestre com validação de papel para revelar, ocultar, limpar ou alterar o modo de visibilidade.
-- Limites agregados para evitar crescimento excessivo dos dados de exploração.
-- A integração com membros e as regras de segurança do Firestore continua pendente; a validação atual no motor não substitui autorização no servidor.
+- Visibilidade compartilhada ou individual por jogador. No modo individual, cada jogador recebe apenas suas células reveladas; owner, mestre e co-mestre podem inspecionar a visão de cada jogador ou a visão completa do mapa.
+- Os controles de edição são exibidos apenas para owner, mestre e co-mestre. O mestre seleciona um jogador ativo e pode revelar/ocultar células ou áreas para aquele usuário.
+- A lista de alvos vem dos participantes ativos da campanha. Mudanças no Fog das campanhas são sincronizadas nos metadados do mapa e protegidas por regras Firestore específicas.
+- Jogadores não podem alterar metadados do Fog nem elevar a visibilidade do mapa; mapas pessoais permanecem editáveis pelo próprio dono.
+- Limites agregados e por grade evitam crescimento excessivo dos dados de exploração.
 
 
 ## Associação e autorização de campanhas
