@@ -905,6 +905,12 @@ service cloud.firestore {
         && resource.data.visibility == 'public'
       ) || (
         signedIn() && resource.data.authorId == request.auth.uid
+      ) || (
+        signedIn()
+        && (
+          request.auth.token.admin == true
+          || request.auth.token.moderator == true
+        )
       );
 
       allow create: if signedIn()
