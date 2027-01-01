@@ -112,6 +112,112 @@ after(async () => {
   await env?.cleanup();
 });
 
+test("campaign maps can be created by content creators but Fog of War metadata is master-only", async () => {
+  const playerDb = dbFor("player-1");
+  const mapRef = doc(playerDb, "maps", "campaign-map-1");
+  const map = {
+    id: "campaign-map-1",
+    name: "Old Fortress",
+    description: "",
+    type: "custom",
+    visibility: "campaign",
+    campaignId: CAMPAIGN_ID,
+    ownerId: "owner-1",
+    createdBy: "player-1",
+    dimensions: { width: 1000, height: 800 },
+    grid: { enabled: true, type: "square", size: 50 },
+    background: { imageUrl: "", color: "#171923", fit: "contain" },
+    settings: { showGrid: true, allowMovement: true },
+    layers: [],
+    regions: [],
+    points: [],
+    elements: [],
+    metadata: {
+      fogState: {
+        enabled: true, width: 1000, height: 800, cellSize: 50,
+        columns: 20, rows: 16, revealed: ["0:0"],
+        visibilityMode: "shared", revealedByUser: {}, updatedAt: 1000
+      }
+    },
+    createdAt: 1000,
+    updatedAt: 1000,
+    engineVersion: "4.0"
+  };
+
+  await assertSucceeds(setDoc(mapRef, map));
+  await assertSucceeds(getDoc(mapRef));
+
+  await assertFails(updateDoc(mapRef, {
+    metadata: {
+      fogState: {
+        ...map.metadata.fogState,
+        revealed: ["0:0", "1:0"],
+        updatedAt: 2000
+      }
+    },
+    updatedAt: 2000
+  }));
+
+  const managerRef = doc(dbFor("gm-1"), "maps", "campaign-map-1");
+  await assertSucceeds(updateDoc(managerRef, {
+    metadata: {
+      fogState: {
+        ...map.metadata.fogState,
+        revealed: ["0:0", "1:0"],
+        updatedAt: 2000
+      }
+    },
+    updatedAt: 2000
+  }));
+
+  await assertFails(updateDoc(mapRef, { visibility: "gm", updatedAt: 3000 }));
+});
+
+test("personal map owners can persist their own Fog of War metadata", async () => {
+  const ownerDb = dbFor("player-1");
+  const mapRef = doc(ownerDb, "maps", "personal-map-1");
+  const map = {
+    id: "personal-map-1",
+    name: "My Dungeon",
+    description: "",
+    type: "custom",
+    visibility: "private",
+    campaignId: null,
+    ownerId: "player-1",
+    createdBy: "player-1",
+    dimensions: { width: 600, height: 400 },
+    grid: { enabled: true, type: "square", size: 50 },
+    background: { imageUrl: "", color: "#171923", fit: "contain" },
+    settings: {},
+    layers: [],
+    regions: [],
+    points: [],
+    elements: [],
+    metadata: {
+      fogState: {
+        enabled: true, width: 600, height: 400, cellSize: 50,
+        columns: 12, rows: 8, revealed: [], visibilityMode: "shared",
+        revealedByUser: {}, updatedAt: 1000
+      }
+    },
+    createdAt: 1000,
+    updatedAt: 1000,
+    engineVersion: "4.0"
+  };
+  await assertSucceeds(setDoc(mapRef, map));
+  await assertSucceeds(updateDoc(mapRef, {
+    metadata: {
+      fogState: {
+        ...map.metadata.fogState,
+        revealed: ["0:0"],
+        updatedAt: 2000
+      }
+    },
+    updatedAt: 2000
+  }));
+  await assertFails(getDoc(doc(dbFor("gm-1"), "maps", "personal-map-1")));
+});
+
 test("combat sessions are private by default and campaign encounters require combat managers", async () => {
   const playerDb = dbFor("player-1");
   const playerCombat = {
