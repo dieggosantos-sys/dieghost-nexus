@@ -13,6 +13,12 @@ import {
 } from "./quest-core.js";
 import { createHash } from "node:crypto";
 import {
+  applyShopPurchaseToPortfolio,
+  createTradeOffer,
+  settleTradeOffer,
+  transitionTradeOffer
+} from "./market-core.js";
+import {
   calculateRatingAggregate,
   validateCommunityRatingInput
 } from "./community-core.js";
@@ -564,5 +570,250 @@ export const updateCampaignQuestDefinition = onCall({
   } catch (error) {
     if (error instanceof HttpsError) throw error;
     throw new HttpsError("failed-precondition", error?.message || "Não foi possível editar a missão.");
+  }
+});
+
+
+function marketSafeId(value, label) {
+  if (typeof value !== "string" || !value.trim() || value.length > 128 ||
+      /[/.#?\\[\\]]/.test(value)) {
+    throw new HttpsError("invalid-argument", `${label} inválido.`);
+  }
+  return value.trim();
+}
+
+async function getCampaignMarketMember(transaction, campaignId, userId) {
+  const campaignRef = db.collection("campaigns").doc(campaignId);
+  const memberRef = campaignRef.collection("members").doc(userId);
+  const [campaignSnap, memberSnap] = await Promise.all([
+    transaction.get(campaignRef),
+    transaction.get(memberRef)
+  ]);
+  if (!campaignSnap.exists || campaignSnap.data().status === "archived") {
+    throw new HttpsError("not-found", "Campanha não encontrada ou arquivada.");
+  }
+  const campaign = campaignSnap.data();
+  const membership = memberSnap.exists ? memberSnap.data() : null;
+  const role = campaign.ownerId === userId ? "owner" : membership?.role;
+  if (campaign.ownerId !== userId &&
+      (!membership || membership.userId !== userId || membership.status !== "active")) {
+    throw new HttpsError("permission-denied", "É necessário ser membro ativo da campanha.");
+  }
+  return { campaign, membership: membership || { userId, role: "owner", status: "active" }, role };
+}
+
+function ensureMarketVisibility(shop, role) {
+  if (shop.visibility === "gm" && !["owner", "gm", "co_gm"].includes(role)) {
+    throw new HttpsError("permission-denied", "Esta loja está reservada à equipe de mestres.");
+  }
+}
+
+function asMarketPortfolio(snapshot) {
+  return snapshot.exists ? {
+    balances: snapshot.data().balances || {},
+    items: snapshot.data().items || []
+  } : { balances: {}, items: [] };
+}
+
+export const purchaseShopItem = onCall({
+  region: "us-central1",
+  maxInstances: 40
+}, async request => {
+  const userId = request.auth?.uid;
+  if (!userId) throw new HttpsError("unauthenticated", "Entre na sua conta para comprar.");
+  const shopId = marketSafeId(request.data?.shopId, "Loja");
+  const lines = request.data?.lines;
+  if (!Array.isArray(lines)) throw new HttpsError("invalid-argument", "Itens da compra inválidos.");
+  const discountBasisPoints = Number(request.data?.discountBasisPoints || 0);
+  const shopRef = db.collection("shops").doc(shopId);
+  const receiptRef = shopRef.collection("transactions").doc();
+  try {
+    return await db.runTransaction(async transaction => {
+      const shopSnap = await transaction.get(shopRef);
+      if (!shopSnap.exists) throw new HttpsError("not-found", "Loja não encontrada.");
+      const shop = { ...shopSnap.data(), id: shopSnap.id };
+      const { campaign, role } = await getCampaignMarketMember(transaction, shop.campaignId, userId);
+      ensureMarketVisibility(shop, role);
+      if (!shop.active || campaign.status === "archived") {
+        throw new HttpsError("failed-precondition", "Esta loja não está disponível.");
+      }
+      const walletRef = db.collection("campaigns").doc(shop.campaignId)
+        .collection("marketWallets").doc(userId);
+      const walletSnap = await transaction.get(walletRef);
+      let result;
+      try {
+        result = applyShopPurchaseToPortfolio(shop, asMarketPortfolio(walletSnap), lines, {
+          buyerId: userId,
+          discountBasisPoints,
+          receiptId: receiptRef.id
+        });
+      } catch (error) {
+        throw new HttpsError("failed-precondition", error.message);
+      }
+      transaction.update(shopRef, {
+        items: result.shop.items,
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      transaction.set(walletRef, {
+        campaignId: shop.campaignId,
+        ownerId: campaign.ownerId,
+        userId,
+        balances: result.portfolio.balances,
+        items: result.portfolio.items,
+        updatedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+      transaction.set(receiptRef, {
+        ...result.receipt,
+        id: receiptRef.id,
+        createdAt: FieldValue.serverTimestamp()
+      });
+      return {
+        receiptId: receiptRef.id,
+        lines: result.receipt.lines,
+        total: result.receipt.total,
+        balances: result.portfolio.balances
+      };
+    });
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("internal", "Não foi possível concluir a compra.");
+  }
+});
+
+export const createPlayerTradeOffer = onCall({
+  region: "us-central1",
+  maxInstances: 30
+}, async request => {
+  const makerId = request.auth?.uid;
+  if (!makerId) throw new HttpsError("unauthenticated", "Entre na sua conta para negociar.");
+  const campaignId = marketSafeId(request.data?.campaignId, "Campanha");
+  const targetId = marketSafeId(request.data?.targetId, "Destinatário");
+  if (makerId === targetId) throw new HttpsError("invalid-argument", "Não é possível negociar consigo mesmo.");
+  try {
+    const [campaignSnap, makerSnap, targetSnap] = await Promise.all([
+      db.collection("campaigns").doc(campaignId).get(),
+      db.collection("campaigns").doc(campaignId).collection("members").doc(makerId).get(),
+      db.collection("campaigns").doc(campaignId).collection("members").doc(targetId).get()
+    ]);
+    if (!campaignSnap.exists || campaignSnap.data().status === "archived") {
+      throw new HttpsError("not-found", "Campanha não encontrada.");
+    }
+    const campaign = campaignSnap.data();
+    const isActive = (snapshot, uid) => campaign.ownerId === uid ||
+      (snapshot.exists && snapshot.data().userId === uid && snapshot.data().status === "active");
+    if (!isActive(makerSnap, makerId) || !isActive(targetSnap, targetId)) {
+      throw new HttpsError("permission-denied", "Ambos os participantes precisam ser membros ativos.");
+    }
+    const offerRef = db.collection("tradeOffers").doc();
+    let offer;
+    try {
+      offer = createTradeOffer({
+        ...request.data,
+        id: offerRef.id,
+        campaignId,
+        ownerId: campaign.ownerId,
+        makerId,
+        targetId,
+        now: Date.now(),
+        createdAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp()
+      });
+    } catch (error) {
+      throw new HttpsError("invalid-argument", error.message);
+    }
+    await offerRef.create(offer);
+    return { offerId: offerRef.id, status: offer.status, expiresAt: offer.expiresAt };
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("internal", "Não foi possível criar a oferta de troca.");
+  }
+});
+
+export const respondToPlayerTradeOffer = onCall({
+  region: "us-central1",
+  maxInstances: 30
+}, async request => {
+  const actorId = request.auth?.uid;
+  if (!actorId) throw new HttpsError("unauthenticated", "Entre na sua conta para responder.");
+  const offerId = marketSafeId(request.data?.offerId, "Oferta");
+  const action = request.data?.action;
+  if (!["accept", "decline", "cancel"].includes(action)) {
+    throw new HttpsError("invalid-argument", "Ação de troca inválida.");
+  }
+  const offerRef = db.collection("tradeOffers").doc(offerId);
+  try {
+    return await db.runTransaction(async transaction => {
+      const offerSnap = await transaction.get(offerRef);
+      if (!offerSnap.exists) throw new HttpsError("not-found", "Oferta não encontrada.");
+      const offer = { ...offerSnap.data(), id: offerSnap.id };
+      const campaignId = marketSafeId(offer.campaignId, "Campanha");
+      if (![offer.makerId, offer.targetId].includes(actorId)) {
+        throw new HttpsError("permission-denied", "Você não participa desta oferta.");
+      }
+      const makerRef = db.collection("campaigns").doc(campaignId).collection("members").doc(offer.makerId);
+      const targetRef = db.collection("campaigns").doc(campaignId).collection("members").doc(offer.targetId);
+      const makerWalletRef = db.collection("campaigns").doc(campaignId).collection("marketWallets").doc(offer.makerId);
+      const targetWalletRef = db.collection("campaigns").doc(campaignId).collection("marketWallets").doc(offer.targetId);
+      const [makerMember, targetMember] = await Promise.all([
+        transaction.get(makerRef),
+        transaction.get(targetRef)
+      ]);
+      const active = (snapshot, uid) => offer.ownerId === uid ||
+        (snapshot.exists && snapshot.data().userId === uid && snapshot.data().status === "active");
+      if (!active(makerMember, offer.makerId) || !active(targetMember, offer.targetId)) {
+        throw new HttpsError("permission-denied", "Os dois participantes precisam continuar ativos.");
+      }
+      if (action !== "accept") {
+        let updated;
+        try {
+          updated = transitionTradeOffer(offer, actorId, action, Date.now());
+        } catch (error) {
+          throw new HttpsError("failed-precondition", error.message);
+        }
+        transaction.update(offerRef, {
+          status: updated.status,
+          updatedAt: FieldValue.serverTimestamp()
+        });
+        return { status: updated.status };
+      }
+      const [makerWalletSnap, targetWalletSnap] = await Promise.all([
+        transaction.get(makerWalletRef),
+        transaction.get(targetWalletRef)
+      ]);
+      let result;
+      try {
+        result = settleTradeOffer(
+          offer,
+          asMarketPortfolio(makerWalletSnap),
+          asMarketPortfolio(targetWalletSnap),
+          Date.now()
+        );
+      } catch (error) {
+        throw new HttpsError("failed-precondition", error.message);
+      }
+      transaction.set(makerWalletRef, {
+        campaignId,
+        ownerId: offer.ownerId,
+        userId: offer.makerId,
+        ...result.makerPortfolio,
+        updatedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+      transaction.set(targetWalletRef, {
+        campaignId,
+        ownerId: offer.ownerId,
+        userId: offer.targetId,
+        ...result.targetPortfolio,
+        updatedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+      transaction.update(offerRef, {
+        status: "accepted",
+        acceptedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      return { status: "accepted" };
+    });
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("internal", "Não foi possível atualizar a troca.");
   }
 });
