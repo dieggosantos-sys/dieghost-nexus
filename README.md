@@ -80,6 +80,15 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 - As telas Mapas, Tokens e Tabuleiro usam o adaptador de sincronização; até a configuração do Firebase, os dados locais continuam disponíveis.
 - A exclusão de conteúdo compartilhado e a troca de permissões são verificadas pelas regras Firestore, não apenas pela interface.
 
+## Mapas compartilhados e sincronização
+- Mapas de campanha publicados em coleções próprias, separados do cache local.
+- Sincronização em tempo real de mapas e tokens por campanha.
+- Validação de camadas, regiões, pontos, objetos, anotações, dimensões e limites de payload antes da publicação.
+- Tokens vinculados ao mapa e à campanha; jogadores podem mover apenas os próprios tokens, enquanto mestres podem administrar todos.
+- Visibilidade por campanha ou exclusiva da equipe de mestres.
+- Cache local por usuário e campanha para consulta dos dados já sincronizados.
+- Exportação e download de mapas e tokens em JSON para migração e edição offline.
+
 ## Ambientes sonoros
 - Mixer de atmosferas de RPG geradas localmente com Web Audio API.
 - Presets de chuva, floresta, vento, fogueira, oceano, espaço, masmorra e taverna.
