@@ -2137,8 +2137,18 @@ service cloud.firestore {
         ];
       }
 
-      allow read: if !dedicatedCollection()
-        && canReadContentDocument(resource.data);
+      allow read: if (
+          collection == 'shops'
+          && hasActiveMembership(resource.data.campaignId)
+          && (
+            resource.data.visibility != 'gm'
+            || isCampaignOwner(resource.data.campaignId)
+            || campaignRole(resource.data.campaignId) in ['gm', 'co_gm']
+          )
+        ) || (
+          !dedicatedCollection()
+          && canReadContentDocument(resource.data)
+        );
 
       allow create: if !dedicatedCollection()
         && canCreateContentDocument(request.resource.data);
