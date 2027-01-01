@@ -894,18 +894,88 @@ service cloud.firestore {
       allow get, list, update, delete: if false;
     }
 
+    function canManageCampaignNetwork(campaignId) {
+      return hasActiveMembership(campaignId)
+        && campaignRole(campaignId) in ['owner', 'gm', 'co_gm'];
+    }
+
+    function validCampaignNetworkCreate(campaignId) {
+      return signedIn()
+        && canManageCampaignNetwork(campaignId)
+        && request.resource.data.campaignId == campaignId
+        && request.resource.data.ownerId == campaignOwnerId(campaignId)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.visibility in ['campaign', 'gm']
+        && request.resource.data.payload is map
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.keys().hasOnly([
+          'campaignId', 'ownerId', 'createdBy', 'visibility',
+          'payload', 'createdAt', 'updatedAt'
+        ]);
+    }
+
+    function validCampaignNetworkUpdate(campaignId) {
+      return signedIn()
+        && canManageCampaignNetwork(campaignId)
+        && request.resource.data.campaignId == resource.data.campaignId
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.visibility in ['campaign', 'gm']
+        && request.resource.data.payload is map
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'visibility', 'payload', 'updatedAt'
+        ]);
+    }
+
+    match /factionNetworks/{campaignId} {
+      allow get: if hasActiveMembership(campaignId)
+        && resource.data.campaignId == campaignId
+        && (
+          resource.data.visibility == 'campaign'
+          || canManageCampaignNetwork(campaignId)
+        );
+      allow list: if false;
+      allow create: if validCampaignNetworkCreate(campaignId);
+      allow update: if validCampaignNetworkUpdate(campaignId);
+      allow delete: if canManageCampaignNetwork(campaignId);
+    }
+
+    match /relationshipNetworks/{campaignId} {
+      allow get: if hasActiveMembership(campaignId)
+        && resource.data.campaignId == campaignId
+        && (
+          resource.data.visibility == 'campaign'
+          || canManageCampaignNetwork(campaignId)
+        );
+      allow list: if false;
+      allow create: if validCampaignNetworkCreate(campaignId);
+      allow update: if validCampaignNetworkUpdate(campaignId);
+      allow delete: if canManageCampaignNetwork(campaignId);
+    }
+
     match /{collection}/{document=**} {
       allow read: if collection != 'campaigns'
+        && collection != 'factionNetworks'
+        && collection != 'relationshipNetworks'
         && canReadContentDocument(resource.data);
 
       allow create: if collection != 'campaigns'
+        && collection != 'factionNetworks'
+        && collection != 'relationshipNetworks'
         && canCreateContentDocument(request.resource.data);
 
       allow update: if collection != 'campaigns'
         && collection != 'tokens'
+        && collection != 'factionNetworks'
+        && collection != 'relationshipNetworks'
         && canUpdateContentDocument(resource.data, request.resource.data);
 
       allow delete: if collection != 'campaigns'
+        && collection != 'factionNetworks'
+        && collection != 'relationshipNetworks'
         && canDeleteContentDocument(resource.data);
     }
   }
