@@ -69,9 +69,12 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 - Regras salvas em documentos privados vinculados ao usuário autenticado.
 - Simulação executada sobre uma cópia local do contexto; testar uma regra não grava alterações em personagens, campanhas ou inventários.
 - Runtime iniciado automaticamente pelo dashboard e sincronizado com as automações privadas do usuário autenticado.
-- Gatilhos já conectados ao jogo: início/fim de combate, início/fim de turno, dano, cura, aplicação/remoção de condições, XP, subida de nível, criação de personagem e aquisição/fabricação de itens.
-- Ações são aplicadas ao mesmo contexto mutável do módulo de jogo antes de sua persistência; cooldowns e contadores de execução são salvos na automação.
-- Gatilhos de uso de item, conclusão de missão/quest e eventos específicos adicionais ainda precisam ser conectados às telas correspondentes antes de serem usados em campanhas reais.
+- Gatilhos conectados ao jogo: início/fim de combate, início/fim de turno, dano, cura, aplicação/remoção de condições, XP, subida de nível, criação de personagem, aquisição/fabricação de itens, uso de consumíveis e conclusão de missões.
+- A tela de inventário permite marcar itens como consumíveis; somente esses itens exibem a ação "Usar", que consome uma unidade e emite o gatilho correspondente.
+- A conclusão de missão emite um único evento de automação na transição para concluída. O quadro de missões permite selecionar o perfil de progressão associado ao personagem para aplicar e salvar XP, níveis, atributos, recursos e condições.
+- Eventos de inventário e fabricação também podem alterar o perfil de progressão do personagem associado; inventário e perfil são persistidos separadamente e erros de uma das gravações são informados na interface.
+- Ações de XP respeitam a curva configurada, atualizam XP acumulado, níveis e rank. Ações que exigem personagem não executam quando o evento não possui um contexto de personagem válido.
+- A simulação usa uma cópia local do contexto; cooldowns e contadores das execuções reais são salvos na automação.
 
 ## Tecnologias
 - HTML, CSS e JavaScript nativo (ES Modules)
