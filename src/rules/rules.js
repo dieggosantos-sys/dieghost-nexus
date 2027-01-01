@@ -1,5 +1,3 @@
-import { listRecords, saveRecord } from "../data/store.js";
-
 
 /**
  * DieGhost Nexus
@@ -724,6 +722,7 @@ export function mountRules({ container, user }) {
   let ruleSet = createDefaultRuleSet();
   let destroyed = false;
   let hydrating = true;
+  let dataStore = null;
 
   container.innerHTML = `
     <section class="nexus-rules">
@@ -761,7 +760,8 @@ export function mountRules({ container, user }) {
   async function persistRuleSet() {
     if (!user?.uid || hydrating) return;
     try {
-      await saveRecord(user, "rules", "default", ruleSet);
+      if (!dataStore) return;
+      await dataStore.saveRecord(user, "rules", "default", ruleSet);
       message("Alterações salvas.");
     } catch (error) {
       message(error.message || "Não foi possível salvar as regras.", true);
@@ -775,7 +775,8 @@ export function mountRules({ container, user }) {
       return;
     }
     try {
-      const saved = await listRecords(user, "rules");
+      dataStore = await import("../data/store.js");
+      const saved = await dataStore.listRecords(user, "rules");
       if (destroyed) return;
       const record = saved.find(item => item.id === "default");
       if (record) {
