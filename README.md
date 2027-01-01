@@ -100,6 +100,13 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 - Modelos públicos e não listados; registros ocultos não aparecem no catálogo.
 - O payload é exportado como JSON para que cada módulo possa importar conforme seu próprio esquema.
 
+## Linha do tempo contínua
+- Registro de capítulos, histórias, batalhas, descobertas, decisões, viagens, marcos e eventos mundiais.
+- Campos de capítulo, ordem, tempo do mundo, data real, local, tags e participantes.
+- Vínculo opcional a sessões e missões da campanha.
+- Busca textual, filtros por tipo e capítulo, agrupamento e exportação JSON.
+- Eventos secretos da equipe são separados dos eventos visíveis à campanha por regras do Firestore.
+
 ## Sessões e diário de campanha
 - Agendamento de sessões com data, local, capítulo e resumo.
 - Estados de sessão com transições válidas entre agendada, ativa, concluída e cancelada.
