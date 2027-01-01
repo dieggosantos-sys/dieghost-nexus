@@ -183,6 +183,8 @@ export function mountQuestUI({ container, user } = {}) {
   let selectedCampaignId = "";
   let quests = [];
   let progressByQuest = new Map();
+  let progressionProfiles = [];
+  let selectedAutomationProfileId = "";
   let editingId = "";
   let searchTerm = "";
   let busy = false;
@@ -385,6 +387,10 @@ export function mountQuestUI({ container, user } = {}) {
             <label><span>Campanha</span><select id="dnQuestCampaign" ${campaigns.length ? "" : "disabled"}>
               ${campaigns.map(item => `<option value="${escapeHTML(item.id)}" ${item.id === selectedCampaignId ? "selected" : ""}>${escapeHTML(item.name)} · ${escapeHTML(roleText(item.membershipRole))}</option>`).join("")}
             </select></label>
+            ${progressionProfiles.length ? `<label><span>Personagem para automações</span><select id="dnQuestAutomationProfile">
+              <option value="">Sem personagem selecionado</option>
+              ${progressionProfiles.map(profile => `<option value="${escapeHTML(profile.id)}" ${profile.id === selectedAutomationProfileId ? "selected" : ""}>${escapeHTML(profile.characterName || "Personagem")} · Nível ${Number(profile.level) || 1}</option>`).join("")}
+            </select></label>` : ""}
             <label><span>Buscar missão</span><input id="dnQuestSearch" type="search" value="${escapeHTML(searchTerm)}" placeholder="Título, descrição ou contratante"></label>
             ${manager() ? '<button class="dn-q-button primary" type="button" data-action="new">＋ Nova missão</button>' : ""}
           </div>
@@ -399,6 +405,12 @@ export function mountQuestUI({ container, user } = {}) {
         </section>
       </section>
     `;
+    const profileSelect = $("#dnQuestAutomationProfile");
+    if (profileSelect) {
+      profileSelect.addEventListener("change", event => {
+        selectedAutomationProfileId = event.target.value;
+      });
+    }
   }
 
   async function loadCampaign(campaignId) {
@@ -408,6 +420,7 @@ export function mountQuestUI({ container, user } = {}) {
     busy = true;
     quests = [];
     progressByQuest = new Map();
+    progressionProfiles = [];
     render();
     try {
       if (!firebaseConfigReady) {
@@ -432,6 +445,20 @@ export function mountQuestUI({ container, user } = {}) {
       }));
       if (destroyed || request !== requestToken) return;
       progressByQuest = new Map(progressEntries);
+
+      const profileSnapshot = await getDocs(query(
+        collection(db, "progressionProfiles"),
+        where("ownerId", "==", user.uid)
+      ));
+      if (destroyed || request !== requestToken) return;
+      progressionProfiles = profileSnapshot.docs
+        .map(item => ({ id: item.id, ...item.data() }))
+        .filter(profile => profile.campaignId === campaignId);
+      if (!progressionProfiles.some(profile => profile.id === selectedAutomationProfileId)) {
+        selectedAutomationProfileId = progressionProfiles.length === 1
+          ? progressionProfiles[0].id
+          : "";
+      }
     } catch (error) {
       if (!destroyed && request === requestToken) {
         setMessage(error.message || "Não foi possível carregar as missões.", "error");
@@ -549,13 +576,30 @@ export function mountQuestUI({ container, user } = {}) {
       const result = response.data || {};
       const quest = quests.find(item => item.id === questId) || null;
 
+      let automationWarning = "";
       if (result.status === "completed" && previousProgress?.status !== "completed") {
-        emitAutomationEvent("quest_completed", {
+        const selectedProfile = progressionProfiles.find(
+          profile => profile.id === selectedAutomationProfileId
+        );
+        const character = selectedProfile ? {
+          ...selectedProfile,
+          attributes: { ...(selectedProfile.attributes || {}) },
+          rewards: [...(selectedProfile.rewards || [])],
+          milestones: [...(selectedProfile.milestones || [])],
+          history: [...(selectedProfile.history || [])],
+          config: {
+            ...(selectedProfile.config || {}),
+            ranks: [...(selectedProfile.config?.ranks || [])]
+          }
+        } : null;
+
+        const detail = emitAutomationEvent("quest_completed", {
           campaignId: selectedCampaignId,
           questId,
           state: {
             quest: quest ? { ...quest } : { id: questId },
-            questProgress: { ...result }
+            questProgress: { ...result },
+            ...(character ? { character } : {})
           },
           event: {
             questId,
@@ -567,12 +611,44 @@ export function mountQuestUI({ container, user } = {}) {
               : 0,
             totalObjectives: Array.isArray(quest?.objectives)
               ? quest.objectives.length
-              : 0
+              : 0,
+            characterId: selectedProfile?.characterId || null
           }
         });
+
+        if (selectedProfile && detail.context.state.character) {
+          const changed = detail.context.state.character;
+          const persistedFields = [
+            "level", "xp", "totalXP", "rank", "attributes",
+            "rewards", "milestones", "history", "config"
+          ];
+          const payload = Object.fromEntries(
+            persistedFields
+              .filter(field => changed[field] !== undefined)
+              .map(field => [field, changed[field]])
+          );
+          try {
+            await updateDoc(doc(db, "progressionProfiles", selectedProfile.id), {
+              ...payload,
+              updatedAt: serverTimestamp()
+            });
+            progressionProfiles = progressionProfiles.map(profile =>
+              profile.id === selectedProfile.id
+                ? { ...profile, ...payload }
+                : profile
+            );
+          } catch (error) {
+            automationWarning = error.message || "Não foi possível salvar as alterações da automação.";
+          }
+        }
       }
 
-      setMessage("Progresso do objetivo atualizado.", "success");
+      setMessage(
+        automationWarning
+          ? `Missão concluída, mas uma alteração de automação não pôde ser salva: ${automationWarning}`
+          : "Progresso do objetivo atualizado.",
+        automationWarning ? "error" : "success"
+      );
       await loadCampaign(selectedCampaignId);
     } catch (error) {
       setMessage(error.message || "Não foi possível atualizar o objetivo.", "error");
