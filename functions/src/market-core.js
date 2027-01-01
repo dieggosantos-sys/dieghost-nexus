@@ -227,8 +227,10 @@ export function createTradeOffer(input = {}) {
   const targetId = safeId(input.targetId, "Destinatário");
   if (makerId === targetId) throw new Error("Não é possível negociar consigo mesmo.");
   const expiresAt = Number(input.expiresAt);
-  if (!Number.isFinite(expiresAt) || expiresAt <= Number(input.now ?? Date.now())) {
-    throw new RangeError("A oferta precisa ter validade futura.");
+  const now = Number(input.now ?? Date.now());
+  if (!Number.isFinite(expiresAt) || expiresAt <= now ||
+      expiresAt > now + MARKET_LIMITS.auctionDurationDays * 86400000) {
+    throw new RangeError("A oferta precisa expirar em até 30 dias.");
   }
   return {
     id: safeId(input.id, "Oferta"),
