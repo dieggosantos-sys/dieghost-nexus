@@ -235,7 +235,7 @@ export function mountJournalUI({ container, user } = {}) {
                 ? `<button class="dn-j-button" type="button" data-action="reveal" data-id="${escapeHTML(entry.id)}" data-revealed="${entry.revealed ? "false" : "true"}">${entry.revealed ? "Ocultar novamente" : "Revelar"}</button>`
                 : ""}
               <button class="dn-j-button danger" type="button" data-action="delete" data-id="${escapeHTML(entry.id)}">Excluir</button>
-            ` : ""}
+            ` : (own ? `<button class="dn-j-button danger" type="button" data-action="delete" data-id="${escapeHTML(entry.id)}">Excluir</button>` : "")}
           ` : ""}
         </div>
       </article>
