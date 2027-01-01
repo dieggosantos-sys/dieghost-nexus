@@ -231,6 +231,23 @@ export function mountExploration({container,user}={}){
  }
  async function transition(action){
   if(!selected||busy||!isManager(campaign))return;
+  let advancement=null;
+  if(action==="advance"){
+   const distanceInput=window.prompt(`Distância a avançar (restam ${Math.max(0,selected.totalDistance-selected.distanceTravelled).toFixed(1)}):`,"10");
+   if(distanceInput===null)return;
+   const distance=Number(distanceInput);
+   if(!Number.isFinite(distance)||distance<0)return;
+   const daysInput=window.prompt("Dias decorridos:","1");
+   if(daysInput===null)return;
+   const days=Number(daysInput);
+   if(!Number.isFinite(days)||days<=0)return;
+   const defaultSupplies=Math.max(0,Math.ceil((selected.elapsedDays+days)*selected.suppliesPerDay)-selected.suppliesConsumed);
+   const suppliesInput=window.prompt(`Suprimentos consumidos (mínimo ${defaultSupplies}):`,String(defaultSupplies));
+   if(suppliesInput===null)return;
+   const supplies=Number(suppliesInput);
+   if(!Number.isFinite(supplies)||supplies<defaultSupplies)return;
+   advancement={distance,days,suppliesConsumed:supplies};
+  }
   busy=true;
   try{
    const reference=doc(db,"campaignJourneys",selected.id);
@@ -242,14 +259,8 @@ export function mountExploration({container,user}={}){
     if(action==="start")updated=startJourney(latest,serverTimestamp());
     else if(action==="fail")updated=failJourney(latest,"Jornada encerrada pela equipe.",serverTimestamp());
     else{
-     const distance=Number(window.prompt(`Distância a avançar (restam ${Math.max(0,latest.totalDistance-latest.distanceTravelled).toFixed(1)}):`,"10"));
-     if(!Number.isFinite(distance)||distance<0)return;
-     const days=Number(window.prompt("Dias decorridos:","1"));
-     if(!Number.isFinite(days)||days<=0)return;
-     const supplies=Number(window.prompt("Suprimentos consumidos:","0"));
-     if(!Number.isFinite(supplies)||supplies<0)return;
      updated=advanceJourney(latest,{
-      distance,days,suppliesConsumed:supplies,now:serverTimestamp()
+      ...advancement,now:serverTimestamp()
      });
     }
     transaction.update(reference,{
