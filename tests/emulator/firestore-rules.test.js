@@ -1491,3 +1491,223 @@ test("campaign sessions enforce manager lifecycle and protect GM-only event note
   await assertFails(getDoc(doc(playerDb, "campaignSessions", "session-1", "events", "gm-event")));
   await assertSucceeds(getDoc(privateEvent));
 });
+
+
+test("campaign journal entries enforce participant, GM-only and revealed visibility", async () => {
+  await seed({
+    content: [
+      {
+        path: "journalEntries/journal-public",
+        value: {
+          id: "journal-public",
+          campaignId: CAMPAIGN_ID,
+          ownerId: "owner-1",
+          createdBy: "gm-1",
+          authorId: "gm-1",
+          title: "Public recap",
+          content: "The group found an ancient map.",
+          type: "recap",
+          visibility: "public",
+          revealed: false,
+          pinned: false,
+          archived: false,
+          chapterId: "",
+          tags: [],
+          links: [],
+          createdAt: new Date(),
+          updatedAt: new Date()
+        }
+      },
+      {
+        path: "journalEntries/journal-gm",
+        value: {
+          id: "journal-gm",
+          campaignId: CAMPAIGN_ID,
+          ownerId: "owner-1",
+          createdBy: "gm-1",
+          authorId: "gm-1",
+          title: "GM secret",
+          content: "The patron is a traitor.",
+          type: "secret",
+          visibility: "gm_only",
+          revealed: false,
+          pinned: false,
+          archived: false,
+          chapterId: "",
+          tags: [],
+          links: [],
+          createdAt: new Date(),
+          updatedAt: new Date()
+        }
+      },
+      {
+        path: "journalEntries/journal-revealed-hidden",
+        value: {
+          id: "journal-revealed-hidden",
+          campaignId: CAMPAIGN_ID,
+          ownerId: "owner-1",
+          createdBy: "gm-1",
+          authorId: "gm-1",
+          title: "Not yet revealed",
+          content: "A secret.",
+          type: "secret",
+          visibility: "revealed",
+          revealed: false,
+          pinned: false,
+          archived: false,
+          chapterId: "",
+          tags: [],
+          links: [],
+          createdAt: new Date(),
+          updatedAt: new Date()
+        }
+      },
+      {
+        path: "journalEntries/journal-revealed",
+        value: {
+          id: "journal-revealed",
+          campaignId: CAMPAIGN_ID,
+          ownerId: "owner-1",
+          createdBy: "gm-1",
+          authorId: "gm-1",
+          title: "Revealed clue",
+          content: "The lighthouse is the entrance.",
+          type: "clue",
+          visibility: "revealed",
+          revealed: true,
+          pinned: false,
+          archived: false,
+          chapterId: "",
+          tags: [],
+          links: [],
+          createdAt: new Date(),
+          updatedAt: new Date()
+        }
+      }
+    ]
+  });
+
+  const playerDb = dbFor("player-1");
+  await assertSucceeds(getDoc(doc(playerDb, "journalEntries", "journal-public")));
+  await assertFails(getDoc(doc(playerDb, "journalEntries", "journal-gm")));
+  await assertFails(getDoc(doc(playerDb, "journalEntries", "journal-revealed-hidden")));
+  await assertSucceeds(getDoc(doc(playerDb, "journalEntries", "journal-revealed")));
+
+  const playerSharedQuery = query(
+    collection(playerDb, "journalEntries"),
+    where("campaignId", "==", CAMPAIGN_ID),
+    where("visibility", "in", ["public", "participants"])
+  );
+  const playerShared = await assertSucceeds(getDocs(playerSharedQuery));
+  assert.equal(playerShared.size, 1);
+
+  const revealedQuery = query(
+    collection(playerDb, "journalEntries"),
+    where("campaignId", "==", CAMPAIGN_ID),
+    where("visibility", "==", "revealed"),
+    where("revealed", "==", true)
+  );
+  const playerRevealed = await assertSucceeds(getDocs(revealedQuery));
+  assert.equal(playerRevealed.size, 1);
+
+  const gmDb = dbFor("gm-1");
+  await assertSucceeds(getDoc(doc(gmDb, "journalEntries", "journal-gm")));
+  const gmOnlyQuery = query(
+    collection(gmDb, "journalEntries"),
+    where("campaignId", "==", CAMPAIGN_ID),
+    where("visibility", "==", "gm_only")
+  );
+  const gmOnly = await assertSucceeds(getDocs(gmOnlyQuery));
+  assert.equal(gmOnly.size, 1);
+});
+
+test("players may create and edit their own participant notes but cannot publish secrets", async () => {
+  const playerDb = dbFor("player-1");
+  const newEntry = {
+    id: "player-note",
+    campaignId: CAMPAIGN_ID,
+    ownerId: "owner-1",
+    createdBy: "player-1",
+    authorId: "player-1",
+    title: "My note",
+    content: "I noticed a strange symbol.",
+    type: "clue",
+    visibility: "participants",
+    revealed: false,
+    pinned: false,
+    archived: false,
+    chapterId: "",
+    tags: ["symbol"],
+    links: [],
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  };
+  const ownRef = doc(playerDb, "journalEntries", "player-note");
+  await assertSucceeds(setDoc(ownRef, newEntry));
+  await assertSucceeds(updateDoc(ownRef, {
+    content: "The symbol appears on the old gate.",
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(ownRef, {
+    visibility: "gm_only",
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(ownRef, {
+    revealed: true,
+    updatedAt: serverTimestamp()
+  }));
+  await assertSucceeds(deleteDoc(ownRef));
+
+  await assertFails(setDoc(doc(playerDb, "journalEntries", "fake-secret"), {
+    ...newEntry,
+    id: "fake-secret",
+    visibility: "gm_only"
+  }));
+});
+
+test("journal chapters are readable by members and writable only by campaign managers", async () => {
+  await seed({
+    content: [{
+      path: "journalChapters/chapter-one",
+      value: {
+        id: "chapter-one",
+        campaignId: CAMPAIGN_ID,
+        ownerId: "owner-1",
+        createdBy: "gm-1",
+        title: "The Beginning",
+        description: "The opening arc.",
+        order: 0,
+        archived: false,
+        createdAt: new Date(),
+        updatedAt: new Date()
+      }
+    }]
+  });
+  const playerDb = dbFor("player-1");
+  await assertSucceeds(getDoc(doc(playerDb, "journalChapters", "chapter-one")));
+  await assertFails(setDoc(doc(playerDb, "journalChapters", "player-chapter"), {
+    id: "player-chapter",
+    campaignId: CAMPAIGN_ID,
+    ownerId: "owner-1",
+    createdBy: "player-1",
+    title: "Player chapter",
+    description: "",
+    order: 1,
+    archived: false,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+  const gmDb = dbFor("gm-1");
+  await assertSucceeds(setDoc(doc(gmDb, "journalChapters", "chapter-two"), {
+    id: "chapter-two",
+    campaignId: CAMPAIGN_ID,
+    ownerId: "owner-1",
+    createdBy: "gm-1",
+    title: "The Next Arc",
+    description: "Second chapter.",
+    order: 1,
+    archived: false,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+});
