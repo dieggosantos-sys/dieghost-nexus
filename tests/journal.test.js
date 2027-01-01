@@ -31,6 +31,14 @@ test("GM-only and unrevealed entries stay hidden from players", () => {
   assert.equal(getVisibleJournalEntries(journal, { role: "gm" }).length, 3);
 });
 
+test("co-GMs can read GM-only and unrevealed entries", () => {
+  let journal = createJournal();
+  journal = addJournalEntry(journal, { id: "gm-only", visibility: "gm_only" });
+  journal = addJournalEntry(journal, { id: "unrevealed", visibility: "revealed", revealed: false });
+  const visible = getVisibleJournalEntries(journal, { role: "co_gm" });
+  assert.deepEqual(new Set(visible.map(entry => entry.id)), new Set(["gm-only", "unrevealed"]));
+});
+
 test("revealing and archiving entries update visibility", () => {
   let journal = createJournal();
   journal = addJournalEntry(journal, { id: "secret", visibility: "gm_only" });
