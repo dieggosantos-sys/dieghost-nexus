@@ -2322,3 +2322,51 @@ test("shared campaign dice rolls are visible by audience but cannot be forged by
     total: 999999
   }));
 });
+
+
+test("campaign invitation records and hashed lookup documents are server-only", async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    const adminDb=context.firestore();
+    await setDoc(doc(adminDb,"campaigns",CAMPAIGN_ID,"invitations","invite-1"),{
+      id:"invite-1",campaignId:CAMPAIGN_ID,ownerId:"owner-1",
+      createdBy:"gm-1",role:"player",tokenHash:"a".repeat(64),
+      status:"active",uses:0,maxUses:1,expiresAt:new Date(Date.now()+86400000),
+      createdAt:new Date(),updatedAt:new Date()
+    });
+    await setDoc(doc(adminDb,"campaignInviteLookups","a".repeat(64)),{
+      campaignId:CAMPAIGN_ID,invitationId:"invite-1",createdAt:new Date()
+    });
+  });
+  const gmDb=dbFor("gm-1");
+  const playerDb=dbFor("player-1");
+  await assertSucceeds(getDoc(doc(gmDb,"campaigns",CAMPAIGN_ID,"invitations","invite-1")));
+  await assertFails(getDoc(doc(playerDb,"campaigns",CAMPAIGN_ID,"invitations","invite-1")));
+  await assertFails(getDoc(doc(playerDb,"campaignInviteLookups","a".repeat(64))));
+  await assertFails(setDoc(doc(gmDb,"campaignInviteLookups","forged"),{
+    campaignId:CAMPAIGN_ID,invitationId:"invite-1"
+  }));
+  await assertFails(updateDoc(doc(gmDb,"campaigns",CAMPAIGN_ID,"invitations","invite-1"),{
+    uses:999
+  }));
+});
+
+test("campaign membership documents are readable to members but cannot be forged", async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(),"campaigns",CAMPAIGN_ID,"members","player-1"),{
+      campaignId:CAMPAIGN_ID,ownerId:"owner-1",userId:"player-1",
+      role:"player",status:"active",joinedAt:new Date(),createdAt:new Date()
+    });
+  });
+  const playerDb=dbFor("player-1");
+  const anotherPlayerDb=dbFor("player-2");
+  const gmDb=dbFor("gm-1");
+  await assertSucceeds(getDoc(doc(playerDb,"campaigns",CAMPAIGN_ID,"members","player-1")));
+  await assertFails(getDoc(doc(anotherPlayerDb,"campaigns",CAMPAIGN_ID,"members","player-1")));
+  await assertSucceeds(getDoc(doc(gmDb,"campaigns",CAMPAIGN_ID,"members","player-1")));
+  await assertFails(updateDoc(doc(playerDb,"campaigns",CAMPAIGN_ID,"members","player-1"),{
+    role:"gm"
+  }));
+  await assertFails(setDoc(doc(playerDb,"campaigns",CAMPAIGN_ID,"members","forged"),{
+    userId:"player-1",role:"owner",status:"active"
+  }));
+});
