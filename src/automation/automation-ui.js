@@ -239,6 +239,11 @@ export function mountAutomation({ container, user } = {}) {
       } else if (action === "run") {
         const state = { character: { xp: 0, level: 1, energy: 0, attributes: {} } };
         const result = AutomationEngine.run(record, { state, trigger: record.trigger });
+        if (result.executed) {
+          await updateRecord(user, "automation", record.id, {
+            executionCount: result.automation.executionCount
+          });
+        }
         notify(result.executed ? "Teste executado. Resultado: " + JSON.stringify(state) : result.reason, !result.executed);
       }
       await refresh();
