@@ -215,6 +215,6 @@ export function claimQuestRewards(quest, options = {}) {
 export function getVisibleObjectives(quest, viewer = {}) {
   const isManager = ["owner", "gm", "co_gm"].includes(viewer.role);
   return (quest?.objectives || []).filter(objective =>
-    !objective.hidden || isManager
+    isManager || (!objective.hidden && objective.visibility !== "gm")
   );
 }
