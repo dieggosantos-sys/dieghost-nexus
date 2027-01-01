@@ -186,6 +186,13 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 - Arquivos de campanha são armazenados em caminhos privados por remetente. O acesso de outros membros é concedido por links assinados e temporários emitidos por Cloud Functions após validar associação e visibilidade no Firestore.
 - Metadados de arquivos de campanha são protegidos por regras Firestore; somente gestores ou o remetente podem excluir.
 
+## Chat em tempo real
+- Canais por campanha: geral, interpretação (em personagem) e fora do personagem.
+- Mensagens atualizadas em tempo real e histórico recente limitado para manter a interface eficiente.
+- Mensagens reservadas aos mestres com leitura bloqueada para jogadores.
+- Cada mensagem é vinculada ao usuário autenticado e à campanha.
+- Regras Firestore limitam tamanho, canal, identidade e visibilidade; mensagens não podem ser alteradas ou forjadas pelo cliente.
+
 ## Rolagens compartilhadas da campanha
 - Dados customizados por campanha podem usar de 2 a 500 faces com resultados, pesos, rótulos, tipos e efeitos próprios; a rolagem ponderada também é executada no servidor.
 
