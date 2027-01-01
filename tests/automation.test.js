@@ -46,12 +46,12 @@ test("attribute automation rejects prototype-polluting names", () => {
 test("valid automation applies actions to campaign context", () => {
   const automation = createAutomation({
     name: "Recompensa por missão",
-    trigger: "mission_completed",
+    trigger: "quest_completed",
     conditions: [{ path: "mission.rank", operator: "equals", value: "A" }],
     actions: [{ type: "add_xp", params: { amount: 50 } }]
   });
   const context = {
-    trigger: "mission_completed",
+    trigger: "quest_completed",
     mission: { rank: "A" },
     character: { xp: 10 }
   };
