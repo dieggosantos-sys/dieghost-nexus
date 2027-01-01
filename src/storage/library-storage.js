@@ -1,47 +1,18 @@
-import { app, db, storage, firebaseConfigReady } from "../firebase/config.js";
 import {
-  deleteObject,
-  getBlob,
-  getMetadata,
-  list,
-  ref,
-  uploadBytesResumable
-} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-storage.js";
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDocs,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where
-} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import {
-  getFunctions,
-  httpsCallable
-} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-functions.js";
-import {
-  createStorageObjectPath,
+  STORAGE_CATEGORIES,
   STORAGE_LIMITS,
   validateUploadFile
 } from "./storage-engine.js";
 
-const cloudFunctions = getFunctions(app, "us-central1");
-const getCampaignFileUrlCallable = httpsCallable(cloudFunctions, "getCampaignFileUrl");
-const deleteCampaignFileCallable = httpsCallable(cloudFunctions, "deleteCampaignFile");
+const DATABASE_NAME = "dieghost-nexus-local-files";
+const DATABASE_VERSION = 1;
+const STORE_NAME = "files";
 
 function requireUser(user) {
   if (!user?.uid || typeof user.uid !== "string") {
     throw new Error("Entre na sua conta para acessar a biblioteca.");
   }
-}
-
-function requireReady() {
-  if (!firebaseConfigReady) {
-    throw new Error("O Firebase ainda não foi configurado. A biblioteca em nuvem será ativada depois.");
-  }
+  return user.uid;
 }
 
 function safeId(value, label) {
@@ -52,233 +23,196 @@ function safeId(value, label) {
   return value.trim();
 }
 
+function openDatabase() {
+  if (!globalThis.indexedDB) {
+    return Promise.reject(new Error(
+      "Este navegador não oferece IndexedDB. Atualize o navegador ou habilite o armazenamento local."
+    ));
+  }
+
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
+
+    request.onupgradeneeded = () => {
+      const database = request.result;
+      if (!database.objectStoreNames.contains(STORE_NAME)) {
+        const store = database.createObjectStore(STORE_NAME, { keyPath: "id" });
+        store.createIndex("ownerId", "ownerId", { unique: false });
+        store.createIndex("ownerCategory", ["ownerId", "category"], { unique: false });
+      }
+    };
+
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error("Não foi possível abrir a biblioteca local."));
+    request.onblocked = () => reject(new Error("Feche outras abas da DieGhost Nexus para atualizar a biblioteca local."));
+  });
+}
+
+function withStore(mode, operation) {
+  return openDatabase().then(database => new Promise((resolve, reject) => {
+    const transaction = database.transaction(STORE_NAME, mode);
+    const store = transaction.objectStore(STORE_NAME);
+    let result;
+
+    try {
+      result = operation(store);
+    } catch (error) {
+      database.close();
+      reject(error);
+      return;
+    }
+
+    transaction.oncomplete = () => {
+      database.close();
+      resolve(result?.result ?? result);
+    };
+    transaction.onerror = () => {
+      const error = transaction.error || new Error("Falha ao acessar a biblioteca local.");
+      database.close();
+      reject(error);
+    };
+    transaction.onabort = () => {
+      const error = transaction.error || new Error("A operação local foi cancelada.");
+      database.close();
+      reject(error);
+    };
+  }));
+}
+
+function estimateAvailableSpace(fileSize) {
+  if (!globalThis.navigator?.storage?.estimate) return Promise.resolve();
+  return navigator.storage.estimate().then(({ quota, usage }) => {
+    if (!quota) return;
+    const safeLimit = quota * 0.9;
+    if ((Number(usage) || 0) + fileSize > safeLimit) {
+      throw new Error("O espaço local deste navegador está quase cheio. Exclua arquivos antigos ou libere espaço no dispositivo.");
+    }
+  }).catch(error => {
+    if (error instanceof Error && error.message.includes("quase cheio")) throw error;
+  });
+}
+
+function makePath(userId, fileId) {
+  return `local://${userId}/${fileId}`;
+}
+
+function parsePath(path, userId) {
+  const prefix = `local://${userId}/`;
+  if (typeof path !== "string" || !path.startsWith(prefix) ||
+      path.length > 512 || path.includes("..")) {
+    throw new Error("O arquivo não pertence à biblioteca local desta conta.");
+  }
+  return safeId(path.slice(prefix.length), "Arquivo");
+}
+
+function normalizeRecord(record) {
+  return {
+    id: record.id,
+    fileId: null,
+    path: makePath(record.ownerId, record.id),
+    name: record.name,
+    contentType: record.contentType,
+    size: record.size,
+    updated: record.updatedAt,
+    uploadedBy: record.ownerId,
+    campaignId: null,
+    visibility: "private",
+    category: record.category
+  };
+}
+
 export async function uploadLibraryFile({
   file,
   user,
   campaignId = null,
-  campaignOwnerId = null,
   category = "media",
-  visibility = "campaign",
   onProgress
 } = {}) {
-  requireUser(user);
-  requireReady();
+  const ownerId = requireUser(user);
+
+  if (campaignId) {
+    throw new Error(
+      "No plano gratuito, arquivos de campanha compartilhados estão desativados. Salve o arquivo na biblioteca pessoal deste navegador."
+    );
+  }
+
+  if (!STORAGE_CATEGORIES.includes(category)) {
+    throw new TypeError("Categoria de arquivo inválida.");
+  }
+
   const validation = validateUploadFile(file);
   if (!validation.valid) throw new Error(validation.errors.join(" "));
-  if (campaignId) {
-    campaignId = safeId(campaignId, "Campanha");
-    campaignOwnerId = safeId(campaignOwnerId, "Proprietário da campanha");
-    if (!["campaign", "gm"].includes(visibility)) {
-      throw new TypeError("Visibilidade de arquivo inválida.");
-    }
-  }
-  const uniqueId = globalThis.crypto?.randomUUID?.();
-  if (!uniqueId) throw new Error("Este navegador não oferece identificadores seguros.");
-  const objectPath = createStorageObjectPath({
-    userId: user.uid,
-    campaignId,
+  await estimateAvailableSpace(Number(file.size));
+
+  const id = globalThis.crypto?.randomUUID?.();
+  if (!id) throw new Error("Este navegador não oferece identificadores seguros.");
+
+  const record = {
+    id,
+    ownerId,
+    name: validation.name,
     category,
-    fileName: validation.name,
-    uniqueId
-  });
-  const objectRef = ref(storage, objectPath);
-  const campaignFileRef = campaignId
-    ? doc(db, "campaigns", campaignId, "files", uniqueId)
-    : null;
-  let metadataCreated = false;
-  let uploadCompleted = false;
+    contentType: file.type || "application/octet-stream",
+    size: Number(file.size),
+    blob: file.slice(0, file.size, file.type),
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  };
 
-  try {
-    if (campaignFileRef) {
-      await setDoc(campaignFileRef, {
-        campaignId,
-        ownerId: campaignOwnerId,
-        uploadedBy: user.uid,
-        category,
-        visibility,
-        path: objectPath,
-        name: validation.name,
-        contentType: file.type,
-        size: Number(file.size),
-        status: "uploading",
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
-      });
-      metadataCreated = true;
-    }
+  await withStore("readwrite", store => store.put(record));
+  onProgress?.(100, { bytesTransferred: file.size, totalBytes: file.size });
 
-    const task = uploadBytesResumable(objectRef, file, {
-      contentType: file.type,
-      customMetadata: {
-        uploadedBy: user.uid,
-        ...(campaignId ? { campaignId, fileId: uniqueId } : {}),
-        originalName: validation.name,
-        category
-      }
-    });
-
-    await new Promise((resolve, reject) => {
-      task.on("state_changed", snapshot => {
-        const progress = snapshot.totalBytes > 0
-          ? Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100)
-          : 0;
-        onProgress?.(progress, snapshot);
-      }, reject, resolve);
-    });
-    uploadCompleted = true;
-
-    const metadata = await getMetadata(objectRef);
-    const actualSize = Number(metadata.size || 0);
-    const actualContentType = metadata.contentType || file.type;
-    if (actualSize !== Number(file.size) || actualContentType !== file.type) {
-      throw new Error("O arquivo armazenado não corresponde ao arquivo enviado.");
-    }
-
-    if (campaignFileRef) {
-      await updateDoc(campaignFileRef, {
-        status: "ready",
-        updatedAt: serverTimestamp()
-      });
-    }
-
-    return {
-      id: uniqueId,
-      fileId: campaignId ? uniqueId : null,
-      path: objectPath,
-      name: validation.name,
-      contentType: actualContentType,
-      size: actualSize,
-      updated: metadata.updated,
-      campaignId,
-      uploadedBy: user.uid,
-      visibility,
-      createdAt: campaignId ? Date.now() : null
-    };
-  } catch (error) {
-    if (uploadCompleted || metadataCreated) {
-      try { await deleteObject(objectRef); } catch {}
-    }
-    if (metadataCreated) {
-      try { await deleteDoc(campaignFileRef); } catch {}
-    }
-    throw error;
-  }
+  return {
+    ...normalizeRecord(record),
+    createdAt: record.createdAt
+  };
 }
 
 export async function listLibraryFiles({
   user,
   campaignId = null,
-  campaignRole = "player",
   category = "media",
   maxFiles = STORAGE_LIMITS.maxFilesPerListing
 } = {}) {
-  requireUser(user);
-  requireReady();
+  const ownerId = requireUser(user);
+
+  if (campaignId) {
+    throw new Error("A lista de arquivos compartilhados de campanhas depende de armazenamento em nuvem, indisponível no plano gratuito.");
+  }
+  if (!STORAGE_CATEGORIES.includes(category)) {
+    throw new TypeError("Categoria de arquivo inválida.");
+  }
+
+  const records = await withStore("readonly", store => store.index("ownerCategory").getAll([ownerId, category]));
   const safeLimit = Math.max(1, Math.min(STORAGE_LIMITS.maxFilesPerListing, Number(maxFiles) || 100));
-  if (!["maps", "tokens", "characters", "documents", "media"].includes(category)) {
-    throw new TypeError("Categoria inválida.");
-  }
-  if (campaignId) {
-    campaignId = safeId(campaignId, "Campanha");
-    const visibleValues = ["owner", "gm", "co_gm"].includes(campaignRole)
-      ? ["campaign", "gm"]
-      : ["campaign"];
-    const snapshot = await getDocs(query(
-      collection(db, "campaigns", campaignId, "files"),
-      where("visibility", "in", visibleValues),
-      where("status", "==", "ready")
-    ));
-    return snapshot.docs
-      .map(item => ({ id: item.id, fileId: item.id, ...item.data() }))
-      .filter(file => file.category === category)
-      .sort((a, b) => {
-        const date = value => value?.toMillis?.() ?? Number(value || 0);
-        return date(b.createdAt) - date(a.createdAt);
-      })
-      .slice(0, safeLimit);
-  }
 
-  const directory = ref(storage, `users/${user.uid}/${category}`);
-  const files = [];
-  let pageToken = undefined;
-  do {
-    const result = await list(directory, {
-      maxResults: Math.min(100, safeLimit - files.length),
-      ...(pageToken ? { pageToken } : {})
-    });
-    for (const item of result.items) {
-      if (files.length >= safeLimit) break;
-      try {
-        const metadata = await getMetadata(item);
-        files.push({
-          id: item.name.split("_")[0],
-          fileId: null,
-          name: metadata.customMetadata?.originalName || item.name,
-          path: item.fullPath,
-          contentType: metadata.contentType || "application/octet-stream",
-          size: Number(metadata.size || 0),
-          updated: metadata.updated || null,
-          uploadedBy: metadata.customMetadata?.uploadedBy || null,
-          campaignId: null,
-          visibility: "private"
-        });
-      } catch (error) {
-        if (error?.code !== "storage/object-not-found") throw error;
-      }
-    }
-    pageToken = result.nextPageToken;
-  } while (pageToken && files.length < safeLimit);
-
-  return files.sort((a, b) =>
-    String(b.updated || "").localeCompare(String(a.updated || ""))
-  );
+  return (records || [])
+    .sort((a,b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
+    .slice(0, safeLimit)
+    .map(normalizeRecord);
 }
 
-export async function downloadLibraryFile({
-  path,
-  fileId,
-  campaignId = null,
-  user
-} = {}) {
-  requireUser(user);
-  requireReady();
-  if (campaignId) {
-    campaignId = safeId(campaignId, "Campanha");
-    fileId = safeId(fileId, "Arquivo");
-    const response = await getCampaignFileUrlCallable({ campaignId, fileId });
-    const url = response.data?.url;
-    if (typeof url !== "string" || !url.startsWith("https://")) {
-      throw new Error("O servidor não retornou um link seguro para download.");
-    }
-    const download = await fetch(url);
-    if (!download.ok) throw new Error("O link temporário expirou ou o arquivo não está disponível.");
-    return download.blob();
+export async function downloadLibraryFile({ path, fileId, user } = {}) {
+  const ownerId = requireUser(user);
+  const id = path ? parsePath(path, ownerId) : safeId(fileId, "Arquivo");
+  const record = await withStore("readonly", store => store.get(id));
+
+  if (!record || record.ownerId !== ownerId || !(record.blob instanceof Blob)) {
+    throw new Error("Arquivo não encontrado na biblioteca local desta conta.");
   }
 
-  if (typeof path !== "string" || !path.startsWith(`users/${user.uid}/`) ||
-      path.length > 1024 || path.includes("..")) {
-    throw new Error("O arquivo não pertence à sua área pessoal.");
-  }
-  return getBlob(ref(storage, path), STORAGE_LIMITS.maxFileBytes);
+  return record.blob;
 }
 
-export async function deleteLibraryFile({
-  path,
-  fileId,
-  campaignId = null,
-  user
-} = {}) {
-  requireUser(user);
-  requireReady();
-  if (campaignId) {
-    campaignId = safeId(campaignId, "Campanha");
-    fileId = safeId(fileId, "Arquivo");
-    await deleteCampaignFileCallable({ campaignId, fileId });
-    return;
+export async function deleteLibraryFile({ path, fileId, user } = {}) {
+  const ownerId = requireUser(user);
+  const id = path ? parsePath(path, ownerId) : safeId(fileId, "Arquivo");
+  const record = await withStore("readonly", store => store.get(id));
+
+  if (!record || record.ownerId !== ownerId) {
+    throw new Error("Arquivo não encontrado na biblioteca local desta conta.");
   }
-  if (typeof path !== "string" || !path.startsWith(`users/${user.uid}/`) ||
-      path.length > 1024 || path.includes("..")) {
-    throw new Error("O arquivo não pertence à sua área pessoal.");
-  }
-  await deleteObject(ref(storage, path));
+
+  await withStore("readwrite", store => store.delete(id));
+  return true;
 }
