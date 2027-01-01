@@ -17,7 +17,7 @@ test("campaign export collects campaign records, general chat and storage manife
   assert.match(ui, /readVisibleCollection\(/);
   assert.match(ui, /storageManifest/);
   assert.match(ui, /collection\(db, "campaigns", campaign\.id, "files"\)/);
-  assert.match(ui, /campaignId: campaign\.id,[\s\S]{0,100}\.\.\.item\.data\(\)/);
+  assert.match(ui, /\.\.\.item\.data\(\),[\s\S]{0,100}campaignId: campaign\.id/);
 });
 
 test("backup import validates campaign backups and restores bounded batches", () => {
