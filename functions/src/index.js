@@ -8,6 +8,7 @@ import {
   normalizeCampaignDiePreset,
   rollCampaignDiceResult
 } from "./dice-core.js";
+import { createNPCBrain } from "./npc-brain-core.js";
 import { validateCampaignFileAccess } from "./campaign-files-core.js";
 import {
   applyParticipantQuestProgress,
@@ -2019,5 +2020,63 @@ export const updateCampaignMember = onCall({
   } catch (error) {
     if (error instanceof HttpsError) throw error;
     throw new HttpsError("internal", "Não foi possível atualizar o membro.");
+  }
+});
+
+
+export const saveCampaignNPCBrain = onCall({
+  region: "us-central1",
+  maxInstances: 20
+}, async request => {
+  const actorId = request.auth?.uid;
+  if (!actorId) throw new HttpsError("unauthenticated", "Entre na sua conta.");
+  const campaignId = marketSafeId(request.data?.campaignId, "Campanha");
+  const npcId = marketSafeId(request.data?.npcId, "NPC");
+  const campaignRef = db.collection("campaigns").doc(campaignId);
+  const npcRef = db.collection("npcs").doc(npcId);
+  const brainRef = campaignRef.collection("npcBrains").doc(npcId);
+  try {
+    return await db.runTransaction(async transaction => {
+      const { campaign, role } = await getCampaignMarketMember(transaction, campaignId, actorId);
+      if (!["owner", "gm", "co_gm"].includes(role)) {
+        throw new HttpsError("permission-denied", "Somente mestres podem editar o comportamento de NPCs.");
+      }
+      const [npcSnap, existingSnap] = await Promise.all([
+        transaction.get(npcRef),
+        transaction.get(brainRef)
+      ]);
+      if (!npcSnap.exists || npcSnap.data().campaignId !== campaignId) {
+        throw new HttpsError("not-found", "NPC não encontrado nesta campanha.");
+      }
+      const npc = npcSnap.data();
+      let brain;
+      try {
+        brain = createNPCBrain({
+          ...(request.data.brain || {}),
+          npcId,
+          name: npc.name || npc.title || "NPC",
+          updatedAt: FieldValue.serverTimestamp()
+        });
+      } catch (error) {
+        throw new HttpsError("invalid-argument", error.message);
+      }
+      const record = {
+        id: npcId,
+        npcId,
+        campaignId,
+        ownerId: campaign.ownerId,
+        createdBy: existingSnap.exists ? existingSnap.data().createdBy : actorId,
+        brain,
+        createdAt: existingSnap.exists && existingSnap.data().createdAt
+          ? existingSnap.data().createdAt
+          : FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp()
+      };
+      transaction.set(brainRef, record);
+      return { npcId, name: brain.name, memories: brain.memories.length, relationships: brain.relationships.length };
+    });
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("internal", "Não foi possível salvar o comportamento do NPC.");
   }
 });
