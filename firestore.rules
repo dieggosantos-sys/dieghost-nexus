@@ -1751,22 +1751,46 @@ service cloud.firestore {
 
     match /{collection}/{document=**} {
       allow read: if collection != 'campaignInviteLookups' && collection != 'nexusCommunityReports' && collection != 'nexusCommunityLibrary' && collection != 'nexusCommunityCatalog' && collection != 'questRewardClaims' && collection != 'characters' && collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
+        && collection != 'campaignTimeline'
+        && collection != 'campaignJourneys'
+        && collection != 'campaignMaps'
+        && collection != 'campaignTokens'
+        && collection != 'campaignDice'
+        && collection != 'auctions'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canReadContentDocument(resource.data);
 
       allow create: if collection != 'campaignInviteLookups' && collection != 'nexusCommunityReports' && collection != 'nexusCommunityLibrary' && collection != 'nexusCommunityCatalog' && collection != 'questRewardClaims' && collection != 'characters' && collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
+        && collection != 'campaignTimeline'
+        && collection != 'campaignJourneys'
+        && collection != 'campaignMaps'
+        && collection != 'campaignTokens'
+        && collection != 'campaignDice'
+        && collection != 'auctions'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canCreateContentDocument(request.resource.data);
 
       allow update: if collection != 'campaignInviteLookups' && collection != 'nexusCommunityReports' && collection != 'nexusCommunityLibrary' && collection != 'nexusCommunityCatalog' && collection != 'questRewardClaims' && collection != 'characters' && collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
         && collection != 'tokens'
+        && collection != 'campaignTimeline'
+        && collection != 'campaignJourneys'
+        && collection != 'campaignMaps'
+        && collection != 'campaignTokens'
+        && collection != 'campaignDice'
+        && collection != 'auctions'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canUpdateContentDocument(resource.data, request.resource.data);
 
       allow delete: if collection != 'campaignInviteLookups' && collection != 'nexusCommunityReports' && collection != 'nexusCommunityLibrary' && collection != 'nexusCommunityCatalog' && collection != 'questRewardClaims' && collection != 'characters' && collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
+        && collection != 'campaignTimeline'
+        && collection != 'campaignJourneys'
+        && collection != 'campaignMaps'
+        && collection != 'campaignTokens'
+        && collection != 'campaignDice'
+        && collection != 'auctions'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canDeleteContentDocument(resource.data);
