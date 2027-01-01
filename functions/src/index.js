@@ -1232,6 +1232,11 @@ export const claimCampaignQuestRewards = onCall({
           rank: result.progression.rank,
           updatedAt: FieldValue.serverTimestamp()
         }, { merge: true });
+        transaction.update(characterRef, {
+          "progression.experience": result.progression.experience,
+          "progression.rank": result.progression.rank,
+          "progression.updatedAt": FieldValue.serverTimestamp()
+        });
       }
 
       transaction.update(questRef, {
