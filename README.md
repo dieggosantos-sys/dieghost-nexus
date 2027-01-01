@@ -169,6 +169,13 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 - Arquivos de campanha são armazenados em caminhos privados por remetente. O acesso de outros membros é concedido por links assinados e temporários emitidos por Cloud Functions após validar associação e visibilidade no Firestore.
 - Metadados de arquivos de campanha são protegidos por regras Firestore; somente gestores ou o remetente podem excluir.
 
+## Rolagens compartilhadas da campanha
+- Rolagens geradas com fonte criptograficamente segura no servidor.
+- Suporte a 1–100 dados, 2–500 faces e modificadores limitados.
+- Resultados, fórmula, usuário, contexto e visibilidade registrados em histórico imutável.
+- Rolagens públicas visíveis aos membros ativos; resultados secretos ficam restritos à equipe de mestres.
+- O navegador não pode criar ou alterar resultados diretamente no Firestore.
+
 ## Economia de campanha, lojas e negociações
 - Lojas com preços em várias moedas, controle de estoque, categorias e disponibilidade.
 - Barganha com limite percentual configurado pela loja e reposição automática por intervalo.
