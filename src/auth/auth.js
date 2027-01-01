@@ -3,7 +3,9 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   signOut,
-  onAuthStateChanged
+  onAuthStateChanged,
+  GoogleAuthProvider,
+  signInWithPopup
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 
 import { auth, firebaseConfigReady } from "../firebase/config.js";
@@ -34,6 +36,15 @@ export function loginUser(email, password) {
     email,
     password
   );
+}
+
+ 
+// Login com Google. O provedor também precisa estar habilitado no Firebase Console.
+export function loginWithGoogle() {
+  requireFirebaseConfiguration();
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  return signInWithPopup(auth, provider);
 }
 
 // Logout
