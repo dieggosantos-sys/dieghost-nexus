@@ -772,3 +772,119 @@ test("active campaign members can create direct threads only with another active
     }
   ));
 });
+
+
+test("published community templates are readable while drafts and private records stay hidden", async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    const adminDb = context.firestore();
+    for (const [id, visibility, status] of [
+      ["public-model", "public", "published"],
+      ["unlisted-model", "unlisted", "published"],
+      ["hidden-model", "public", "hidden"]
+    ]) {
+      await setDoc(doc(adminDb, "communityTemplates", id), {
+        ownerId: "author-1",
+        authorId: "author-1",
+        authorName: "Author",
+        title: id,
+        description: "A reusable model.",
+        category: "rules",
+        tags: ["fantasy"],
+        payload: { rules: { initiative: "1d20" } },
+        visibility,
+        status,
+        ratingAverage: 0,
+        ratingCount: 0,
+        downloads: 0,
+        createdAt: new Date(),
+        updatedAt: new Date()
+      });
+    }
+  });
+
+  const reader = dbFor("reader-1");
+  await assertSucceeds(getDoc(doc(reader, "communityTemplates", "public-model")));
+  await assertSucceeds(getDoc(doc(reader, "communityTemplates", "unlisted-model")));
+  await assertFails(getDoc(doc(reader, "communityTemplates", "hidden-model")));
+  const publicQuery = query(
+    collection(reader, "communityTemplates"),
+    where("status", "==", "published"),
+    where("visibility", "==", "public")
+  );
+  const visible = await assertSucceeds(getDocs(publicQuery));
+  assert.equal(visible.size, 1);
+});
+
+test("community creators cannot forge ratings, download counters or review documents", async () => {
+  const db = dbFor("author-1");
+  const now = serverTimestamp();
+  const templateRef = doc(db, "communityTemplates", "author-model");
+  await assertSucceeds(setDoc(templateRef, {
+    ownerId: "author-1",
+    authorId: "author-1",
+    authorName: "Author",
+    title: "My model",
+    description: "A safe reusable model.",
+    category: "rules",
+    tags: ["fantasy"],
+    payload: { rules: { initiative: "1d20" } },
+    visibility: "public",
+    status: "published",
+    ratingAverage: 0,
+    ratingCount: 0,
+    downloads: 0,
+    createdAt: now,
+    updatedAt: now
+  }));
+  await assertFails(updateDoc(templateRef, { ratingAverage: 5, ratingCount: 1 }));
+  await assertFails(updateDoc(templateRef, { downloads: 1000 }));
+  await assertFails(setDoc(
+    doc(db, "communityTemplates", "author-model", "ratings", "reviewer-1"),
+    { userId: "reviewer-1", stars: 5, comment: "Great" }
+  ));
+  await assertFails(setDoc(
+    doc(db, "communityTemplates", "author-model", "ratings", "author-1"),
+    { userId: "author-1", stars: 5, comment: "Self rating" }
+  ));
+});
+
+test("community reports are created only by the authenticated reporter and remain private", async () => {
+  const db = dbFor("reporter-1");
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), "communityTemplates", "reported-model"), {
+      ownerId: "author-1",
+      authorId: "author-1",
+      title: "Reported",
+      description: "A model.",
+      category: "other",
+      tags: [],
+      payload: { sample: true },
+      visibility: "public",
+      status: "published",
+      ratingAverage: 0,
+      ratingCount: 0,
+      downloads: 0,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    });
+  });
+  const reportRef = doc(db, "communityReports", "report-1");
+  await assertSucceeds(setDoc(reportRef, {
+    ownerId: "reporter-1",
+    reporterId: "reporter-1",
+    templateId: "reported-model",
+    reason: "This model contains inappropriate content.",
+    status: "open",
+    createdAt: serverTimestamp()
+  }));
+  await assertFails(getDoc(reportRef));
+  await assertFails(updateDoc(reportRef, { status: "closed" }));
+  await assertFails(setDoc(doc(dbFor("other-user"), "communityReports", "forged"), {
+    ownerId: "reporter-1",
+    reporterId: "reporter-1",
+    templateId: "reported-model",
+    reason: "Forged report",
+    status: "open",
+    createdAt: serverTimestamp()
+  }));
+});
