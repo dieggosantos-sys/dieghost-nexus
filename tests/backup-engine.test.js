@@ -40,6 +40,9 @@ function sourceBackup() {
       sessionEvents: [
         { id: "event-1", sessionId: "session-1", campaignId: "campaign-1", ownerId: "owner-1", title: "The gate opened" }
       ],
+      campaignMessages: [
+        { id: "message-1", campaignId: "campaign-1", senderId: "player-1", body: "We found the gate." }
+      ],
       quests: [
         { id: "quest-first", campaignId: "campaign-1", ownerId: "owner-1", title: "First", prerequisites: [] },
         { id: "quest-next", campaignId: "campaign-1", ownerId: "owner-1", title: "Next", prerequisites: ["quest-first"] }
@@ -69,7 +72,7 @@ test("campaign backup stores the supported collections and storage manifest", ()
   const backup = sourceBackup();
   assert.equal(backup.format, "dieghost-nexus-campaign-backup");
   assert.equal(backup.schemaVersion, 1);
-  assert.equal(backup.summary.recordCount, 15);
+  assert.equal(backup.summary.recordCount, 16);
   assert.equal(backup.storage.binaryFilesIncluded, false);
   assert.equal(backup.collections.characters.length, 1);
   for (const name of [
@@ -101,7 +104,7 @@ test("restore remaps campaign ownership and identities without importing members
     importedBy: "gm-2",
     idFactory: () => `new-record-${++sequence}`
   });
-  assert.equal(rows.length, 15);
+  assert.equal(rows.length, 16);
   assert.equal(rows[0].id, "new-record-1");
   assert.equal(rows[0].data.campaignId, "campaign-2");
   assert.equal(rows[0].data.ownerId, "owner-2");
@@ -137,6 +140,9 @@ test("restore remaps campaign ownership and identities without importing members
   const restoredEvent = rows.find(row => row.collection === "sessionEvents");
   assert.equal(restoredEvent.parentId, restoredSession.id);
   assert.equal(restoredEvent.data.sessionId, restoredSession.id);
+  const restoredMessage = rows.find(row => row.collection === "campaignMessages");
+  assert.equal(restoredMessage.parentId, "campaign-2");
+  assert.equal(restoredMessage.data.campaignId, "campaign-2");
   assert.equal(rows.some(row => ["members", "invitations", "participants"].includes(row.collection)), false);
 });
 
@@ -156,6 +162,14 @@ test("restore path resolver maps nested events and memories to their parent docu
       id: "event-2"
     }),
     "campaignSessions/session-2/events/event-2"
+  );
+  assert.equal(
+    getCampaignRestoreDocumentPath({
+      collection: "campaignMessages",
+      parentId: "campaign-2",
+      id: "message-2"
+    }),
+    "campaigns/campaign-2/messages/message-2"
   );
   assert.equal(
     getCampaignRestoreDocumentPath({ collection: "quests", id: "quest-2" }),
