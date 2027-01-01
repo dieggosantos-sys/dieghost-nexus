@@ -126,6 +126,7 @@ export function createCombat(data = {}) {
     id: makeId(),
     name,
     campaignId: cleanText(data.campaignId, 150),
+    visibility: cleanText(data.campaignId, 150) ? "gm" : "private",
     description: cleanText(data.description, 1500),
     status: "preparing",
     round: 0,
@@ -590,6 +591,7 @@ export async function saveCombat(userId, combat) {
     {
       ...data,
       ownerId: userId,
+      createdBy: userId,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
     }
