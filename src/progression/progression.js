@@ -131,11 +131,17 @@ export function createProgression(data = {}) {
 
     rank: data.rank || getRank(level, config),
 
-    attributes: data.attributes || {},
+    attributes: data.attributes && typeof data.attributes === "object"
+      ? { ...data.attributes } : {},
     rewards: Array.isArray(data.rewards) ? data.rewards : [],
     milestones: Array.isArray(data.milestones)
       ? data.milestones
       : [],
+    health: Math.max(0, validateNumber(data.health, 100)),
+    maxHealth: Math.max(0, validateNumber(data.maxHealth, 100)),
+    energy: Math.max(0, validateNumber(data.energy, 100)),
+    maxEnergy: Math.max(0, validateNumber(data.maxEnergy, 100)),
+    statuses: Array.isArray(data.statuses) ? [...data.statuses] : [],
 
     history: Array.isArray(data.history) ? data.history : [],
     config,
