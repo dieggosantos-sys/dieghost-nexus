@@ -169,7 +169,7 @@ export function mountAutomationUI({ container, user } = {}) {
           <button class="dn-auto-btn dn-auto-primary" type="button" data-act="new">＋ Nova automação</button>
         </header>
         <div class="dn-auto-note">
-          Os registros ficam privados na sua conta. A simulação trabalha com uma cópia local e não altera personagens, campanhas ou inventários salvos. A execução automática em campanha exige que o módulo do jogo emita o gatilho correspondente.
+          As regras ficam privadas na sua conta e o runtime é iniciado pelo dashboard. Os gatilhos integrados ao jogo incluem combate, turnos, dano, cura, condições, XP, níveis, criação de personagens e aquisição/fabricação de itens. A simulação continua local e não altera dados salvos.
         </div>
         <div id="dnAutomationEditor"></div>
         <div id="dnAutomationMessage" class="dn-auto-message" role="status" aria-live="polite"></div>
