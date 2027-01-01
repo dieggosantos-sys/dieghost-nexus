@@ -412,9 +412,11 @@ export function mountBackupUI({ container, user } = {}) {
 
   function render() {
     if (destroyed) return;
-    const options = campaigns.map(item =>
-      `<option value="${escapeHTML(item.id)}">${escapeHTML(item.name)} · ${escapeHTML(item.membershipRole)}</option>`
+    const makeOptions = selectedId => campaigns.map(item =>
+      `<option value="${escapeHTML(item.id)}" ${item.id === selectedId ? "selected" : ""}>${escapeHTML(item.name)} · ${escapeHTML(item.membershipRole)}</option>`
     ).join("");
+    const sourceOptions = makeOptions(sourceCampaignId);
+    const targetOptions = makeOptions(targetCampaignId);
     const counts = importedBackup?.summary?.collections || {};
     const populated = Object.entries(counts).filter(([, value]) => value > 0);
     container.innerHTML = `
@@ -434,7 +436,7 @@ export function mountBackupUI({ container, user } = {}) {
             <div class="dn-b-field full">
               <label for="dnBackupSource">Campanha de origem</label>
               <select id="dnBackupSource" ${campaigns.length ? "" : "disabled"}>
-                ${options}
+                ${sourceOptions}
               </select>
             </div>
           </div>
@@ -453,7 +455,7 @@ export function mountBackupUI({ container, user } = {}) {
             <div class="dn-b-field full">
               <label for="dnBackupTarget">Campanha de destino</label>
               <select id="dnBackupTarget" ${campaigns.length ? "" : "disabled"}>
-                ${options}
+                ${targetOptions}
               </select>
             </div>
           </div>
