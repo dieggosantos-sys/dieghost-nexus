@@ -1,3 +1,4 @@
+import { publishContent } from "../data/sharing.js";
 
 import {
   addDoc,
@@ -466,6 +467,12 @@ export function mountCharacters({ container, user }) {
               Editar
             </button>
 
+            <button class="dn-characters-button secondary"
+              type="button" data-action="share"
+              data-id="${escapeHTML(character.id)}">
+              Compartilhar
+            </button>
+
             <button class="dn-characters-button danger"
               type="button" data-action="delete"
               data-id="${escapeHTML(character.id)}">
@@ -620,6 +627,21 @@ export function mountCharacters({ container, user }) {
 
     if (action === "edit") {
       openForm(character);
+      return;
+    }
+
+    if (action === "share") {
+      button.disabled = true;
+      button.textContent = "Publicando...";
+      try {
+        const shareId = await publishContent(user, "character", "characters", id);
+        showMessage(`Personagem publicado na comunidade. Código: ${shareId}`);
+        button.textContent = "Publicado";
+      } catch (error) {
+        showMessage(error.message || "Não foi possível compartilhar o personagem.", true);
+        button.disabled = false;
+        button.textContent = "Compartilhar";
+      }
       return;
     }
 
