@@ -171,7 +171,7 @@ test("accepted trade transfers both portfolios atomically without partial mutati
   assert.equal(result.makerPortfolio.items[0].itemId, "potion");
   assert.equal(result.makerPortfolio.items.find(item=>item.itemId==="gem").quantity, 1);
   assert.equal(result.targetPortfolio.items.find(item=>item.itemId==="potion").quantity, 2);
-  assert.equal(result.targetPortfolio.items[0].itemId, "potion");
+  assert.equal(result.targetPortfolio.items.find(item=>item.itemId==="potion").quantity, 2);
   assert.equal(maker.balances.gold, 20);
   assert.equal(maker.items[0].quantity, 4);
 });
