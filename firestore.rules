@@ -36,6 +36,10 @@ service cloud.firestore {
       return /databases/$(database)/documents/campaigns/$(campaignId)/voiceRooms/$(roomId)/connections/$(connectionId);
     }
 
+    function npcDocumentPath(npcId) {
+      return /databases/$(database)/documents/npcs/$(npcId);
+    }
+
     function participantMirrorMatchesAfter(campaignId, userId) {
       return existsAfter(participantPath(campaignId, userId))
         && getAfter(participantPath(campaignId, userId)).data.campaignId == campaignId
@@ -227,7 +231,7 @@ service cloud.firestore {
     }
 
     match /campaigns/{campaignId} {
-      allow create: if signedIn()
+      allow create: if collection != 'npcs' && signedIn()
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.status == 'active'
         && request.resource.data.name is string
@@ -243,7 +247,7 @@ service cloud.firestore {
         && (resource.data.ownerId == request.auth.uid
           || (resource.data.visibility == 'public' && resource.data.status != 'archived'));
 
-      allow update: if isCampaignOwner(campaignId)
+      allow update: if collection != 'npcs' && isCampaignOwner(campaignId)
         && request.resource.data.ownerId == resource.data.ownerId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'name', 'genre', 'theme', 'system', 'visibility', 'description',
@@ -255,7 +259,7 @@ service cloud.firestore {
         && request.resource.data.visibility in ['private', 'public', 'invite']
         && request.resource.data.get('status', 'active') in ['active', 'archived'];
 
-      allow delete: if false;
+      allow delete: if collection != 'npcs' && false;
 
       match /members/{memberId} {
         allow get: if signedIn()
@@ -325,7 +329,7 @@ service cloud.firestore {
       }
 
       match /participants/{participantId} {
-        allow get, list: if hasActiveMembership(campaignId);
+        allow get, list: if collection != 'npcs' && hasActiveMembership(campaignId);
 
         function participantMatchesMembership() {
           return existsAfter(memberPath(campaignId, participantId))
@@ -954,6 +958,123 @@ service cloud.firestore {
       allow create: if validCampaignNetworkCreate(campaignId);
       allow update: if validCampaignNetworkUpdate(campaignId);
       allow delete: if canManageCampaignNetwork(campaignId);
+    }
+
+    match /npcs/{npcId}/memories/{memoryId} {
+      function parentExists() {
+        return exists(npcDocumentPath(npcId));
+      }
+
+      function parentData() {
+        return get(npcDocumentPath(npcId)).data;
+      }
+
+      function canReadParentNPC() {
+        return parentExists()
+          && (
+            (parentData().campaignId == null
+              && signedIn()
+              && parentData().ownerId == request.auth.uid)
+            || (
+              parentData().campaignId is string
+              && hasActiveMembership(parentData().campaignId)
+              && (
+                parentData().visibility == 'campaign'
+                || (
+                  parentData().visibility == 'gm'
+                  && campaignRole(parentData().campaignId) in ['owner', 'gm', 'co_gm']
+                )
+                || (
+                  parentData().visibility == 'private'
+                  && parentData().createdBy == request.auth.uid
+                )
+              )
+            )
+          );
+      }
+
+      function canEditParentNPC() {
+        return canReadParentNPC()
+          && (
+            parentData().campaignId == null
+            || campaignRole(parentData().campaignId) in ['owner', 'gm', 'co_gm']
+            || parentData().createdBy == request.auth.uid
+          );
+      }
+
+      function validNPCMemoryShape() {
+        return request.resource.data.npcId == npcId
+          && request.resource.data.ownerId == parentData().ownerId
+          && request.resource.data.campaignId == parentData().campaignId
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.summary is string
+          && request.resource.data.summary.size() > 0
+          && request.resource.data.summary.size() <= 500
+          && request.resource.data.category in ['event', 'conversation', 'secret', 'goal', 'relationship']
+          && request.resource.data.visibility in ['campaign', 'gm', 'private']
+          && request.resource.data.significance is int
+          && request.resource.data.significance >= 1
+          && request.resource.data.significance <= 5
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.keys().hasOnly([
+            'npcId', 'campaignId', 'ownerId', 'createdBy', 'id',
+            'summary', 'category', 'significance', 'visibility',
+            'source', 'createdAt'
+          ]);
+      }
+
+      allow get, list: if signedIn()
+        && canReadParentNPC()
+        && (
+          (resource.data.visibility == 'campaign'
+            && (parentData().campaignId == null
+              || hasActiveMembership(parentData().campaignId)))
+          || (
+            resource.data.visibility == 'gm'
+            && parentData().campaignId is string
+            && campaignRole(parentData().campaignId) in ['owner', 'gm', 'co_gm']
+          )
+          || (
+            resource.data.visibility == 'private'
+            && resource.data.createdBy == request.auth.uid
+          )
+        );
+
+      allow create: if signedIn()
+        && canEditParentNPC()
+        && validNPCMemoryShape()
+        && (
+          request.resource.data.visibility == 'campaign'
+          || (
+            request.resource.data.visibility == 'gm'
+            && parentData().campaignId is string
+            && campaignRole(parentData().campaignId) in ['owner', 'gm', 'co_gm']
+          )
+          || (
+            request.resource.data.visibility == 'private'
+            && (
+              parentData().campaignId == null
+              || parentData().createdBy == request.auth.uid
+              || campaignRole(parentData().campaignId) in ['owner', 'gm', 'co_gm']
+            )
+          )
+        );
+
+      allow update: if signedIn()
+        && canEditParentNPC()
+        && resource.data.npcId == npcId
+        && resource.data.ownerId == parentData().ownerId
+        && resource.data.campaignId == parentData().campaignId
+        && resource.data.createdBy == request.auth.uid
+        && validNPCMemoryShape();
+
+      allow delete: if signedIn()
+        && canEditParentNPC()
+        && (
+          resource.data.createdBy == request.auth.uid
+          || (parentData().campaignId is string
+            && campaignRole(parentData().campaignId) in ['owner', 'gm', 'co_gm'])
+        );
     }
 
     match /{collection}/{document=**} {
