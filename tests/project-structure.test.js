@@ -69,26 +69,32 @@ test("Dashboard navigation IDs remain unique",()=>{
  assert.equal(new Set(ids).size,ids.length,"Duplicate dashboard navigation ID found.");
 });
 
-test("Sensitive root collections are excluded from the permissive generic Firestore rule",()=>{
+test("Sensitive root collections are guarded by explicit Firestore rules",()=>{
  const rules=read("firestore.rules");
  const start=rules.indexOf("match /{collection}/{document=**}");
  const end=rules.indexOf("\n    }\n  }\n}",start);
  assert.ok(start>=0&&end>start,"Generic Firestore catch-all rule was not found.");
  const generic=rules.slice(start,end);
+ const helper=generic.match(
+  /function dedicatedCollection\(\)\s*\{\s*return collection in \[([\s\S]*?)\];/
+ );
+ assert.ok(helper,"Generic catch-all is missing the dedicated-collection guard.");
+ const excluded=new Set([...helper[1].matchAll(/'([^']+)'/g)].map(match=>match[1]));
  const protectedCollections=[
   "campaigns","campaignInviteLookups","campaignTimeline","campaignJourneys",
   "campaignMaps","campaignTokens","campaignDice","characters","questRewardClaims",
-  "auctions","nexusCommunityCatalog","nexusCommunityLibrary","nexusCommunityReports"
+  "auctions","nexusCommunityCatalog","nexusCommunityLibrary","nexusCommunityReports",
+  "shops","tradeOffers","factionNetworks","relationshipNetworks","tokens"
  ];
  for(const collectionName of protectedCollections){
   assert.ok(
-   generic.includes(`collection != '${collectionName}'`),
-   `Generic catch-all is missing the exclusion for ${collectionName}.`
+   excluded.has(collectionName),
+   `Generic catch-all is missing the dedicated-rule guard for ${collectionName}.`
   );
  }
 });
 
-
+ 
 test("Landing page inline module script parses and entry buttons open the correct auth mode",()=>{
  const html=read("index.html");
  const opening='<script type="module">';
