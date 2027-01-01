@@ -141,6 +141,33 @@ function ensureFinite(value, fallback = 0) {
   return Number.isFinite(number) ? number : fallback;
 }
 
+const AUTOMATION_EVENT_NAME = "dieghost:automation-trigger";
+
+export function emitAutomationEvent(trigger, context = {}) {
+  if (!TRIGGERS.includes(trigger)) {
+    throw new Error(`Gatilho de automação inválido: ${trigger}`);
+  }
+
+  if (!context || typeof context !== "object" || Array.isArray(context)) {
+    throw new TypeError("O contexto do evento precisa ser um objeto.");
+  }
+
+  const detail = {
+    trigger,
+    context,
+    occurredAt: Date.now()
+  };
+
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function"
+      && typeof CustomEvent === "function") {
+    window.dispatchEvent(new CustomEvent(AUTOMATION_EVENT_NAME, { detail }));
+  }
+
+  return detail;
+}
+
+export const AUTOMATION_EVENT = AUTOMATION_EVENT_NAME;
+
 function getInventoryItems(state) {
   if (Array.isArray(state.inventory)) return state.inventory;
 
