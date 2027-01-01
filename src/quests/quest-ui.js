@@ -34,6 +34,7 @@ const STATUS_LABELS = {
   completed: "Concluída",
   failed: "Falhou",
   abandoned: "Abandonada",
+  archived: "Arquivada",
   locked: "Bloqueada"
 };
 
@@ -420,7 +421,9 @@ export function mountQuestUI({ container, user } = {}) {
       ));
       if (destroyed || request !== requestToken) return;
       quests = snapshot.docs.map(item => ({ id: item.id, ...item.data() }))
-        .filter(item => item.campaignId === campaignId && item.ownerId === campaign.ownerId);
+        .filter(item => item.campaignId === campaignId
+          && item.ownerId === campaign.ownerId
+          && item.status !== "archived");
       const progressEntries = await Promise.all(quests.map(async quest => {
         const progressSnapshot = await getDoc(doc(db, "quests", quest.id, "participants", user.uid));
         return [quest.id, progressSnapshot.exists() ? progressSnapshot.data() : null];
@@ -560,11 +563,14 @@ export function mountQuestUI({ container, user } = {}) {
 
   async function removeQuest(questId) {
     if (!manager()) return;
-    if (!window.confirm("Excluir esta missão e seu histórico de progresso?")) return;
+    if (!window.confirm("Arquivar esta missão? O histórico individual de progresso será preservado.")) return;
     try {
-      await deleteDoc(doc(db, "quests", questId));
+      await updateDoc(doc(db, "quests", questId), {
+        status: "archived",
+        updatedAt: serverTimestamp()
+      });
       await loadCampaign(selectedCampaignId);
-      setMessage("Missão excluída.", "success");
+      setMessage("Missão arquivada. O histórico foi preservado.", "success");
     } catch (error) {
       setMessage(error.message || "Não foi possível excluir a missão.", "error");
     }
