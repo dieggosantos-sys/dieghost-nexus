@@ -10,6 +10,7 @@ import {
   quoteShopPurchase,
   restockShop,
   settleAuction,
+  settleTradeOffer,
   transitionTradeOffer
 } from "../src/economy/market-engine.js";
 
@@ -52,7 +53,7 @@ test("shop purchase is immutable and prevents partial stock or wallet changes", 
   const result = applyShopPurchase(original, { gold: 500 }, [
     { itemId: "sword", quantity: 2 }
   ], { buyerId: "player-1", discountBasisPoints: 500, receiptId: "receipt-1" });
-  assert.equal(result.wallet.gold, 405);
+  assert.equal(result.wallet.gold, 310);
   assert.equal(result.shop.items[0].stock, 2);
   assert.equal(original.items[0].stock, 4);
   assert.equal(result.receipt.buyerId, "player-1");
