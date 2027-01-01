@@ -2,7 +2,7 @@
 
 Plataforma modular de mesa virtual e criação de RPG, construída com JavaScript ES Modules e Firebase.
 
-## Sistemas adicionais em desenvolvimento
+## Visão geral do projeto
 
 - Dashboard reorganizado por áreas, com busca, favoritos e histórico local de módulos.
 - Espaços de trabalho com pesquisa, duplicação e importação/exportação JSON validada.
@@ -26,7 +26,7 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 
 ## Estrutura atual
 - Autenticação Firebase
-- Campanhas, personagens e novas áreas navegáveis para sessões, diário, calendário, tabelas aleatórias e encontros; planejamento e ciclo de vida de sessões, agenda, presença, anotações privadas, diário de campanha, capítulos, lore, pistas, segredos e pesquisa de conteúdo, receitas de fabricação, consumo de materiais, custos em moedas, requisitos de nível e perícias, missões com pré-requisitos, objetivos obrigatórios e opcionais, progresso e recompensas, calendários fictícios configuráveis, relógio do mundo, estações, dias e passagem de tempo, tabelas aleatórias ponderadas para encontros, loot, eventos, rumores e sorteios com ou sem reposição, preparação de encontros, equipes, iniciativa, rodadas, turnos e condições de vitória, facções, reputação, diplomacia, influência e membros de organizações, viagens, rotas, consumo de suprimentos, tempo estimado e progresso de jornadas, relações direcionais entre personagens, confiança, afeição, medo, respeito e reputação social, ambientes, clima, terreno, visibilidade, iluminação e perigos ambientais, convites, cargos e permissões granulares (motor de política local pronto para integração com regras do Firestore)
+- Campanhas, personagens e novas áreas navegáveis para sessões, diário, calendário, tabelas aleatórias e encontros; planejamento e ciclo de vida de sessões, agenda, presença, anotações privadas, diário de campanha, capítulos, lore, pistas, segredos e pesquisa de conteúdo, receitas de fabricação, consumo de materiais, custos em moedas, requisitos de nível e perícias, missões com pré-requisitos, objetivos obrigatórios e opcionais, progresso e recompensas, calendários fictícios configuráveis, relógio do mundo, estações, dias e passagem de tempo, tabelas aleatórias ponderadas para encontros, loot, eventos, rumores e sorteios com ou sem reposição, preparação de encontros, equipes, iniciativa, rodadas, turnos e condições de vitória, facções, reputação, diplomacia, influência e membros de organizações, viagens, rotas, consumo de suprimentos, tempo estimado e progresso de jornadas, relações direcionais entre personagens, confiança, afeição, medo, respeito e reputação social, ambientes, clima, terreno, visibilidade, iluminação e perigos ambientais, convites, cargos e permissões granulares (associação e permissões aplicadas e validadas pelas regras do Firestore no servidor)
 - Motor universal de dados e presets personalizados
 - Combate, progressão, efeitos, condições e status
 - Motor declarativo de regras
@@ -50,14 +50,27 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 - A tela de Tokens pode listar e criar tokens pessoais ou dentro de uma campanha, com controle de edição por cargo e criador.
 - A sincronização usa snapshots do Firestore e mantém cópia local para recuperação durante períodos sem conexão.
 - O tabuleiro integra mapas e tokens compartilhados, mas operações avançadas de edição de camadas e névoa ainda precisam ser verificadas em uma campanha Firebase real.
-- O tabuleiro inclui um gerenciador visual de camadas: criar, renomear, trocar tipo, ajustar opacidade, alternar visibilidade, excluir e reordenar camadas. As alterações são salvas no mapa.\n- O tabuleiro permite alternar a visibilidade das camadas salvas no mapa.
+- O tabuleiro inclui um gerenciador visual de camadas: criar, renomear, trocar tipo, ajustar opacidade, alternar visibilidade, excluir e reordenar camadas. As alterações são salvas no mapa.
+- O tabuleiro permite alternar a visibilidade das camadas salvas no mapa.
 - Fog of War integrado ao tabuleiro: o mestre pode ativar/desativar a névoa, pintar áreas arrastando o ponteiro, revelar ou ocultar células, aplicar pincel circular por raio, revelar todo o mapa ou ocultá-lo novamente. O estado fica salvo nos metadados do mapa no navegador.
 - As camadas de plano de fundo, terreno/grid e tokens controlam os respectivos elementos visuais do tabuleiro.
 - As alterações de visibilidade são persistidas no mapa local e restauradas ao reabrir a mesa.
 
 - Tokens também podem ser movidos pelo teclado (setas), respeitando bloqueio, grid e limites do mapa.
 
-## Fog of War\n- Motor independente em `src/virtual-table/fog-of-war.js` para visibilidade por células, com revelação manual, por raio, ocultação de áreas e revelação total.\n- Grade dimensionada pelo tamanho do mapa, validação de coordenadas, limites de células e estatísticas de exploração.\n- Estado puro e imutável, preparado para persistência local ou sincronização posterior; a interface de revelação e ocultação está integrada ao tabuleiro virtual.\n\n## Tecnologias
+## Fog of War
+- Motor independente em `src/virtual-table/fog-of-war.js` para visibilidade por células, com revelação manual, por raio, ocultação de áreas e revelação total.
+- Grade dimensionada pelo tamanho do mapa, validação de coordenadas, limites de células e estatísticas de exploração.
+- Estado puro e imutável, preparado para persistência local ou sincronização posterior; a interface de revelação e ocultação está integrada ao tabuleiro virtual.
+
+## Automações e gatilhos
+- Editor acessível pelo dashboard para criar, editar, pausar, ativar, simular e excluir automações.
+- Gatilhos declarativos, condições com operadores validados, combinação de condições, prioridade, tempo de espera e sequências de ações.
+- Regras salvas em documentos privados vinculados ao usuário autenticado.
+- Simulação executada sobre uma cópia local do contexto; testar uma regra não grava alterações em personagens, campanhas ou inventários.
+- A execução automática durante o jogo depende de cada módulo emitir o evento correspondente; a tela já permite preparar e validar as regras, mas essa ligação com todos os eventos de jogo ainda precisa ser concluída.
+
+## Tecnologias
 - HTML, CSS e JavaScript nativo (ES Modules)
 - Firebase Authentication
 - Cloud Firestore
