@@ -225,6 +225,14 @@ test("campaign uploads reject impersonation and keep GM-only uploads restricted"
     contentType: FILES.gm.contentType,
     customMetadata: uploadMetadata(FILES.gm)
   }));
+
+  // Once finalized, a campaign object can only be removed by the trusted callable.
+  await env.withSecurityRulesDisabled(async context => {
+    await updateDoc(
+      doc(context.firestore(), "campaigns", CAMPAIGN_ID, "files", FILES.gm.id),
+      { status: "ready", updatedAt: new Date() }
+    );
+  });
   await assertFails(deleteObject(gmRef));
 });
 
