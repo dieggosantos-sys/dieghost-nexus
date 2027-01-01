@@ -15,6 +15,7 @@ const STORAGE_PREFIX = "dieghost-nexus:dashboard:v2:";
 const NAVIGATION = [
   { id:"overview", label:"Visão geral", icon:"◈", description:"Resumo da sua conta", group:"Principal" },
   { id:"campaigns", label:"Campanhas", icon:"⚔", description:"Suas aventuras", group:"Principal" },
+      { id:"characterProgression", label:"Progressão de personagens", icon:"↗", description:"Experiência, ranks e histórico dos personagens", group:"Personagens" },
   { id:"characters", label:"Personagens", icon:"♙", description:"Suas fichas", group:"Principal" },
       { id:"sessions", label:"Sessões de jogo", icon:"◷", description:"Agenda, presença e diário de campanha", group:"Campanhas" },
   { id:"virtualTable", label:"Mesa virtual", icon:"▦", description:"Mapas e tokens integrados", group:"Mesa de jogo" },
@@ -93,6 +94,7 @@ const MODULES = {
   maps:{path:"../maps/maps.js",exportName:"mountMaps",options:user=>({user})},
   tokens:{path:"../tokens/tokens.js",exportName:"mountTokens",options:user=>({user})},
   systems:{path:"../modules/modules.js",exportName:"mountSystems",options:user=>({user})},
+  characterProgression:{path:"../progression/character-progression.js",exportName:"mountCharacterProgression",options:user=>({user})},
   sheets:{path:"../sheets/sheets.js",exportName:"mountSheets",options:user=>({user})},
   characterSheets:{path:"../sheets/character-sheets.js",exportName:"mountCharacterSheets",options:user=>({user})},
   attributes:{path:"../modules/modules.js",exportName:"mountAttributes",options:user=>({user})},
