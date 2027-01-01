@@ -6,11 +6,12 @@ import {
   deleteDoc,
   doc,
   onSnapshot,
-  orderBy,
   query,
   serverTimestamp,
   updateDoc,
-  where
+  where,
+  getDocs,
+  writeBatch
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import {
   addNPCMemory,
@@ -337,8 +338,7 @@ export function mountNPCs({ container, user } = {}) {
     const privateQuery = query(
       base,
       where("visibility", "==", "private"),
-      where("createdBy", "==", user.uid),
-      orderBy("createdAt", "desc")
+      where("createdBy", "==", user.uid)
     );
     memoryUnsubscribers.push(onSnapshot(privateQuery, snapshot => {
       if (destroyed || selectedNPC?.id !== npc.id) return;
@@ -394,7 +394,7 @@ export function mountNPCs({ container, user } = {}) {
         ];
     npcUnsubscribe = onSnapshot(query(reference, ...conditions), snapshot => {
       if (destroyed) return;
-      const incoming = snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
+      const incoming = snapshot.docs.map(item => ({ ...item.data(), id: item.id }));
       const others = rows.filter(item => selectedCampaignId
         ? item.campaignId !== selectedCampaignId
         : Boolean(item.campaignId));
@@ -429,12 +429,14 @@ export function mountNPCs({ container, user } = {}) {
       if (firebaseConfigReady) {
         if (selectedNPC) {
           if (!canManage(selectedNPC)) throw new Error("Você não pode editar este NPC.");
+          const { id: ignoredId, ...updateData } = base;
           await updateDoc(doc(db, "npcs", selectedNPC.id), {
-            ...base,
+            ...updateData,
             updatedAt: serverTimestamp()
           });
         } else {
-          const ref = await addDoc(collection(db, "npcs"), base);
+          const { id: ignoredId, ...createData } = base;
+          const ref = await addDoc(collection(db, "npcs"), createData);
           base.id = ref.id;
         }
       } else {
@@ -473,7 +475,8 @@ export function mountNPCs({ container, user } = {}) {
       npc: selectedNPC,
       createdBy: user.uid,
       memory: { summary, category: visibility === "gm" ? "secret" : "event", visibility },
-      canWriteSecrets: visibility === "campaign" || canManage(selectedNPC) || selectedNPC.createdBy === user.uid,
+      canWriteSecrets: visibility === "campaign" || canManage(selectedNPC) ||
+        (visibility === "private" && selectedNPC.createdBy === user.uid),
       now: serverTimestamp()
     });
     try {
@@ -536,6 +539,14 @@ export function mountNPCs({ container, user } = {}) {
       if (!canManage(npc) || !window.confirm(`Excluir o NPC "${npc.name}" e suas memórias?`)) return;
       try {
         if (firebaseConfigReady) {
+          const memoriesSnapshot = await getDocs(collection(db, "npcs", npc.id, "memories"));
+          for (let offset = 0; offset < memoriesSnapshot.docs.length; offset += 400) {
+            const batch = writeBatch(db);
+            for (const memory of memoriesSnapshot.docs.slice(offset, offset + 400)) {
+              batch.delete(memory.ref);
+            }
+            await batch.commit();
+          }
           await deleteDoc(doc(db, "npcs", npc.id));
         } else {
           rows = rows.filter(item => item.id !== npc.id);
