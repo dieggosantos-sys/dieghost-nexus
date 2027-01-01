@@ -77,6 +77,7 @@ test("shared token movement requires an unlocked token and owner, GM or its crea
  assert.equal(canMoveCampaignToken(token,{uid:"player-1",role:"player"}),true);
  assert.equal(canMoveCampaignToken(token,{uid:"player-2",role:"player"}),false);
  assert.equal(canMoveCampaignToken(token,{uid:"gm-1",role:"gm"}),true);
+ assert.equal(canMoveCampaignToken(token,{uid:"player-1",role:"spectator"}),false);
  assert.equal(canMoveCampaignToken({...token,locked:true},{uid:"gm-1",role:"gm"}),false);
  assert.deepEqual(
   moveCampaignToken(token,{x:300,y:400},{
