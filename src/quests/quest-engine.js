@@ -43,6 +43,7 @@ function normalizeObjective(input = {}) {
     progress: type === "checkbox" ? (progress >= 1 ? 1 : 0) : progress,
     required: input.required !== false,
     dependencies,
+    hidden: input.hidden === true,
     status: "locked",
     visibility: ["campaign", "gm"].includes(input.visibility) ? input.visibility : "campaign"
   };
