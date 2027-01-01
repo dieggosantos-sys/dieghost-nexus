@@ -91,7 +91,7 @@ export function createNPCRecord(input = {}) {
   const memories = allMemories;
   const secrets = cleanList(input.secrets);
   if (secrets.length) {
-    throw new Error("Segredos devem ser registrados como memórias privadas separadas do perfil do NPC.");
+    throw new Error("Segredos devem ser registrados como notas privadas em memórias separadas do perfil do NPC.");
   }
   const uniqueRelationships = new Map(relationships.map(item => [item.targetId, item]));
   return {
