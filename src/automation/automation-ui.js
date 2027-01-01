@@ -60,8 +60,7 @@ const LABELS = {
   status_removed: "Remover condição",
   item_used: "Usar item",
   item_acquired: "Obter item",
-  mission_completed: "Concluir missão",
-  quest_completed: "Concluir objetivo",
+  quest_completed: "Concluir missão",
   character_created: "Criar personagem",
   custom_event: "Evento personalizado"
 };
