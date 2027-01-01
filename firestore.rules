@@ -960,6 +960,89 @@ service cloud.firestore {
       allow delete: if canManageCampaignNetwork(campaignId);
     }
 
+    match /quests/{questId} {
+      function validQuestCreate() {
+        return signedIn()
+          && request.resource.data.campaignId is string
+          && hasActiveMembership(request.resource.data.campaignId)
+          && campaignRole(request.resource.data.campaignId) in ['owner', 'gm', 'co_gm']
+          && request.resource.data.ownerId == campaignOwnerId(request.resource.data.campaignId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 100
+          && request.resource.data.description is string
+          && request.resource.data.description.size() <= 2000
+          && request.resource.data.visibility in ['campaign', 'gm']
+          && request.resource.data.objectives is list
+          && request.resource.data.objectives.size() > 0
+          && request.resource.data.objectives.size() <= 50
+          && request.resource.data.rewards is list
+          && request.resource.data.rewards.size() <= 30
+          && request.resource.data.status == 'available'
+          && request.resource.data.rewardClaimed == false
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.keys().hasOnly([
+            'id', 'campaignId', 'ownerId', 'createdBy', 'title',
+            'description', 'giver', 'location', 'visibility',
+            'objectives', 'rewards', 'status', 'rewardClaimed',
+            'createdAt', 'updatedAt'
+          ]);
+      }
+
+      function canReadQuest() {
+        return signedIn()
+          && hasActiveMembership(resource.data.campaignId)
+          && (
+            resource.data.visibility == 'campaign'
+            || campaignRole(resource.data.campaignId) in ['owner', 'gm', 'co_gm']
+          );
+      }
+
+      function canProgressQuest() {
+        return signedIn()
+          && hasActiveMembership(resource.data.campaignId)
+          && campaignRole(resource.data.campaignId) in ['owner', 'gm', 'co_gm']
+          && request.resource.data.campaignId == resource.data.campaignId
+          && request.resource.data.ownerId == resource.data.ownerId
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.title == resource.data.title
+          && request.resource.data.description == resource.data.description
+          && request.resource.data.giver == resource.data.giver
+          && request.resource.data.location == resource.data.location
+          && request.resource.data.visibility == resource.data.visibility
+          && request.resource.data.rewards == resource.data.rewards
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.objectives is list
+          && request.resource.data.objectives.size() == resource.data.objectives.size()
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['objectives', 'status', 'rewardClaimed', 'updatedAt'])
+          && (
+            (
+              resource.data.status in ['available', 'active']
+              && request.resource.data.status in ['available', 'active', 'completed', 'failed']
+              && request.resource.data.rewardClaimed == false
+            )
+            || (
+              resource.data.status == 'completed'
+              && resource.data.rewardClaimed == false
+              && request.resource.data.status == 'completed'
+              && request.resource.data.objectives == resource.data.objectives
+              && request.resource.data.rewardClaimed == true
+            )
+          );
+      }
+
+      allow get, list: if canReadQuest();
+      allow create: if validQuestCreate();
+      allow update: if canProgressQuest();
+      allow delete: if signedIn()
+        && hasActiveMembership(resource.data.campaignId)
+        && campaignRole(resource.data.campaignId) in ['owner', 'gm', 'co_gm'];
+    }
+
     match /npcs/{npcId}/memories/{memoryId} {
       function parentExists() {
         return exists(npcDocumentPath(npcId));
@@ -1072,23 +1155,23 @@ service cloud.firestore {
     }
 
     match /{collection}/{document=**} {
-      allow read: if collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
+      allow read: if collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canReadContentDocument(resource.data);
 
-      allow create: if collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
+      allow create: if collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canCreateContentDocument(request.resource.data);
 
-      allow update: if collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
+      allow update: if collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
         && collection != 'tokens'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canUpdateContentDocument(resource.data, request.resource.data);
 
-      allow delete: if collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
+      allow delete: if collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canDeleteContentDocument(resource.data);
