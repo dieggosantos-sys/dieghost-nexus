@@ -14,6 +14,7 @@ import {
 
 import { db } from "../firebase/config.js";
 import { rollStandard } from "../dice/dice.js";
+import { emitAutomationEvent } from "../automation/automation.js";
 
 const COLLECTION = "combatSessions";
 const MAX_PARTICIPANTS = 100;
@@ -32,6 +33,26 @@ const STATUS_TYPES = [
 
 function makeId() {
   return crypto.randomUUID();
+}
+
+function emitCombatAutomation(trigger, combat, participant = null, event = {}) {
+  emitAutomationEvent(trigger, {
+    campaignId: combat.campaignId || null,
+    combatId: combat.id || null,
+    state: {
+      combat,
+      character: participant || {},
+      inventory: participant?.inventory || { items: [] }
+    },
+    participant: participant || null,
+    event: {
+      combatId: combat.id || null,
+      round: combat.round || 0,
+      participantId: participant?.id || null,
+      participantName: participant?.name || null,
+      ...event
+    }
+  });
 }
 
 function cleanText(value, max = 100) {
@@ -190,6 +211,7 @@ export function startCombat(combat) {
   combat.currentTurn = 0;
 
   addLog(combat, "O combate começou. Rodada 1.");
+  emitCombatAutomation("combat_start", combat, getCurrentParticipant(combat), { round: combat.round });
   return combat;
 }
 
@@ -219,6 +241,11 @@ export function nextTurn(combat) {
     return null;
   }
 
+  const previousParticipant = getCurrentParticipant(combat);
+  if (previousParticipant) {
+    emitCombatAutomation("turn_end", combat, previousParticipant, { round: combat.round });
+  }
+
   combat.currentTurn++;
 
   if (combat.currentTurn >= active.length) {
@@ -233,6 +260,9 @@ export function nextTurn(combat) {
   addLog(combat, `Turno de ${current?.name || "participante"}.`);
 
   checkCombatEnd(combat);
+  if (current && combat.status === "active") {
+    emitCombatAutomation("turn_start", combat, current, { round: combat.round });
+  }
   return current;
 }
 
@@ -261,6 +291,12 @@ export function applyDamage(combat, participantId, amount, options = {}) {
   }
 
   checkCombatEnd(combat);
+  emitCombatAutomation("damage_received", combat, participant, {
+    damage: finalDamage,
+    requestedDamage: damage,
+    health: participant.health,
+    defeated: participant.defeated
+  });
   return finalDamage;
 }
 
@@ -282,6 +318,12 @@ export function healParticipant(combat, participantId, amount) {
   const restored = participant.health - previous;
 
   addLog(combat, `${participant.name} recuperou ${restored} de vida.`);
+  if (restored > 0) {
+    emitCombatAutomation("healing_received", combat, participant, {
+      healing: restored,
+      health: participant.health
+    });
+  }
   return restored;
 }
 
@@ -332,6 +374,7 @@ export function applyStatus(combat, participantId, statusData) {
     combat,
     `${status.name} aplicado em ${participant.name}.`
   );
+  emitCombatAutomation("status_applied", combat, participant, { status });
 
   return status;
 }
@@ -350,6 +393,7 @@ export function removeStatus(combat, participantId, statusId) {
   }
 
   addLog(combat, `Uma condição foi removida de ${participant.name}.`);
+  emitCombatAutomation("status_removed", combat, participant, { statusId });
 }
 
 export function performAction(combat, data) {
@@ -467,6 +511,7 @@ export function checkCombatEnd(combat) {
   if (!teams[0] || !teams[1]) {
     combat.status = "finished";
     addLog(combat, "O combate foi encerrado.");
+    emitCombatAutomation("combat_end", combat, null, { reason: "allies_or_enemies_defeated" });
     return true;
   }
 
@@ -478,6 +523,7 @@ export function finishCombat(combat) {
 
   combat.status = "finished";
   addLog(combat, "Combate finalizado manualmente.");
+  emitCombatAutomation("combat_end", combat, null, { reason: "manual" });
 
   return combat;
 }
