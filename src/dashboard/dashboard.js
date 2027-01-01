@@ -76,6 +76,16 @@ const MODULES = {
     path: "../tokens/tokens.js",
     exportName: "mountTokens",
     options: user => ({ user })
+  },
+  systems: {
+    path: "../systems/systems.js",
+    exportName: "mountSystems",
+    options: user => ({ user })
+  },
+  library: {
+    path: "../library/library.js",
+    exportName: "mountLibrary",
+    options: user => ({ user })
   }
 };
 
