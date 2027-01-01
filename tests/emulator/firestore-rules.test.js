@@ -993,3 +993,69 @@ test("NPC private memories are readable only by the creator and managers cannot 
     "private-note"
   )));
 });
+
+
+test("campaign faction and relationship networks are readable by members but writable only by managers", async () => {
+  const gmDb = dbFor("gm-1");
+  const networkRef = doc(gmDb, "factionNetworks", CAMPAIGN_ID);
+  await assertSucceeds(setDoc(networkRef, {
+    campaignId: CAMPAIGN_ID,
+    ownerId: "owner-1",
+    createdBy: "gm-1",
+    visibility: "campaign",
+    payload: {
+      factions: [{ id: "guild", name: "Guild" }],
+      relations: []
+    },
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+
+  const playerDb = dbFor("player-1");
+  const playerRead = await assertSucceeds(getDoc(
+    doc(playerDb, "factionNetworks", CAMPAIGN_ID)
+  ));
+  assert.equal(playerRead.data().payload.factions[0].name, "Guild");
+  await assertFails(setDoc(doc(playerDb, "relationshipNetworks", CAMPAIGN_ID), {
+    campaignId: CAMPAIGN_ID,
+    ownerId: "owner-1",
+    createdBy: "player-1",
+    visibility: "campaign",
+    payload: { relationships: [] },
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(
+    doc(playerDb, "factionNetworks", CAMPAIGN_ID),
+    { payload: { factions: [], relations: [] }, updatedAt: serverTimestamp() }
+  ));
+
+  const current = playerRead.data();
+  await assertFails(updateDoc(
+    doc(gmDb, "factionNetworks", CAMPAIGN_ID),
+    {
+      ...current,
+      ownerId: "gm-1",
+      updatedAt: serverTimestamp()
+    }
+  ));
+});
+
+test("GM-only campaign network visibility is hidden from players", async () => {
+  const gmDb = dbFor("gm-1");
+  await assertSucceeds(setDoc(doc(gmDb, "relationshipNetworks", CAMPAIGN_ID), {
+    campaignId: CAMPAIGN_ID,
+    ownerId: "owner-1",
+    createdBy: "gm-1",
+    visibility: "gm",
+    payload: { relationships: [] },
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+  await assertSucceeds(getDoc(
+    doc(gmDb, "relationshipNetworks", CAMPAIGN_ID)
+  ));
+  await assertFails(getDoc(
+    doc(dbFor("player-1"), "relationshipNetworks", CAMPAIGN_ID)
+  ));
+});
