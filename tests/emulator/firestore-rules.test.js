@@ -1798,6 +1798,20 @@ test("campaign shops are visible by role while balances and transactions remain 
 
 test("trade offers can only be read by their two participants or campaign managers", async () => {
   await env.withSecurityRulesDisabled(async context => {
+    await setDoc(
+      doc(context.firestore(), "campaigns", CAMPAIGN_ID, "members", "player-2"),
+      membership("player-2", "player")
+    );
+    await setDoc(
+      doc(context.firestore(), "campaigns", CAMPAIGN_ID, "participants", "player-2"),
+      {
+        campaignId: CAMPAIGN_ID,
+        userId: "player-2",
+        role: "player",
+        status: "active",
+        updatedAt: 1000
+      }
+    );
     await setDoc(doc(context.firestore(), "tradeOffers", "trade-1"), {
       id: "trade-1",
       campaignId: CAMPAIGN_ID,
