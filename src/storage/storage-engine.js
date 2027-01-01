@@ -1,5 +1,5 @@
 export const STORAGE_LIMITS = Object.freeze({
-  maxFileBytes: 50 * 1024 * 1024,
+  maxFileBytes: 20 * 1024 * 1024,
   maxFilesPerListing: 300,
   maxNameLength: 120
 });
@@ -33,7 +33,7 @@ export function validateUploadFile(file) {
   if (!file || typeof file !== "object") return { valid: false, errors: ["Selecione um arquivo."] };
   if (typeof file.name !== "string" || !file.name.trim()) errors.push("Nome de arquivo inválido.");
   if (!Number.isFinite(file.size) || file.size <= 0) errors.push("O arquivo está vazio ou tem tamanho inválido.");
-  if (Number(file.size) > STORAGE_LIMITS.maxFileBytes) errors.push("O limite por arquivo é de 50 MB.");
+  if (Number(file.size) > STORAGE_LIMITS.maxFileBytes) errors.push("O limite por arquivo é de 20 MB no armazenamento local deste navegador.");
   if (!ALLOWED_UPLOAD_TYPES.includes(String(file.type || "").toLowerCase())) {
     errors.push("Formato não permitido. Use imagem, áudio, vídeo, PDF, JSON ou texto.");
   }
