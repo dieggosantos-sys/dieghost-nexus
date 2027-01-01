@@ -10,8 +10,8 @@ const firebaseConfig = {
   authDomain: "dieghost-nexus.firebaseapp.com",
   projectId: "dieghost-nexus",
   storageBucket: "dieghost-nexus.firebasestorage.app",
-  messagingSenderId: "COLOQUE_SEU_MESSAGING_SENDER_ID",
-  appId: "COLOQUE_SEU_APP_ID"
+  messagingSenderId: "1002625688015",
+  appId: "1:1002625688015:web:8d5133353131aaeb5432ba"
 };
 
 export const firebaseConfigReady = Boolean(
