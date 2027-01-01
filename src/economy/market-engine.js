@@ -157,6 +157,32 @@ export function applyShopPurchase(shop, walletInput, requestedLines, options = {
   };
 }
 
+export function applyShopPurchaseToPortfolio(shop, portfolioInput, requestedLines, options = {}) {
+  const portfolio = normalizePortfolio(portfolioInput);
+  const purchase = applyShopPurchase(
+    shop,
+    portfolio.balances,
+    requestedLines,
+    options
+  );
+  const purchasedItems = purchase.receipt.lines.map(line => ({
+    itemId: line.itemId,
+    name: line.name,
+    quantity: line.quantity
+  }));
+  const nextPortfolio = applyAssetLines(
+    { ...portfolio, balances: purchase.wallet },
+    purchasedItems,
+    {},
+    "credit"
+  );
+  return {
+    shop: purchase.shop,
+    portfolio: nextPortfolio,
+    receipt: purchase.receipt
+  };
+}
+
 export function restockShop(shop, options = {}) {
   if (!shop || !Array.isArray(shop.items)) throw new TypeError("Loja inválida.");
   const now = Number(options.now ?? Date.now());
