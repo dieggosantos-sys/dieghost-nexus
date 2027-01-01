@@ -1616,23 +1616,19 @@ export const rollCampaignDice = onCall({
   const campaignRef = db.collection("campaigns").doc(campaignId);
   const rollRef = campaignRef.collection("sharedRolls").doc();
   try {
-    const membership = await getCampaignMarketMember({
-      get: async ref => ref.get()
-    }, campaignId, userId).catch(async () => null);
-    let role = membership?.role;
-    if (!membership) {
-      const [campaignSnap, memberSnap] = await Promise.all([
-        campaignRef.get(),
-        campaignRef.collection("members").doc(userId).get()
-      ]);
-      if (!campaignSnap.exists) throw new HttpsError("not-found", "Campanha não encontrada.");
-      const campaign = campaignSnap.data();
-      if (campaign.ownerId !== userId &&
-          (!memberSnap.exists || memberSnap.data().status !== "active" || memberSnap.data().userId !== userId)) {
-        throw new HttpsError("permission-denied", "Você não é membro ativo desta campanha.");
-      }
-      role = campaign.ownerId === userId ? "owner" : memberSnap.data().role;
+    const [campaignSnap, memberSnap] = await Promise.all([
+      campaignRef.get(),
+      campaignRef.collection("members").doc(userId).get()
+    ]);
+    if (!campaignSnap.exists || campaignSnap.data().status === "archived") {
+      throw new HttpsError("not-found", "Campanha não encontrada ou arquivada.");
     }
+    const campaign = campaignSnap.data();
+    if (campaign.ownerId !== userId &&
+        (!memberSnap.exists || memberSnap.data().status !== "active" || memberSnap.data().userId !== userId)) {
+      throw new HttpsError("permission-denied", "Você não é membro ativo desta campanha.");
+    }
+    const role = campaign.ownerId === userId ? "owner" : memberSnap.data().role;
     if (visibility === "gm" && !["owner", "gm", "co_gm"].includes(role)) {
       throw new HttpsError("permission-denied", "Somente mestres podem criar rolagens secretas.");
     }
@@ -1644,7 +1640,7 @@ export const rollCampaignDice = onCall({
     const record = {
       id: rollRef.id,
       campaignId,
-      ownerId: (await campaignRef.get()).data().ownerId,
+      ownerId: campaign.ownerId,
       userId,
       userDisplayName: String(request.auth.token.name || "").slice(0, 80),
       count,
