@@ -5,7 +5,7 @@ import {
   validateQuest
 } from "./quest-engine.js";
 import { listCampaignsForUser, ensureOwnerMembership } from "../campaigns/campaign-firestore.js";
-import { app, db, firebaseConfigReady } from "../firebase/config.js";
+import { app, db, firebaseConfigReady, CLOUD_FUNCTIONS_ENABLED } from "../firebase/config.js";
 import { emitAutomationEvent } from "../automation/automation.js";
 import {
   collection,
@@ -24,11 +24,11 @@ import {
   httpsCallable
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-functions.js";
 
-const functions = getFunctions(app, "us-central1");
-const startQuestCallable = httpsCallable(functions, "startCampaignQuest");
-const updateObjectiveCallable = httpsCallable(functions, "updateQuestObjectiveProgress");
-const claimRewardsCallable = httpsCallable(functions, "claimQuestRewards");
-const updateQuestDefinitionCallable = httpsCallable(functions, "updateCampaignQuestDefinition");
+const functions = CLOUD_FUNCTIONS_ENABLED ? getFunctions(app, "us-central1") : null;
+const startQuestCallable = functions ? httpsCallable(functions, "startCampaignQuest") : null;
+const updateObjectiveCallable = functions ? httpsCallable(functions, "updateQuestObjectiveProgress") : null;
+const claimRewardsCallable = functions ? httpsCallable(functions, "claimQuestRewards") : null;
+const updateQuestDefinitionCallable = functions ? httpsCallable(functions, "updateCampaignQuestDefinition") : null;
 
 const STATUS_LABELS = {
   available: "Disponível",
@@ -514,6 +514,7 @@ export function mountQuestUI({ container, user } = {}) {
       if (!validation.valid) throw new Error(validation.errors.join(" "));
       const target = doc(db, "quests", questId);
       if (previous) {
+        if (!updateQuestDefinitionCallable) throw new Error("Editar uma missão existente exige Cloud Functions e está desativado no plano gratuito.");
         await updateQuestDefinitionCallable({
           campaignId: campaign.id,
           questId,
@@ -550,6 +551,7 @@ export function mountQuestUI({ container, user } = {}) {
 
   async function startQuest(questId) {
     if (!canParticipate(currentCampaign())) return;
+    if (!startQuestCallable) { setMessage("Iniciar missões com progresso individual exige Cloud Functions e está desativado no plano gratuito.", "error"); return; }
     try {
       const result = await startQuestCallable({
         campaignId: selectedCampaignId,
@@ -564,6 +566,7 @@ export function mountQuestUI({ container, user } = {}) {
   }
 
   async function updateObjective(questId, objectiveId, mode) {
+    if (!updateObjectiveCallable) { setMessage("Atualizar progresso individual exige Cloud Functions e está desativado no plano gratuito.", "error"); return; }
     try {
       const previousProgress = progressByQuest.get(questId) || null;
       const response = await updateObjectiveCallable({
@@ -657,6 +660,7 @@ export function mountQuestUI({ container, user } = {}) {
   }
 
   async function claimRewards(questId) {
+    if (!claimRewardsCallable) { setMessage("Resgatar recompensas com proteção contra duplicidade exige Cloud Functions e está desativado no plano gratuito.", "error"); return; }
     try {
       const response = await claimRewardsCallable({
         campaignId: selectedCampaignId,
