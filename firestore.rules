@@ -1922,6 +1922,21 @@ service cloud.firestore {
           )
         );
       allow create, update, delete: if false;
+
+      match /bids/{bidId} {
+        allow get, list: if signedIn()
+          && hasActiveMembership(
+            get(/databases/$(database)/documents/auctions/$(auctionId)).data.campaignId
+          )
+          && (
+            get(/databases/$(database)/documents/auctions/$(auctionId)).data.visibility
+              in ['campaign', 'public']
+            || campaignRole(
+              get(/databases/$(database)/documents/auctions/$(auctionId)).data.campaignId
+            ) in ['owner', 'gm', 'co_gm']
+          );
+        allow create, update, delete: if false;
+      }
     }
 
     match /campaignTimeline/{entryId} {
