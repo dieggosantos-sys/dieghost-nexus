@@ -40,3 +40,10 @@ test("quest definition changes preserve active participant progression", () => {
   assert.match(functions, /questDefinitionChangesProgression/);
   assert.match(functions, /participantes\. Objetivos, pré-requisitos e recompensas não podem ser alterados/);
 });
+
+test("quest completion emits one automation trigger only when a quest becomes completed", () => {
+  assert.match(ui, /emitAutomationEvent\("quest_completed"/);
+  assert.match(ui, /result\.status === "completed"/);
+  assert.match(ui, /previousProgress\?\.status !== "completed"/);
+  assert.match(ui, /questProgress:\s*\{ \.\.\.result \}/);
+});
