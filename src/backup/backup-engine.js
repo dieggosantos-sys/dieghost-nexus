@@ -203,14 +203,22 @@ export function prepareCampaignRestore(backup, {
   const newIds = new Map();
   const sourceCollections = backup.collections || {};
 
+  // Allocate every top-level ID before rewriting cross-references.
+  for (const collectionName of BACKUP_COLLECTIONS.filter(name => !NESTED_BACKUP_COLLECTIONS[name])) {
+    for (const source of sourceCollections[collectionName] || []) {
+      const sourceId = safeId(source.id, "ID original");
+      newIds.set(`${collectionName}:${sourceId}`, safeId(idFactory(), "Novo registro"));
+    }
+  }
+
   // Restore parent documents first so nested events and memories can be linked
   // to their newly generated parent IDs without overwriting existing records.
   for (const collectionName of BACKUP_COLLECTIONS.filter(name => !NESTED_BACKUP_COLLECTIONS[name])) {
     for (const source of sourceCollections[collectionName] || []) {
       const data = sanitizeBackupValue(source);
       const sourceId = safeId(data.id, "ID original");
-      const newId = safeId(idFactory(), "Novo registro");
-      newIds.set(`${collectionName}:${sourceId}`, newId);
+      const newId = newIds.get(`${collectionName}:${sourceId}`);
+      if (!newId) throw new Error("Não foi possível gerar o novo identificador do registro.");
       delete data.id;
       delete data.ownerId;
       data.campaignId = targetCampaignId;
