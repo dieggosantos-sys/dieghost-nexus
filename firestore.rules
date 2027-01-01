@@ -1059,6 +1059,33 @@ service cloud.firestore {
       }
     }
 
+    match /characters/{characterId}/progression/{progressionId} {
+      function parentCharacter() {
+        return get(/databases/$(database)/documents/characters/$(characterId)).data;
+      }
+
+      allow get, list: if signedIn()
+        && (
+          parentCharacter().ownerId == request.auth.uid
+          || (
+            parentCharacter().campaignId is string
+            && hasActiveMembership(parentCharacter().campaignId)
+            && campaignRole(parentCharacter().campaignId) in ['owner', 'gm', 'co_gm']
+          )
+        );
+      allow create, update, delete: if false;
+    }
+
+    match /questRewardClaims/{claimId} {
+      allow get, list: if signedIn()
+        && hasActiveMembership(resource.data.campaignId)
+        && (
+          resource.data.userId == request.auth.uid
+          || campaignRole(resource.data.campaignId) in ['owner', 'gm', 'co_gm']
+        );
+      allow create, update, delete: if false;
+    }
+
     match /quests/{questId} {
       allow get, list: if canReadCampaignQuest(resource.data);
 
@@ -1607,23 +1634,23 @@ service cloud.firestore {
     }
 
     match /{collection}/{document=**} {
-      allow read: if collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
+      allow read: if collection != 'questRewardClaims' && collection != 'characters' && collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canReadContentDocument(resource.data);
 
-      allow create: if collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
+      allow create: if collection != 'questRewardClaims' && collection != 'characters' && collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canCreateContentDocument(request.resource.data);
 
-      allow update: if collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
+      allow update: if collection != 'questRewardClaims' && collection != 'characters' && collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
         && collection != 'tokens'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canUpdateContentDocument(resource.data, request.resource.data);
 
-      allow delete: if collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
+      allow delete: if collection != 'questRewardClaims' && collection != 'characters' && collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canDeleteContentDocument(resource.data);
