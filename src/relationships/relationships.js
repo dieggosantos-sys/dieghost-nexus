@@ -18,6 +18,8 @@ export function createRelationship(data = {}) {
     id: clean(data.id, 160) || makeId("relationship"),
     fromId: clean(data.fromId, 160),
     toId: clean(data.toId, 160),
+    fromName: clean(data.fromName, 120),
+    toName: clean(data.toName, 120),
     type: clean(data.type, 60) || "personal",
     trust: clamp(finite(data.trust, 0), -100, 100),
     affection: clamp(finite(data.affection, 0), -100, 100),
