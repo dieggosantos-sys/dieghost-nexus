@@ -1,3 +1,5 @@
+import { listRecords, saveRecord, deleteRecord } from "../data/store.js";
+
 
 /**
  * DieGhost Nexus
@@ -903,6 +905,8 @@ export function mountTokens({ container, user = null, map = null }) {
   const collection = createTokenCollection();
 
   let selectedTokenId = null;
+  let hydrating = true;
+  let destroyed = false;
 
   const escapeHTML = value =>
     String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -944,6 +948,63 @@ export function mountTokens({ container, user = null, map = null }) {
     $("#tokens-message").style.color = error
       ? "#ff7777"
       : "#8ee6b0";
+  }
+
+  const originalCreate = collection.create.bind(collection);
+  const originalUpdate = collection.update.bind(collection);
+  const originalDelete = collection.delete.bind(collection);
+
+  collection.create = data => {
+    const token = originalCreate(data);
+    if (!hydrating && user?.uid) {
+      saveRecord(user, "tokens", token.id, token).catch(error =>
+        notify(error.message || "Falha ao salvar token.", true)
+      );
+    }
+    return token;
+  };
+
+  collection.update = (id, changes) => {
+    const token = originalUpdate(id, changes);
+    if (!hydrating && user?.uid) {
+      saveRecord(user, "tokens", id, token).catch(error =>
+        notify(error.message || "Falha ao atualizar token.", true)
+      );
+    }
+    return token;
+  };
+
+  collection.delete = id => {
+    const removed = originalDelete(id);
+    if (removed && !hydrating && user?.uid) {
+      deleteRecord(user, "tokens", id).catch(error =>
+        notify(error.message || "Falha ao excluir token.", true)
+      );
+    }
+    return removed;
+  };
+
+  async function hydrateTokens() {
+    if (!user?.uid) {
+      hydrating = false;
+      render();
+      return;
+    }
+    try {
+      const saved = await listRecords(user, "tokens");
+      if (destroyed) return;
+      saved.forEach(record => originalCreate({
+        ...record,
+        ownerId: user.uid
+      }));
+      hydrating = false;
+      render();
+      notify(saved.length ? "Seus tokens foram carregados." : "Crie seu primeiro token.");
+    } catch (error) {
+      hydrating = false;
+      notify(error.message || "Não foi possível carregar seus tokens.", true);
+      render();
+    }
   }
 
   function renderList() {
@@ -1329,7 +1390,7 @@ export function mountTokens({ container, user = null, map = null }) {
     event.target.value = "";
   });
 
-  render();
+  hydrateTokens();
 
   return {
     getTokens: () => collection.getAll({
@@ -1387,6 +1448,7 @@ export function mountTokens({ container, user = null, map = null }) {
     },
 
     destroy() {
+      destroyed = true;
       container.innerHTML = "";
     }
   };
