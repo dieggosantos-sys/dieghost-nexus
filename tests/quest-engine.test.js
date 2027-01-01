@@ -4,6 +4,7 @@ import {
   claimQuestRewards,
   createQuest,
   failQuest,
+  getVisibleObjectives,
   updateQuestObjective
 } from "../src/quests/quest-engine.js";
 
