@@ -211,3 +211,10 @@ export function claimQuestRewards(quest, options = {}) {
     rewards: quest.rewards.map(reward => ({ ...reward }))
   };
 }
+
+export function getVisibleObjectives(quest, viewer = {}) {
+  const isManager = ["owner", "gm", "co_gm"].includes(viewer.role);
+  return (quest?.objectives || []).filter(objective =>
+    !objective.hidden || isManager
+  );
+}
