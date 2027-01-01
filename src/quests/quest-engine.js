@@ -131,17 +131,13 @@ export function createQuest(input = {}) {
       description: text(reward.description, 300)
     };
     if (type === "currency") {
-      const currency = text(reward.currency || reward.currencyId || "gold", 40);
-      if (!currency || /[/.#?\\[\\]]/.test(currency)) {
-        throw new TypeError("Moeda da recompensa inválida.");
-      }
+      const currencySource = reward.currency || reward.currencyId || "gold";
+      const currency = id(currencySource, "Moeda da recompensa");
+      if (currency.length > 40) throw new RangeError("Nome da moeda excede 40 caracteres.");
       normalized.currency = currency;
     }
     if (type === "item") {
-      const itemId = text(reward.itemId || reward.name, 128);
-      if (!itemId || /[/.#?\\[\\]]/.test(itemId)) {
-        throw new TypeError("Identificador do item da recompensa inválido.");
-      }
+      const itemId = id(reward.itemId || reward.name, "Identificador do item da recompensa");
       normalized.itemId = itemId;
     }
     if (type === "rank") {
