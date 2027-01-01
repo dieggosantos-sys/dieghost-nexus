@@ -1,0 +1,13 @@
+{
+  "name": "dieghost-nexus",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "check": "node --check src/dashboard/dashboard.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
