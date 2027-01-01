@@ -678,6 +678,16 @@ service cloud.firestore {
         }
       }
 
+      match /rewardClaims/{claimId} {
+        allow get, list: if hasActiveMembership(campaignId)
+          && (
+            resource.data.userId == request.auth.uid
+            || campaignRole(campaignId) in ['owner', 'gm', 'co_gm']
+          );
+        // Claims are created only by the transactional claimQuestRewards callable.
+        allow create, update, delete: if false;
+      }
+
       match /invitations/{invitationId} {
         allow get, list: if canManageMembers(campaignId)
           && resource.data.campaignId == campaignId
@@ -896,6 +906,94 @@ service cloud.firestore {
           'ownerId', 'reporterId', 'templateId', 'reason', 'status', 'createdAt'
         ]);
       allow get, list, update, delete: if false;
+    }
+
+    function canReadCampaignQuest(data) {
+      return hasActiveMembership(data.campaignId)
+        && (
+          data.visibility == 'campaign'
+          || campaignRole(data.campaignId) in ['owner', 'gm', 'co_gm']
+        );
+    }
+
+    function canManageCampaignQuest(data) {
+      return hasActiveMembership(data.campaignId)
+        && campaignRole(data.campaignId) in ['owner', 'gm', 'co_gm']
+        && data.ownerId == campaignOwnerId(data.campaignId);
+    }
+
+    match /quests/{questId} {
+      allow get, list: if canReadCampaignQuest(resource.data);
+
+      allow create: if signedIn()
+        && hasActiveMembership(request.resource.data.campaignId)
+        && campaignRole(request.resource.data.campaignId) in ['owner', 'gm', 'co_gm']
+        && request.resource.data.ownerId == campaignOwnerId(request.resource.data.campaignId)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.id == questId
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 100
+        && request.resource.data.visibility in ['campaign', 'gm']
+        && request.resource.data.objectives is list
+        && request.resource.data.objectives.size() >= 1
+        && request.resource.data.objectives.size() <= 50
+        && request.resource.data.rewards is list
+        && request.resource.data.rewards.size() <= 30
+        && request.resource.data.prerequisites is list
+        && request.resource.data.prerequisites.size() <= 50
+        && request.resource.data.status == 'available'
+        && request.resource.data.keys().hasOnly([
+          'id', 'campaignId', 'ownerId', 'createdBy', 'title', 'description',
+          'giver', 'location', 'category', 'visibility', 'prerequisites',
+          'objectives', 'rewards', 'status', 'rewardClaimed',
+          'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if canManageCampaignQuest(resource.data)
+        && request.resource.data.campaignId == resource.data.campaignId
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.visibility in ['campaign', 'gm']
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 100
+        && request.resource.data.objectives is list
+        && request.resource.data.objectives.size() >= 1
+        && request.resource.data.objectives.size() <= 50
+        && request.resource.data.rewards is list
+        && request.resource.data.rewards.size() <= 30
+        && request.resource.data.prerequisites is list
+        && request.resource.data.prerequisites.size() <= 50
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'title', 'description', 'giver', 'location', 'category',
+          'visibility', 'prerequisites', 'objectives', 'rewards', 'updatedAt'
+        ]);
+
+      allow delete: if canManageCampaignQuest(resource.data);
+
+      match /participants/{participantId} {
+        allow get: if hasActiveMembership(
+            get(/databases/$(database)/documents/quests/$(questId)).data.campaignId
+          )
+          && (
+            participantId == request.auth.uid
+            || campaignRole(
+              get(/databases/$(database)/documents/quests/$(questId)).data.campaignId
+            ) in ['owner', 'gm', 'co_gm']
+          );
+
+        allow list: if hasActiveMembership(
+            get(/databases/$(database)/documents/quests/$(questId)).data.campaignId
+          )
+          && campaignRole(
+            get(/databases/$(database)/documents/quests/$(questId)).data.campaignId
+          ) in ['owner', 'gm', 'co_gm'];
+
+        // All progress transitions are performed by authenticated Cloud Functions.
+        allow create, update, delete: if false;
+      }
     }
 
     function canManageCampaignNetwork(campaignId) {
