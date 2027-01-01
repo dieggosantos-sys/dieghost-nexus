@@ -653,7 +653,9 @@ test("campaign file metadata is limited by membership and visibility", async () 
           name: "public.pdf",
           contentType: "application/pdf",
           size: 1024,
-          createdAt: new Date()
+          status: "ready",
+          createdAt: new Date(),
+          updatedAt: new Date()
         }
       },
       {
@@ -679,7 +681,8 @@ test("campaign file metadata is limited by membership and visibility", async () 
   await assertFails(getDoc(doc(playerDb, "campaigns", CAMPAIGN_ID, "files", "gm-file")));
   const playerQuery = query(
     collection(playerDb, "campaigns", CAMPAIGN_ID, "files"),
-    where("visibility", "in", ["campaign"])
+    where("visibility", "in", ["campaign"]),
+    where("status", "==", "ready")
   );
   const playerFiles = await assertSucceeds(getDocs(playerQuery));
   assert.equal(playerFiles.size, 1);
@@ -687,7 +690,8 @@ test("campaign file metadata is limited by membership and visibility", async () 
   const gmDb = dbFor("gm-1");
   const gmQuery = query(
     collection(gmDb, "campaigns", CAMPAIGN_ID, "files"),
-    where("visibility", "in", ["campaign", "gm"])
+    where("visibility", "in", ["campaign", "gm"]),
+    where("status", "==", "ready")
   );
   const gmFiles = await assertSucceeds(getDocs(gmQuery));
   assert.equal(gmFiles.size, 2);
@@ -706,11 +710,17 @@ test("campaign members can create only their own file metadata and cannot rewrit
     name: "player.pdf",
     contentType: "application/pdf",
     size: 1024,
-    createdAt: serverTimestamp()
+    status: "uploading",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
   };
   const fileRef = doc(db, "campaigns", CAMPAIGN_ID, "files", "player-file");
   await assertSucceeds(setDoc(fileRef, validMetadata));
   await assertFails(updateDoc(fileRef, { name: "changed.pdf" }));
+  await assertSucceeds(updateDoc(fileRef, {
+    status: "ready",
+    updatedAt: serverTimestamp()
+  }));
   await assertFails(deleteObjectForFileTest(fileRef));
 });
 
