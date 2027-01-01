@@ -1855,3 +1855,60 @@ test("auction listings and bids are readable by campaign members but server-mana
     amount: 999999
   }));
 });
+
+
+test("campaign timeline separates public events from GM-only secrets", async () => {
+  const gmDb = dbFor("gm-1");
+  const playerDb = dbFor("player-1");
+  const publicEntry = {
+    id: "timeline-public",
+    campaignId: CAMPAIGN_ID,
+    ownerId: "owner-1",
+    createdBy: "gm-1",
+    type: "discovery",
+    title: "The hidden gate",
+    summary: "The group found a hidden gate.",
+    chapter: "Prologue",
+    location: "Old ruins",
+    worldTime: "Year 12, Day 4",
+    realTime: null,
+    sequence: 10,
+    visibility: "campaign",
+    tags: ["mystery"],
+    participants: ["player-1"],
+    sessionId: null,
+    questId: null,
+    pinned: false,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  };
+  const publicRef = doc(gmDb, "campaignTimeline", "timeline-public");
+  await assertSucceeds(setDoc(publicRef, publicEntry));
+  await assertSucceeds(getDoc(doc(playerDb, "campaignTimeline", "timeline-public")));
+
+  const secretRef = doc(gmDb, "campaignTimeline", "timeline-secret");
+  await assertSucceeds(setDoc(secretRef, {
+    ...publicEntry,
+    id: "timeline-secret",
+    type: "secret",
+    title: "The patron's true identity",
+    summary: "The patron is the exiled heir.",
+    visibility: "gm"
+  }));
+  await assertFails(getDoc(doc(playerDb, "campaignTimeline", "timeline-secret")));
+  await assertSucceeds(getDoc(secretRef));
+
+  await assertFails(setDoc(doc(playerDb, "campaignTimeline", "player-forged"), {
+    ...publicEntry,
+    id: "player-forged",
+    createdBy: "player-1"
+  }));
+  await assertSucceeds(updateDoc(publicRef, {
+    pinned: true,
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(doc(playerDb, "campaignTimeline", "timeline-public"), {
+    pinned: false,
+    updatedAt: serverTimestamp()
+  }));
+});
