@@ -69,7 +69,7 @@ test("NPC secrets cannot be stored on the shared profile document", () => {
       name: "Secret Keeper",
       visibility,
       secrets: ["The patron is a traitor."]
-    }), /memórias privadas separadas/);
+    }), /notas privadas em memórias separadas/);
   }
   const record = createNPCRecord({
     ownerId: "owner-1",
