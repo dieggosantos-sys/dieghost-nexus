@@ -32,9 +32,13 @@ test("campaign network sanitizer enforces depth, size and entry limits", () => {
     deep = { child: deep };
   }
   assert.throws(() => sanitizeCampaignNetworkPayload(deep), /profundo/);
-  assert.throws(() => sanitizeCampaignNetworkPayload({
-    text: "x".repeat(CAMPAIGN_NETWORK_LIMITS.maxBytes)
-  }), /900 KB/);
+  const oversized = Object.fromEntries(
+    Array.from({ length: 19 }, (_, index) => [
+      `field_${index}`,
+      "x".repeat(CAMPAIGN_NETWORK_LIMITS.maxString)
+    ])
+  );
+  assert.throws(() => sanitizeCampaignNetworkPayload(oversized), /900 KB/);
   const many = Array.from({ length: CAMPAIGN_NETWORK_LIMITS.maxEntries + 1 }, () => 1);
   assert.throws(() => sanitizeCampaignNetworkPayload({ values: many }), /entradas demais/);
 });
