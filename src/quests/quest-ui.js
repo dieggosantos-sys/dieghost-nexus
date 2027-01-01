@@ -620,7 +620,8 @@ export function mountQuestUI({ container, user } = {}) {
           const changed = detail.context.state.character;
           const persistedFields = [
             "level", "xp", "totalXP", "rank", "attributes",
-            "rewards", "milestones", "history", "config"
+            "rewards", "milestones", "health", "maxHealth",
+            "energy", "maxEnergy", "statuses", "history", "config"
           ];
           const payload = Object.fromEntries(
             persistedFields
