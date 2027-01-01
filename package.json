@@ -8,7 +8,8 @@
     "check": "npm run check:js && npm run test",
     "check:js": "find src tests functions/src -type f -name '*.js' -print0 | xargs -0 -n1 node --check",
     "test": "node --test tests/*.test.js",
-    "test:rules": "npx firebase-tools emulators:exec --only firestore,storage --project demo-dieghost-nexus \"node --test --test-concurrency=1 tests/emulator/*.test.js\""
+    "test:rules": "npx firebase-tools emulators:exec --only firestore,storage --project demo-dieghost-nexus \"node --test --test-concurrency=1 tests/emulator/*.test.js\"",
+    "firebase:deploy": "npx firebase-tools deploy --project dieghost-nexus --only firestore,storage,functions"
   },
   "engines": {
     "node": ">=20"
