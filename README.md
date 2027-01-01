@@ -139,6 +139,16 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 - Arquivos de campanha são armazenados em caminhos privados por remetente. O acesso de outros membros é concedido por links assinados e temporários emitidos por Cloud Functions após validar associação e visibilidade no Firestore.
 - Metadados de arquivos de campanha são protegidos por regras Firestore; somente gestores ou o remetente podem excluir.
 
+## Economia de campanha, lojas e negociações
+- Lojas com preços em várias moedas, controle de estoque, categorias e disponibilidade.
+- Barganha com limite percentual configurado pela loja e reposição automática por intervalo.
+- Carteiras por jogador com saldos e itens separados por campanha.
+- Compras executadas por Cloud Functions em transação: conferência de estoque, débito e entrega do item ocorrem juntos.
+- Ajustes de moeda realizados pela equipe geram um registro imutável no livro-razão.
+- Trocas entre jogadores com itens e moedas dos dois lados, aceitação transacional, validade e cancelamento.
+- Leilões com reserva do item anunciado, reserva do saldo do lance, liberação de lances superados e liquidação transacional.
+- O navegador não pode escrever diretamente nos saldos, no histórico financeiro, nas ofertas ou nos resultados dos leilões.
+
 ## Backup e restauração de campanhas
 - Exportação de dados estruturados em JSON com manifesto separado dos arquivos do Storage.
 - Validação de formato, versão, IDs, limites de tamanho, profundidade, chaves inseguras e escopo de campanha.
