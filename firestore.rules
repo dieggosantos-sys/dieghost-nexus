@@ -1534,8 +1534,6 @@ service cloud.firestore {
         return request.resource.data.id == entryId
           && request.resource.data.campaignId is string
           && request.resource.data.ownerId == campaignOwnerId(request.resource.data.campaignId)
-          && request.resource.data.createdBy == request.auth.uid
-          && request.resource.data.authorId == request.auth.uid
           && request.resource.data.title is string
           && request.resource.data.title.size() > 0
           && request.resource.data.title.size() <= 180
@@ -1562,6 +1560,8 @@ service cloud.firestore {
 
       allow create: if signedIn()
         && hasActiveMembership(request.resource.data.campaignId)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.authorId == request.auth.uid
         && validJournalEntryShape()
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time
