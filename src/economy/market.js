@@ -93,6 +93,22 @@ export function mountMarket({container,user}={}){
    <div class="dn-market-row"><div><h3>Mercadores e lojas</h3><p class="dn-market-muted">Os estoques e preços são gerenciados pela equipe da campanha.</p></div><span id="dnMarketShopCount" class="dn-market-muted">0 lojas</span></div>
    <div id="dnMarketShops" class="dn-market-grid"><div class="dn-market-empty">Carregando lojas...</div></div>
   </section>
+  <section class="dn-market-panel">
+   <h3>Leilões da campanha</h3>
+   <div id="dnMarketAuctions" class="dn-market-grid"><div class="dn-market-empty">Carregando leilões...</div></div>
+   <div style="border-top:1px solid #ffffff16;margin-top:14px;padding-top:13px">
+    <h4 style="font-size:12px;margin:0 0 9px">Anunciar um item</h4>
+    <div class="dn-market-form">
+     <label>Item<select id="marketAuctionItem"><option value="">Sua carteira está vazia</option></select></label>
+     <label>Quantidade<input id="marketAuctionQuantity" type="number" min="1" step="1" value="1"></label>
+     <label>Moeda<input id="marketAuctionCurrency" maxlength="40" value="gold"></label>
+     <label>Lance inicial<input id="marketAuctionStart" type="number" min="1" step="1" value="10"></label>
+     <label>Incremento mínimo<input id="marketAuctionIncrement" type="number" min="1" step="1" value="1"></label>
+     <label>Duração (horas)<input id="marketAuctionHours" type="number" min="1" max="720" value="24"></label>
+    </div>
+    <button id="marketAuctionCreate" class="primary" type="button" style="margin-top:10px">Anunciar item em leilão</button>
+   </div>
+  </section>
   <section class="dn-market-panel" id="dnMarketShopForm">
    <h3>Criar loja</h3>
    <div class="dn-market-form">
@@ -147,7 +163,7 @@ export function mountMarket({container,user}={}){
   $("#marketTradeMessage").className=`dn-market-msg ${type}`;
  }
  function stopListeners(){for(const stop of listeners)stop?.();listeners=[];}
- function setBusy(value){busy=value;for(const selector of ["#marketShopCreate","#marketWalletAdjust","#marketTradeCreate"])$(selector).disabled=value;}
+ function setBusy(value){busy=value;for(const selector of ["#marketShopCreate","#marketWalletAdjust","#marketTradeCreate","#marketAuctionCreate"])$(selector).disabled=value;}
  function renderWallet(){
   const currencies=Object.entries(wallet.balances||{});
   const items=Array.isArray(wallet.items)?wallet.items:[];
@@ -158,6 +174,9 @@ export function mountMarket({container,user}={}){
   $("#dnMarketWallet").innerHTML=data.length?data.map(item=>`
    <div class="dn-market-wallet-item"><strong>${Number(item.value).toLocaleString()}</strong><small>${escapeHTML(item.kind)} · ${escapeHTML(item.name)}</small></div>
   `).join(""):'<div class="dn-market-empty">Sua carteira está vazia. Peça ao mestre para registrar suas moedas iniciais.</div>';
+  $("#marketAuctionItem").innerHTML=items.length
+   ?items.map(item=>`<option value="${escapeHTML(item.itemId)}">${escapeHTML(item.name||item.itemId)} · ${Number(item.quantity)}</option>`).join("")
+   :'<option value="">Sua carteira está vazia</option>';
  }
  function renderShops(){
   $("#dnMarketShopCount").textContent=`${shops.length} loja(s)`;
@@ -180,6 +199,28 @@ export function mountMarket({container,user}={}){
    </article>
   `).join(""):'<div class="dn-market-empty">Nenhuma loja disponível nesta campanha.</div>';
  }
+ function renderAuctions(){
+  const now=Date.now();
+  $("#dnMarketAuctions").innerHTML=auctions.length?auctions.map(auction=>{
+   const ended=auction.status==="open"&&Number(auction.endsAt)<=now;
+   const time=Number(auction.endsAt);
+   return `
+    <article class="dn-market-card">
+     <div class="dn-market-badges"><span class="dn-market-badge">${escapeHTML(auction.status)}</span><span class="dn-market-badge">${escapeHTML(auction.currency)}</span></div>
+     <h4>${escapeHTML(auction.itemName)} · ${Number(auction.quantity)}</h4>
+     <p class="dn-market-muted">Vendedor: ${escapeHTML(auction.sellerId)}</p>
+     <p class="dn-market-muted">Maior lance: ${Number(auction.highestBidderId?auction.highestBid:auction.startPrice)} ${escapeHTML(auction.currency)} · ${Number(auction.bidsCount)} lance(s)</p>
+     <p class="dn-market-muted">${Number.isFinite(time)?new Date(time).toLocaleString():"Prazo não definido"} · ${auction.highestBidderId?"Líder: "+escapeHTML(auction.highestBidderId):"Sem lances"}</p>
+     <div class="dn-market-actions">
+      ${auction.status==="open"&&!ended&&auction.sellerId!==user.uid
+       ?'<button data-auction-action="bid" data-id="'+escapeHTML(auction.id)+'">Dar lance</button>':""}
+      ${ended?'<button class="primary" data-auction-action="settle" data-id="'+escapeHTML(auction.id)+'">Liquidar leilão</button>':""}
+      ${auction.status==="sold"?'<span class="dn-market-badge">Vendido por '+Number(auction.finalPrice)+' '+escapeHTML(auction.currency)+'</span>':""}
+      ${auction.status==="unsold"?'<span class="dn-market-badge">Sem lances · item devolvido</span>':""}
+     </div>
+    </article>`;
+  }).join(""):'<div class="dn-market-empty">Nenhum leilão cadastrado nesta campanha.</div>';
+ }
  function renderTrades(){
   $("#dnMarketTrades").innerHTML=offers.length?offers.map(offer=>{
    const incoming=offer.targetId===user.uid;
@@ -199,7 +240,7 @@ export function mountMarket({container,user}={}){
   }).join(""):'<div class="dn-market-empty">Você ainda não possui ofertas de troca.</div>';
  }
  function subscribe(){
-  stopListeners();shops=[];offers=[];wallet={balances:{},items:[]};
+  stopListeners();shops=[];offers=[];auctions=[];wallet={balances:{},items:[]};
   if(!firebaseConfigReady||!campaign){renderWallet();renderShops();renderTrades();return;}
   const allowed=manager(campaign)?["campaign","gm"]:["campaign"];
   listeners.push(onSnapshot(query(
@@ -223,7 +264,15 @@ export function mountMarket({container,user}={}){
   $("#dnMarketStatus").textContent=`Campanha: ${campaign.name} · ${campaign.membershipRole}`;
   $("#dnMarketShopForm").hidden=!manager(campaign);
   $("#dnMarketWalletAdmin").hidden=!manager(campaign);
-  renderWallet();renderShops();renderTrades();
+  listeners.push(onSnapshot(query(
+   collection(db,"auctions"),
+   where("campaignId","==",campaign.id),
+   where("visibility","==","campaign")
+  ),snapshot=>{
+   if(destroyed)return;auctions=snapshot.docs.map(item=>({...item.data(),id:item.id}));
+   auctions.sort((a,b)=>Number(a.endsAt)-Number(b.endsAt));renderAuctions();
+  },error=>notify(error.message||"Falha ao carregar leilões.","error")));
+  renderWallet();renderShops();renderTrades();renderAuctions();
  }
  function mergeOffers(incoming){
   if(destroyed)return;
@@ -332,6 +381,50 @@ export function mountMarket({container,user}={}){
   }catch(error){tradeMessage(error.message||"Não foi possível enviar a oferta.","error");}
   finally{setBusy(false);}
  }
+ async function createAuctionAction(){
+  if(busy||!createAuctionCall||!campaign)return;
+  setBusy(true);
+  try{
+   const hours=Number($("#marketAuctionHours").value);
+   const quantity=Number($("#marketAuctionQuantity").value);
+   if(!Number.isInteger(hours)||hours<1||hours>720)throw new Error("A duração precisa ficar entre 1 e 720 horas.");
+   if(!Number.isSafeInteger(quantity)||quantity<1)throw new Error("Quantidade inválida.");
+   const response=await createAuctionCall({
+    campaignId:campaign.id,
+    itemId:$("#marketAuctionItem").value,
+    quantity,
+    currency:$("#marketAuctionCurrency").value.trim(),
+    startPrice:Number($("#marketAuctionStart").value),
+    minimumIncrement:Number($("#marketAuctionIncrement").value),
+    endsAt:Date.now()+hours*3600000
+   });
+   notify(`Item anunciado. Leilão: ${response.data.auctionId}.`,"success");
+  }catch(error){notify(error.message||"Não foi possível anunciar o item.","error");}
+  finally{setBusy(false);}
+ }
+ async function auctionAction(button){
+  if(busy)return;
+  const auction=auctions.find(item=>item.id===button.dataset.id);
+  if(!auction)return;
+  setBusy(true);
+  try{
+   if(button.dataset.auctionAction==="bid"){
+    const minimum=auction.highestBidderId
+     ?Number(auction.highestBid)+Number(auction.minimumIncrement)
+     :Number(auction.startPrice);
+    const bid=Number(window.prompt(`Próximo lance mínimo: ${minimum} ${auction.currency}`,String(minimum)));
+    if(!Number.isSafeInteger(bid)||bid<1)return;
+    const response=await placeBidCall({auctionId:auction.id,amount:bid});
+    notify(`Lance registrado: ${response.data.highestBid} ${auction.currency}.`,"success");
+   }else if(button.dataset.auctionAction==="settle"){
+    const response=await settleAuctionCall({auctionId:auction.id});
+    notify(response.data.status==="sold"
+     ?`Leilão encerrado. Vencedor: ${response.data.winnerId}; total: ${response.data.finalPrice} ${auction.currency}.`
+     :"Leilão encerrado sem lances; o item retornou ao vendedor.","success");
+   }
+  }catch(error){notify(error.message||"Não foi possível concluir a operação do leilão.","error");}
+  finally{setBusy(false);}
+ }
  async function respondTrade(button){
   if(busy||!respondTradeCall)return;
   setBusy(true);
@@ -344,8 +437,10 @@ export function mountMarket({container,user}={}){
  const onClick=event=>{
   const shopButton=event.target.closest("button[data-market-action]");
   const tradeButton=event.target.closest("button[data-trade-action]");
+  const auctionButton=event.target.closest("button[data-auction-action]");
   if(shopButton&&container.contains(shopButton))void shopAction(shopButton);
   else if(tradeButton&&container.contains(tradeButton))void respondTrade(tradeButton);
+  else if(auctionButton&&container.contains(auctionButton))void auctionAction(auctionButton);
  };
  const onCampaignChange=()=>{
   campaign=campaigns.find(item=>item.id===$("#dnMarketCampaign").value)||null;
@@ -355,6 +450,7 @@ export function mountMarket({container,user}={}){
  $("#marketShopCreate").addEventListener("click",createShopAction);
  $("#marketWalletAdjust").addEventListener("click",adjustWallet);
  $("#marketTradeCreate").addEventListener("click",createTrade);
+ $("#marketAuctionCreate").addEventListener("click",createAuctionAction);
  container.addEventListener("click",onClick);
  initialize();
  return{
