@@ -21,6 +21,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
 import { db } from "../firebase/config.js";
+import { emitAutomationEvent } from "../automation/automation.js";
 
 const COLLECTION = "progressionProfiles";
 
@@ -204,6 +205,7 @@ export function addXP(progression, amount, reason = "Experiência recebida") {
   }
 
   const oldRank = getRank(profile.level, profile.config);
+  const previousLevel = profile.level;
 
   profile.xp += value;
   profile.totalXP += value;
@@ -240,6 +242,24 @@ export function addXP(progression, amount, reason = "Experiência recebida") {
   }
 
   profile.rank = getRank(profile.level, profile.config);
+
+  const eventContext = {
+    campaignId: profile.campaignId || null,
+    characterId: profile.characterId || profile.id || null,
+    state: { character: profile, progression: profile },
+    event: {
+      amount: value,
+      reason,
+      previousLevel,
+      level: profile.level,
+      levelsGained,
+      rank: profile.rank
+    }
+  };
+  emitAutomationEvent("xp_gained", eventContext);
+  if (levelsGained > 0) {
+    emitAutomationEvent("level_up", eventContext);
+  }
 
   return {
     progression: profile,
@@ -310,6 +330,20 @@ export function setLevel(progression, level, reason = "Nível alterado") {
     newLevel: target,
     reason,
     date: new Date().toISOString()
+  });
+
+  emitAutomationEvent("level_up", {
+    campaignId: profile.campaignId || null,
+    characterId: profile.characterId || profile.id || null,
+    state: { character: profile, progression: profile },
+    event: {
+      previousLevel,
+      level: target,
+      levelsGained: Math.max(0, target - previousLevel),
+      reason,
+      rank: profile.rank,
+      manual: true
+    }
   });
 
   return profile;
