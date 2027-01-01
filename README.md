@@ -80,6 +80,17 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 - As telas Mapas, Tokens e Tabuleiro usam o adaptador de sincronização; até a configuração do Firebase, os dados locais continuam disponíveis.
 - A exclusão de conteúdo compartilhado e a troca de permissões são verificadas pelas regras Firestore, não apenas pela interface.
 
+## Ambientes sonoros
+- Mixer de atmosferas de RPG geradas localmente com Web Audio API.
+- Presets de chuva, floresta, vento, fogueira, oceano, espaço, masmorra e taverna.
+- Controles independentes de volume, variação e silêncio.
+- Sons sintéticos sem arquivos externos, com limpeza de osciladores e timers ao sair da tela.
+
+## Aplicativo PWA
+- Manifest instalável, ícone vetorial e escopo relativo para GitHub Pages.
+- Service worker armazena o shell e módulos estáticos visitados.
+- O cache público exclui chamadas de autenticação, Firestore, Storage e Cloud Functions.
+
 ## Catálogo comunitário
 - Publicação de modelos reutilizáveis para regras, fichas, mapas, dados, tabelas aleatórias, NPCs, criaturas, itens e campanhas.
 - Busca por título, descrição, autor e tags, com filtro por categoria.
