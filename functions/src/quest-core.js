@@ -39,20 +39,32 @@ export function initializeParticipantQuestProgress(quest, userId, now = Date.now
     objectives.set(objectiveId, { target, progress: Math.min(target, initial) });
   }
 
-  const completedObjectives = [];
+  const completed = new Set();
   for (const objective of quest.objectives) {
-    const state = objectives.get(objective.id);
-    const dependencies = Array.isArray(objective.dependencies)
-      ? objective.dependencies
-      : [];
+    const dependencies = Array.isArray(objective.dependencies) ? objective.dependencies : [];
     if (dependencies.some(dependency => !objectives.has(dependency))) {
       throw new Error("A missão possui dependências inválidas.");
     }
-    if (dependencies.length && dependencies.some(dependency =>
-      !completedObjectives.includes(dependency)
-    )) continue;
-    if (state.progress >= state.target) completedObjectives.push(objective.id);
+    if (dependencies.includes(objective.id)) {
+      throw new Error("Um objetivo não pode depender de si mesmo.");
+    }
   }
+  let changed = true;
+  let passes = 0;
+  while (changed && passes++ < quest.objectives.length + 1) {
+    changed = false;
+    for (const objective of quest.objectives) {
+      if (completed.has(objective.id)) continue;
+      const state = objectives.get(objective.id);
+      const dependencies = Array.isArray(objective.dependencies) ? objective.dependencies : [];
+      if (dependencies.every(dependency => completed.has(dependency)) &&
+          state.progress >= state.target) {
+        completed.add(objective.id);
+        changed = true;
+      }
+    }
+  }
+  const completedObjectives = [...completed];
 
   return {
     questId: validQuestId(quest.id),
