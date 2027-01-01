@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   applyShopPurchase,
+  applyShopPurchaseToPortfolio,
   createAuction,
   createShop,
   createTradeOffer,
@@ -192,4 +193,18 @@ test("trade settlement aborts both sides when either participant lacks offered a
     2000
   ), /insuficiente/);
   assert.throws(() => settleTradeOffer(offer, {}, {}, 10000), /expirou/);
+});
+
+test("shop purchase adds purchased items to the player portfolio", () => {
+  const result = applyShopPurchaseToPortfolio(shop(), {
+    balances: { gold: 500 },
+    items: [{ itemId: "herb", name: "Herb", quantity: 3 }]
+  }, [{ itemId: "sword", quantity: 1 }], {
+    buyerId: "player-1",
+    discountBasisPoints: 0
+  });
+  assert.equal(result.portfolio.balances.gold, 400);
+  assert.equal(result.portfolio.items.find(item=>item.itemId==="herb").quantity, 3);
+  assert.equal(result.portfolio.items.find(item=>item.itemId==="sword").quantity, 1);
+  assert.equal(result.shop.items[0].stock, 3);
 });
