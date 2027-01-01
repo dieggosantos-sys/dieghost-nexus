@@ -32,6 +32,10 @@ export function validateCampaignFileAccess({
       metadata.ownerId !== campaign.ownerId) {
     throw new Error("Arquivo não encontrado nesta campanha.");
   }
+  if (metadata.status !== "ready") {
+    throw new Error("Este arquivo ainda não foi finalizado.");
+  }
+  metadata.uploadedBy = requireId(metadata.uploadedBy, "Remetente");
   if (metadata.visibility !== "campaign" &&
       metadata.visibility !== "gm" &&
       metadata.uploadedBy !== userId) {
