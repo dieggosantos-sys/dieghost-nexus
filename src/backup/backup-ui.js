@@ -113,7 +113,11 @@ async function readVisibleCollection(name, campaign, user) {
 
   if (name === "campaignMessages") {
     const snapshot = await getDocs(collection(db, "campaigns", campaign.id, "messages"));
-    return snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
+    return snapshot.docs.map(item => ({
+      id: item.id,
+      campaignId: campaign.id,
+      ...item.data()
+    }));
   }
 
   if (name === "journalChapters") {
@@ -487,7 +491,7 @@ export function mountBackupUI({ container, user } = {}) {
           <div class="dn-b-muted" style="margin-top:7px">${escapeHTML(status)}</div>
           <div id="dnBackupMessage" class="dn-b-message ${messageType}" style="margin-top:9px">${escapeHTML(message)}</div>
           <div class="dn-b-note" style="margin-top:12px">
-            O JSON não incorpora arquivos binários grandes. Ele guarda o manifesto de arquivos da campanha; imagens, áudio, vídeos e documentos continuam no Firebase Storage. Progresso individual de missões e dados privados de mensagens diretas não são exportados.
+            O JSON não incorpora arquivos binários. Ele guarda apenas o manifesto e os caminhos dos arquivos; a restauração não copia imagens, áudio, vídeos ou documentos para a campanha de destino. Esses arquivos permanecem na campanha de origem. Progresso individual de missões e mensagens privadas diretas não são exportados.
           </div>
         </section>
       </section>
