@@ -17,7 +17,7 @@ import {
   httpsCallable
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-functions.js";
 
-import { app, db } from "../firebase/config.js";
+import { app, db, CLOUD_FUNCTIONS_ENABLED } from "../firebase/config.js";
 import {
   createMembership,
   normalizeMembership,
@@ -36,8 +36,8 @@ import {
 } from "./invitations.js";
 
 const CAMPAIGNS = "campaigns";
-const cloudFunctions = getFunctions(app, "us-central1");
-const acceptInvitationCallable = httpsCallable(cloudFunctions, "acceptCampaignInvitation");
+const cloudFunctions = CLOUD_FUNCTIONS_ENABLED ? getFunctions(app, "us-central1") : null;
+const acceptInvitationCallable = cloudFunctions ? httpsCallable(cloudFunctions, "acceptCampaignInvitation") : null;
 const cleanId = value => {
   if (typeof value !== "string") throw new TypeError("Identificador inválido.");
   const result = value.trim();
@@ -357,6 +357,7 @@ export async function acceptCampaignInvitation(options) {
   const invitationId = cleanId(options?.invitationId);
   const userId = cleanId(options?.userId);
   const token = options?.token;
+  if (!acceptInvitationCallable) throw new Error("Aceitar convites exige Cloud Functions e está desativado no plano gratuito.");
   if (typeof token !== "string" || token.length !== 64) {
     throw new TypeError("Token de convite inválido.");
   }
