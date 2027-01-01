@@ -146,7 +146,7 @@ test("character records can be created and edited only by their owner", async ()
   await assertSucceeds(getDoc(doc(dbFor("gm-1"), "characters", "character-1")));
 });
 
-test("players can create standalone characters but cannot assign them to another user's campaign", async () => {
+test("players can create standalone and campaign characters but cannot assign them to campaigns they do not join", async () => {
   const playerDb = dbFor("player-1");
   const standalone = {
     name: "Mira",
@@ -172,10 +172,26 @@ test("players can create standalone characters but cannot assign them to another
     ...standalone,
     ownerId: "owner-1"
   }));
-  await assertFails(setDoc(doc(playerDb, "characters", "unauthorized-campaign"), {
+  await assertSucceeds(setDoc(doc(playerDb, "characters", "campaign-character"), {
     ...standalone,
+    name: "Mira da Campanha",
     campaignId: CAMPAIGN_ID,
     campaignName: "Campaign Emulator"
+  }));
+
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), "campaigns", "other-campaign"), {
+      name: "Other Campaign",
+      ownerId: "owner-2",
+      visibility: "private",
+      status: "active",
+      schemaVersion: 2
+    });
+  });
+  await assertFails(setDoc(doc(playerDb, "characters", "unauthorized-campaign"), {
+    ...standalone,
+    campaignId: "other-campaign",
+    campaignName: "Other Campaign"
   }));
 });
 
