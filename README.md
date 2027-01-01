@@ -116,6 +116,13 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 - Exportação da sessão e do diário em JSON.
 - Regras Firestore impedem jogadores de alterar o ciclo de vida da sessão e mantêm notas privadas fora das consultas públicas.
 
+## Recompensas de missões
+- Conclusão de missões pode conceder experiência, moedas, itens, rank e recompensas customizadas.
+- A reivindicação é processada por Cloud Function em uma única transação com a carteira e o registro de progressão do personagem.
+- O comprovante é gravado em um livro-razão imutável da campanha.
+- Uma missão não pode entregar a mesma recompensa duas vezes; a operação valida participação, personagem e estado atual da missão.
+- Os saldos reservados em leilões permanecem protegidos durante a aplicação de recompensas.
+
 ## Missões, objetivos e recompensas
 - Quadro de missões por campanha com estados disponível, ativa, concluída e falhada.
 - Objetivos do tipo checklist, contador, coleta, derrotas e metas personalizadas.
