@@ -5,6 +5,7 @@ import {
   createCondition,
   createAction,
   createAutomation,
+  emitAutomationEvent,
   evaluateCondition,
   executeAction,
   runAutomation,
@@ -123,4 +124,22 @@ test("inventory automation supports structured and legacy array inventories", ()
   executeAction(createAction("add_item", { name: "Ração", quantity: 2 }), legacy);
   assert.equal(legacy.inventory.length, 2);
   assert.equal(legacy.inventory[1].name, "Ração");
+});
+
+
+test("gameplay automation events validate known triggers and preserve mutable context", () => {
+  const context = {
+    state: { character: { health: 20 } },
+    event: { damage: 5 }
+  };
+  const detail = emitAutomationEvent("damage_received", context);
+
+  assert.equal(detail.trigger, "damage_received");
+  assert.equal(detail.context, context);
+  assert.equal(detail.context.state.character.health, 20);
+  assert.ok(Number.isFinite(detail.occurredAt));
+  assert.throws(
+    () => emitAutomationEvent("unregistered_trigger", {}),
+    /Gatilho de automação inválido/
+  );
 });
