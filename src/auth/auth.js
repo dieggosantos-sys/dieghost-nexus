@@ -2,6 +2,9 @@
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  GoogleAuthProvider,
+  signInWithPopup,
+  sendPasswordResetEmail,
   signOut,
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
@@ -34,4 +37,21 @@ export function logoutUser() {
 // Observar alterações na autenticação
 export function observeAuthState(callback) {
   return onAuthStateChanged(auth, callback);
+}
+
+
+// Login com conta Google (o provedor precisa estar habilitado no Firebase Auth).
+export function loginWithGoogle() {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  return signInWithPopup(auth, provider);
+}
+
+// Recuperação de senha por e-mail.
+export function sendPasswordRecovery(email) {
+  const normalizedEmail = String(email || "").trim();
+  if (!normalizedEmail) {
+    throw new Error("Informe seu e-mail para recuperar a senha.");
+  }
+  return sendPasswordResetEmail(auth, normalizedEmail);
 }
