@@ -52,7 +52,7 @@ jobs:
               const specifier = match[1];
               if (!specifier.startsWith('.')) continue;
               const resolved = path.resolve(path.dirname(file), specifier);
-              if (!fs.existsSync(resolved)) missing.push(\`\${path.relative(root, file)} -> \${specifier}\`);
+              if (!fs.existsSync(resolved)) missing.push(path.relative(root, file) + ' -> ' + specifier);
             }
           }
 
@@ -60,7 +60,7 @@ jobs:
             console.error('Missing local imports:', missing.join('\n'));
             process.exit(1);
           }
-          console.log(\`Validated \${files.length} JavaScript modules and their local imports.\`);
+          console.log('Validated ' + files.length + ' JavaScript modules and their local imports.');
           NODE
 
       - name: Validate Firebase JSON configuration
