@@ -1718,3 +1718,90 @@ test("journal chapters are readable by members and writable only by campaign man
     updatedAt: serverTimestamp()
   }));
 });
+
+
+test("campaign shops are visible by role while balances and transactions remain server-managed", async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    const adminDb = context.firestore();
+    for (const [id, visibility] of [["shop-public", "campaign"], ["shop-gm", "gm"]]) {
+      await setDoc(doc(adminDb, "shops", id), {
+        id,
+        campaignId: CAMPAIGN_ID,
+        ownerId: "owner-1",
+        createdBy: "gm-1",
+        name: id,
+        description: "",
+        location: "Market",
+        visibility,
+        maxDiscountBasisPoints: 500,
+        bargainingEnabled: true,
+        items: [],
+        active: true,
+        createdAt: new Date(),
+        updatedAt: new Date()
+      });
+    }
+    await setDoc(doc(adminDb, "campaigns", CAMPAIGN_ID, "marketWallets", "player-1"), {
+      campaignId: CAMPAIGN_ID,
+      ownerId: "owner-1",
+      userId: "player-1",
+      balances: { gold: 100 },
+      items: [],
+      updatedAt: new Date()
+    });
+    await setDoc(doc(adminDb, "campaigns", CAMPAIGN_ID, "marketWallets", "player-2"), {
+      campaignId: CAMPAIGN_ID,
+      ownerId: "owner-1",
+      userId: "player-2",
+      balances: { gold: 100 },
+      items: [],
+      updatedAt: new Date()
+    });
+  });
+  const playerDb = dbFor("player-1");
+  const otherDb = dbFor("player-2");
+  const gmDb = dbFor("gm-1");
+  await assertSucceeds(getDoc(doc(playerDb, "shops", "shop-public")));
+  await assertFails(getDoc(doc(playerDb, "shops", "shop-gm")));
+  await assertSucceeds(getDoc(doc(gmDb, "shops", "shop-gm")));
+  await assertFails(updateDoc(doc(playerDb, "shops", "shop-public"), { active: false }));
+  await assertSucceeds(getDoc(doc(playerDb, "campaigns", CAMPAIGN_ID, "marketWallets", "player-1")));
+  await assertFails(getDoc(doc(otherDb, "campaigns", CAMPAIGN_ID, "marketWallets", "player-1")));
+  await assertFails(updateDoc(
+    doc(playerDb, "campaigns", CAMPAIGN_ID, "marketWallets", "player-1"),
+    { "balances.gold": 999999 }
+  ));
+  await assertFails(setDoc(
+    doc(playerDb, "campaigns", CAMPAIGN_ID, "marketWallets", "player-1"),
+    { balances: { gold: 999999 } },
+    { merge: true }
+  ));
+});
+
+test("trade offers can only be read by their two participants or campaign managers", async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), "tradeOffers", "trade-1"), {
+      id: "trade-1",
+      campaignId: CAMPAIGN_ID,
+      ownerId: "owner-1",
+      makerId: "player-1",
+      targetId: "player-2",
+      status: "pending"
+    });
+  });
+  await assertSucceeds(getDoc(doc(dbFor("player-1"), "tradeOffers", "trade-1")));
+  await assertSucceeds(getDoc(doc(dbFor("player-2"), "tradeOffers", "trade-1")));
+  await assertSucceeds(getDoc(doc(dbFor("gm-1"), "tradeOffers", "trade-1")));
+  await assertFails(getDoc(doc(dbFor("outsider"), "tradeOffers", "trade-1")));
+  await assertFails(updateDoc(
+    doc(dbFor("player-2"), "tradeOffers", "trade-1"),
+    { status: "accepted" }
+  ));
+  await assertFails(setDoc(doc(dbFor("player-1"), "tradeOffers", "forged"), {
+    id: "forged",
+    campaignId: CAMPAIGN_ID,
+    makerId: "player-1",
+    targetId: "player-2",
+    status: "accepted"
+  }));
+});
