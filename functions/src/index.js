@@ -634,39 +634,48 @@ export const createPlayerTradeOffer = onCall({
   const targetId = marketSafeId(request.data?.targetId, "Destinatário");
   if (makerId === targetId) throw new HttpsError("invalid-argument", "Não é possível negociar consigo mesmo.");
   try {
-    const [campaignSnap, makerSnap, targetSnap] = await Promise.all([
-      db.collection("campaigns").doc(campaignId).get(),
-      db.collection("campaigns").doc(campaignId).collection("members").doc(makerId).get(),
-      db.collection("campaigns").doc(campaignId).collection("members").doc(targetId).get()
-    ]);
-    if (!campaignSnap.exists || campaignSnap.data().status === "archived") {
-      throw new HttpsError("not-found", "Campanha não encontrada.");
-    }
-    const campaign = campaignSnap.data();
-    const isActive = (snapshot, uid) => campaign.ownerId === uid ||
-      (snapshot.exists && snapshot.data().userId === uid && snapshot.data().status === "active");
-    if (!isActive(makerSnap, makerId) || !isActive(targetSnap, targetId)) {
-      throw new HttpsError("permission-denied", "Ambos os participantes precisam ser membros ativos.");
-    }
+    const campaignRef = db.collection("campaigns").doc(campaignId);
+    const makerRef = campaignRef.collection("members").doc(makerId);
+    const targetRef = campaignRef.collection("members").doc(targetId);
     const offerRef = db.collection("tradeOffers").doc();
-    let offer;
-    try {
-      offer = createTradeOffer({
-        ...request.data,
-        id: offerRef.id,
-        campaignId,
-        ownerId: campaign.ownerId,
-        makerId,
-        targetId,
-        now: Date.now(),
-        createdAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp()
-      });
-    } catch (error) {
-      throw new HttpsError("invalid-argument", error.message);
-    }
-    await offerRef.create(offer);
-    return { offerId: offerRef.id, status: offer.status, expiresAt: offer.expiresAt };
+
+    return await db.runTransaction(async transaction => {
+      const [campaignSnap, makerSnap, targetSnap] = await Promise.all([
+        transaction.get(campaignRef),
+        transaction.get(makerRef),
+        transaction.get(targetRef)
+      ]);
+      if (!campaignSnap.exists || campaignSnap.data().status === "archived") {
+        throw new HttpsError("not-found", "Campanha não encontrada.");
+      }
+
+      const campaign = campaignSnap.data();
+      const isActive = (snapshot, uid) => campaign.ownerId === uid ||
+        (snapshot.exists && snapshot.data().userId === uid && snapshot.data().status === "active");
+      if (!isActive(makerSnap, makerId) || !isActive(targetSnap, targetId)) {
+        throw new HttpsError("permission-denied", "Ambos os participantes precisam ser membros ativos.");
+      }
+
+      let offer;
+      try {
+        offer = createTradeOffer({
+          ...request.data,
+          id: offerRef.id,
+          campaignId,
+          ownerId: campaign.ownerId,
+          makerId,
+          targetId,
+          now: Date.now(),
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp()
+        });
+      } catch (error) {
+        throw new HttpsError("invalid-argument", error.message);
+      }
+
+      transaction.create(offerRef, offer);
+      return { offerId: offerRef.id, status: offer.status, expiresAt: offer.expiresAt };
+    });
   } catch (error) {
     if (error instanceof HttpsError) throw error;
     throw new HttpsError("internal", "Não foi possível criar a oferta de troca.");
