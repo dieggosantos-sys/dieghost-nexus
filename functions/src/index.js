@@ -817,3 +817,78 @@ export const respondToPlayerTradeOffer = onCall({
     throw new HttpsError("internal", "Não foi possível atualizar a troca.");
   }
 });
+
+
+export const adjustCampaignMarketCurrency = onCall({
+  region: "us-central1",
+  maxInstances: 30
+}, async request => {
+  const actorId = request.auth?.uid;
+  if (!actorId) throw new HttpsError("unauthenticated", "Entre na sua conta.");
+  const campaignId = marketSafeId(request.data?.campaignId, "Campanha");
+  const targetId = marketSafeId(request.data?.targetId, "Participante");
+  const currency = marketSafeId(request.data?.currency, "Moeda");
+  const delta = Number(request.data?.delta);
+  const reason = String(request.data?.reason || "").trim().slice(0, 300);
+  if (!Number.isSafeInteger(delta) || delta === 0 || Math.abs(delta) > 1000000000) {
+    throw new HttpsError("invalid-argument", "Ajuste de moeda inválido.");
+  }
+  if (!reason) throw new HttpsError("invalid-argument", "Informe o motivo do ajuste.");
+  const campaignRef = db.collection("campaigns").doc(campaignId);
+  const targetMemberRef = campaignRef.collection("members").doc(targetId);
+  const targetWalletRef = campaignRef.collection("marketWallets").doc(targetId);
+  const ledgerRef = campaignRef.collection("marketLedger").doc();
+  try {
+    return await db.runTransaction(async transaction => {
+      const [campaignSnap, actorSnap, targetSnap, walletSnap] = await Promise.all([
+        transaction.get(campaignRef),
+        transaction.get(campaignRef.collection("members").doc(actorId)),
+        transaction.get(targetMemberRef),
+        transaction.get(targetWalletRef)
+      ]);
+      if (!campaignSnap.exists) throw new HttpsError("not-found", "Campanha não encontrada.");
+      const campaign = campaignSnap.data();
+      const actorRole = campaign.ownerId === actorId
+        ? "owner"
+        : (actorSnap.exists && actorSnap.data().status === "active" ? actorSnap.data().role : null);
+      if (!["owner", "gm", "co_gm"].includes(actorRole)) {
+        throw new HttpsError("permission-denied", "Somente a equipe de mestres pode ajustar saldos.");
+      }
+      const targetActive = campaign.ownerId === targetId ||
+        (targetSnap.exists && targetSnap.data().status === "active" && targetSnap.data().userId === targetId);
+      if (!targetActive) throw new HttpsError("failed-precondition", "O destinatário não é membro ativo.");
+      const wallet = walletSnap.exists ? walletSnap.data() : {
+        balances: {},
+        items: []
+      };
+      const balances = { ...(wallet.balances || {}) };
+      const next = (Number(balances[currency]) || 0) + delta;
+      if (!Number.isSafeInteger(next) || next < 0 || next > 1000000000) {
+        throw new HttpsError("failed-precondition", "O saldo resultante é inválido ou insuficiente.");
+      }
+      balances[currency] = next;
+      transaction.set(targetWalletRef, {
+        campaignId,
+        ownerId: campaign.ownerId,
+        userId: targetId,
+        balances,
+        items: wallet.items || [],
+        updatedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+      transaction.set(ledgerRef, {
+        campaignId,
+        ownerId: campaign.ownerId,
+        actorId,
+        targetId,
+        currency,
+        delta,
+        reason,
+        createdAt: FieldValue.serverTimestamp()
+      });
+      return { currency, balance: next, ledgerId: ledgerRef.id };
+    });
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("internal", "Não foi possível ajustar o saldo.");
+  }
+});
