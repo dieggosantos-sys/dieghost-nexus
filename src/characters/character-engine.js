@@ -192,6 +192,13 @@ export function updateCharacterRecord(existing, input, {
 
   const validation = validateCharacterInput({
     ...input,
+    name: input.name ?? existing.name,
+    concept: input.concept ?? existing.concept ?? "",
+    race: input.race ?? existing.race ?? "",
+    className: input.className ?? existing.className ?? "",
+    level: input.level ?? existing.level ?? 1,
+    campaignId: input.campaignId ?? existing.campaignId ?? "",
+    description: input.description ?? existing.description ?? "",
     xp: input.xp ?? existing.xp ?? 0,
     totalXP: input.totalXP ?? existing.totalXP ?? 0,
     rank: input.rank ?? existing.rank ?? "E",
