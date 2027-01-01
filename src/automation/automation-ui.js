@@ -1,6 +1,6 @@
 import { db, firebaseConfigReady } from "../firebase/config.js";
 import {
-  addDoc,
+  setDoc,
   collection,
   deleteDoc,
   doc,
@@ -164,12 +164,12 @@ export function mountAutomationUI({ container, user } = {}) {
         <header class="dn-auto-head">
           <div>
             <h2>Automações e gatilhos</h2>
-            <p class="dn-auto-muted">Crie regras que respondem a eventos do RPG, verificam condições e aplicam várias ações em sequência.</p>
+            <p class="dn-auto-muted">Configure gatilhos, condições e sequências de ações; valide cada regra com uma simulação local.</p>
           </div>
           <button class="dn-auto-btn dn-auto-primary" type="button" data-act="new">＋ Nova automação</button>
         </header>
         <div class="dn-auto-note">
-          Os registros ficam privados na sua conta. A simulação abaixo trabalha com uma cópia local do contexto e não altera personagens, campanhas ou inventários salvos.
+          Os registros ficam privados na sua conta. A simulação trabalha com uma cópia local e não altera personagens, campanhas ou inventários salvos. A execução automática em campanha exige que o módulo do jogo emita o gatilho correspondente.
         </div>
         <div id="dnAutomationEditor"></div>
         <div id="dnAutomationMessage" class="dn-auto-message" role="status" aria-live="polite"></div>
@@ -381,7 +381,7 @@ export function mountAutomationUI({ container, user } = {}) {
       if (editingId) {
         await updateDoc(doc(db, COLLECTION, editingId), payload);
       } else {
-        await addDoc(collection(db, COLLECTION), payload);
+        await setDoc(doc(db, COLLECTION, rule.id), payload);
       }
 
       editingId = null;
