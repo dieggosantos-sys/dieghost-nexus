@@ -1,0 +1,220 @@
+export const BACKUP_LIMITS = Object.freeze({
+  maxBytes: 10 * 1024 * 1024,
+  maxRecords: 10000,
+  maxDepth: 20,
+  maxString: 200000
+});
+
+export const BACKUP_COLLECTIONS = Object.freeze([
+  "characters",
+  "maps",
+  "tokens",
+  "dicePresets",
+  "sheets",
+  "randomTables",
+  "npcs",
+  "items",
+  "inventories",
+  "quests",
+  "campaignSessions",
+  "worlds",
+  "calendarSystems",
+  "campaignEvents",
+  "missions",
+  "locations",
+  "creatures"
+]);
+
+const FORBIDDEN_KEYS = new Set(["__proto__", "prototype", "constructor"]);
+
+function safeId(value, name) {
+  if (typeof value !== "string" || !value.trim() || value.length > 128 ||
+      /[/.#?\[\]]/.test(value)) throw new TypeError(`${name} inválido.`);
+  return value.trim();
+}
+
+export function sanitizeBackupValue(value, depth = 0, state = { count: 0 }) {
+  if (depth > BACKUP_LIMITS.maxDepth) throw new RangeError("O backup possui profundidade excessiva.");
+  state.count++;
+  if (state.count > BACKUP_LIMITS.maxRecords * 100) throw new RangeError("O backup contém dados demais.");
+  if (value === null || typeof value === "boolean") return value;
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new TypeError("O backup contém um número inválido.");
+    return value;
+  }
+  if (typeof value === "string") {
+    if (value.length > BACKUP_LIMITS.maxString) throw new RangeError("Um texto do backup é muito grande.");
+    return value;
+  }
+  if (value instanceof Date) {
+    if (!Number.isFinite(value.getTime())) throw new TypeError("Data inválida no backup.");
+    return value.toISOString();
+  }
+  if (Array.isArray(value)) {
+    if (value.length > BACKUP_LIMITS.maxRecords) throw new RangeError("Lista muito grande no backup.");
+    return value.map(item => sanitizeBackupValue(item, depth + 1, state));
+  }
+  if (typeof value !== "object") throw new TypeError("Tipo não suportado no backup.");
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null &&
+      typeof value.toDate !== "function" && typeof value.toMillis !== "function") {
+    throw new TypeError("Objeto não serializável no backup.");
+  }
+  if (typeof value.toDate === "function") return sanitizeBackupValue(value.toDate(), depth + 1, state);
+  if (typeof value.toMillis === "function") return new Date(value.toMillis()).toISOString();
+  const result = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (FORBIDDEN_KEYS.has(key)) throw new TypeError("Chave insegura encontrada no backup.");
+    result[key] = sanitizeBackupValue(item, depth + 1, state);
+  }
+  return result;
+}
+
+export function createCampaignBackup({
+  campaignId,
+  exportedBy,
+  campaign,
+  collections = {},
+  exportedAt = new Date().toISOString(),
+  storageManifest = []
+} = {}) {
+  campaignId = safeId(campaignId, "Campanha");
+  exportedBy = safeId(exportedBy, "Exportador");
+  if (!campaign || campaign.id !== campaignId) {
+    throw new Error("Os metadados da campanha não correspondem ao backup.");
+  }
+  const normalizedCollections = {};
+  let totalRecords = 0;
+  for (const name of BACKUP_COLLECTIONS) {
+    const records = Array.isArray(collections[name]) ? collections[name] : [];
+    totalRecords += records.length;
+    if (totalRecords > BACKUP_LIMITS.maxRecords) {
+      throw new RangeError("O backup ultrapassa o limite de registros.");
+    }
+    normalizedCollections[name] = records.map(record => {
+      if (!record || typeof record !== "object" || Array.isArray(record)) {
+        throw new TypeError(`Registro inválido na coleção ${name}.`);
+      }
+      if (record.campaignId !== campaignId) {
+        throw new Error(`Registro fora do escopo da campanha em ${name}.`);
+      }
+      return sanitizeBackupValue(record);
+    });
+  }
+  const backup = {
+    format: "dieghost-nexus-campaign-backup",
+    schemaVersion: 1,
+    exportedAt,
+    exportedBy,
+    campaignId,
+    campaign: sanitizeBackupValue(campaign),
+    collections: normalizedCollections,
+    storage: {
+      binaryFilesIncluded: false,
+      manifest: sanitizeBackupValue(storageManifest)
+    },
+    summary: {
+      recordCount: totalRecords,
+      collections: Object.fromEntries(
+        Object.entries(normalizedCollections).map(([name, records]) => [name, records.length])
+      )
+    }
+  };
+  const bytes = new TextEncoder().encode(JSON.stringify(backup)).length;
+  if (bytes > BACKUP_LIMITS.maxBytes) {
+    throw new RangeError("O backup ultrapassa 10 MB.");
+  }
+  return backup;
+}
+
+export function validateCampaignBackup(input, expectedCampaignId = null) {
+  const errors = [];
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return { valid: false, errors: ["Arquivo de backup inválido."] };
+  }
+  if (input.format !== "dieghost-nexus-campaign-backup" || input.schemaVersion !== 1) {
+    errors.push("Formato ou versão do backup não suportado.");
+  }
+  try { safeId(input.campaignId, "Campanha"); } catch { errors.push("Identificador de campanha inválido."); }
+  if (expectedCampaignId && input.campaignId !== expectedCampaignId) {
+    errors.push("O backup pertence a outra campanha.");
+  }
+  if (!input.campaign || typeof input.campaign !== "object" ||
+      input.campaign.id !== input.campaignId) {
+    errors.push("Metadados da campanha inválidos.");
+  }
+  if (!input.collections || typeof input.collections !== "object" ||
+      Array.isArray(input.collections)) {
+    errors.push("Coleções do backup ausentes.");
+  }
+  let totalRecords = 0;
+  try {
+    for (const [name, records] of Object.entries(input.collections || {})) {
+      if (!BACKUP_COLLECTIONS.includes(name)) {
+        errors.push(`Coleção não permitida: ${name}.`);
+        continue;
+      }
+      if (!Array.isArray(records)) {
+        errors.push(`Dados inválidos na coleção ${name}.`);
+        continue;
+      }
+      totalRecords += records.length;
+      if (totalRecords > BACKUP_LIMITS.maxRecords) errors.push("O backup ultrapassa o limite de registros.");
+      for (const record of records) {
+        const safe = sanitizeBackupValue(record);
+        if (safe.campaignId !== input.campaignId) {
+          errors.push(`Registro fora da campanha na coleção ${name}.`);
+          break;
+        }
+      }
+    }
+    if (new TextEncoder().encode(JSON.stringify(input)).length > BACKUP_LIMITS.maxBytes) {
+      errors.push("O backup ultrapassa 10 MB.");
+    }
+  } catch (error) {
+    errors.push(error.message || "Conteúdo inválido.");
+  }
+  return {
+    valid: errors.length === 0,
+    errors,
+    recordCount: totalRecords
+  };
+}
+
+export function prepareCampaignRestore(backup, {
+  targetCampaignId,
+  targetOwnerId,
+  importedBy,
+  idFactory = () => globalThis.crypto.randomUUID()
+} = {}) {
+  const validation = validateCampaignBackup(backup);
+  if (!validation.valid) throw new Error(validation.errors.join(" "));
+  targetCampaignId = safeId(targetCampaignId, "Campanha de destino");
+  targetOwnerId = safeId(targetOwnerId, "Proprietário da campanha");
+  importedBy = safeId(importedBy, "Importador");
+  const prepared = [];
+  for (const [collectionName, records] of Object.entries(backup.collections)) {
+    if (!BACKUP_COLLECTIONS.includes(collectionName)) continue;
+    for (const source of records) {
+      const data = sanitizeBackupValue(source);
+      delete data.id;
+      delete data.ownerId;
+      data.campaignId = targetCampaignId;
+      data.ownerId = targetOwnerId;
+      data.createdBy = importedBy;
+      data.importedFromBackup = {
+        campaignId: backup.campaignId,
+        exportedAt: backup.exportedAt || null
+      };
+      prepared.push({
+        collection: collectionName,
+        id: safeId(idFactory(), "Novo registro"),
+        data
+      });
+    }
+  }
+  if (prepared.length > BACKUP_LIMITS.maxRecords) {
+    throw new RangeError("A restauração ultrapassa o limite de registros.");
+  }
+  return prepared;
+}
