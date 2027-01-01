@@ -922,6 +922,134 @@ service cloud.firestore {
         && data.ownerId == campaignOwnerId(data.campaignId);
     }
 
+    match /campaignSessions/{sessionId} {
+      function canReadSession(data) {
+        return signedIn()
+          && hasActiveMembership(data.campaignId)
+          && (
+            data.visibility == 'campaign'
+            || campaignRole(data.campaignId) in ['owner', 'gm', 'co_gm']
+          );
+      }
+
+      function validSessionFields() {
+        return request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 100
+          && request.resource.data.summary is string
+          && request.resource.data.summary.size() <= 2000
+          && request.resource.data.location is string
+          && request.resource.data.location.size() <= 120
+          && request.resource.data.attendees is list
+          && request.resource.data.attendees.size() <= 100
+          && request.resource.data.visibility in ['campaign', 'gm'];
+      }
+
+      allow get, list: if canReadSession(resource.data);
+
+      allow create: if signedIn()
+        && request.resource.data.campaignId is string
+        && hasActiveMembership(request.resource.data.campaignId)
+        && campaignRole(request.resource.data.campaignId) in ['owner', 'gm', 'co_gm']
+        && request.resource.data.ownerId == campaignOwnerId(request.resource.data.campaignId)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.status == 'scheduled'
+        && request.resource.data.startedAt == null
+        && request.resource.data.endedAt == null
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.keys().hasOnly([
+          'campaignId', 'ownerId', 'createdBy', 'title', 'summary',
+          'location', 'chapter', 'status', 'visibility', 'startsAt',
+          'startedAt', 'endedAt', 'attendees', 'createdAt', 'updatedAt'
+        ])
+        && validSessionFields();
+
+      allow update: if signedIn()
+        && hasActiveMembership(resource.data.campaignId)
+        && campaignRole(resource.data.campaignId) in ['owner', 'gm', 'co_gm']
+        && request.resource.data.campaignId == resource.data.campaignId
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.title == resource.data.title
+        && request.resource.data.summary == resource.data.summary
+        && request.resource.data.location == resource.data.location
+        && request.resource.data.chapter == resource.data.chapter
+        && request.resource.data.visibility == resource.data.visibility
+        && request.resource.data.startsAt == resource.data.startsAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.keys().hasOnly([
+          'campaignId', 'ownerId', 'createdBy', 'title', 'summary',
+          'location', 'chapter', 'status', 'visibility', 'startsAt',
+          'startedAt', 'endedAt', 'attendees', 'createdAt', 'updatedAt'
+        ])
+        && validSessionFields()
+        && (
+          (
+            resource.data.status == 'scheduled'
+            && request.resource.data.status in ['active', 'cancelled']
+            && request.resource.data.startedAt == (request.resource.data.status == 'active' ? request.time : null)
+            && request.resource.data.endedAt == (request.resource.data.status == 'cancelled' ? request.time : null)
+          )
+          || (
+            resource.data.status == 'active'
+            && request.resource.data.status in ['completed', 'cancelled']
+            && request.resource.data.startedAt == resource.data.startedAt
+            && request.resource.data.endedAt == request.time
+          )
+          || (
+            request.resource.data.status == resource.data.status
+            && request.resource.data.startedAt == resource.data.startedAt
+            && request.resource.data.endedAt == resource.data.endedAt
+            && request.resource.data.attendees != resource.data.attendees
+          )
+        );
+
+      allow delete: if signedIn()
+        && hasActiveMembership(resource.data.campaignId)
+        && campaignRole(resource.data.campaignId) in ['owner', 'gm', 'co_gm'];
+
+      match /events/{eventId} {
+        function parentSession() {
+          return get(/databases/$(database)/documents/campaignSessions/$(sessionId)).data;
+        }
+
+        allow get, list: if signedIn()
+          && hasActiveMembership(parentSession().campaignId)
+          && (
+            resource.data.visibility == 'campaign'
+            || campaignRole(parentSession().campaignId) in ['owner', 'gm', 'co_gm']
+          );
+
+        allow create: if signedIn()
+          && hasActiveMembership(parentSession().campaignId)
+          && campaignRole(parentSession().campaignId) in ['owner', 'gm', 'co_gm']
+          && request.resource.data.sessionId == sessionId
+          && request.resource.data.campaignId == parentSession().campaignId
+          && request.resource.data.ownerId == parentSession().ownerId
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 100
+          && request.resource.data.description is string
+          && request.resource.data.description.size() > 0
+          && request.resource.data.description.size() <= 1500
+          && request.resource.data.category in ['event', 'combat', 'discovery', 'decision', 'reward', 'note']
+          && request.resource.data.visibility in ['campaign', 'gm']
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.keys().hasOnly([
+            'sessionId', 'campaignId', 'ownerId', 'createdBy',
+            'title', 'description', 'visibility', 'category', 'createdAt'
+          ]);
+
+        allow update: if false;
+        allow delete: if signedIn()
+          && hasActiveMembership(parentSession().campaignId)
+          && campaignRole(parentSession().campaignId) in ['owner', 'gm', 'co_gm'];
+      }
+    }
+
     match /quests/{questId} {
       allow get, list: if canReadCampaignQuest(resource.data);
 
@@ -1385,23 +1513,23 @@ service cloud.firestore {
     }
 
     match /{collection}/{document=**} {
-      allow read: if collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
+      allow read: if collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canReadContentDocument(resource.data);
 
-      allow create: if collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
+      allow create: if collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canCreateContentDocument(request.resource.data);
 
-      allow update: if collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
+      allow update: if collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
         && collection != 'tokens'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canUpdateContentDocument(resource.data, request.resource.data);
 
-      allow delete: if collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
+      allow delete: if collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canDeleteContentDocument(resource.data);
