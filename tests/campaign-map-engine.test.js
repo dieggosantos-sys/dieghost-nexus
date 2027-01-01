@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  canMoveCampaignToken,
   mergeCampaignMapCollections,
+  moveCampaignToken,
   normalizeCampaignMap,
   normalizeCampaignToken,
   validateCampaignMapPayload
@@ -62,4 +64,30 @@ test("campaign map merge retains the highest version without mutating input",()=
   ["map-1",3],["map-2",1],["map-3",1]
  ]);
  assert.equal(old[0].version,2);
+});
+
+
+test("shared token movement requires an unlocked token and owner, GM or its creator",()=>{
+ const token=normalizeCampaignToken({
+  name:"Aria",x:60,y:70,width:55,height:55,locked:false
+ },{
+  id:"token-1",campaignId:"campaign-1",mapId:"map-1",
+  ownerId:"owner-1",createdBy:"player-1"
+ });
+ assert.equal(canMoveCampaignToken(token,{uid:"player-1",role:"player"}),true);
+ assert.equal(canMoveCampaignToken(token,{uid:"player-2",role:"player"}),false);
+ assert.equal(canMoveCampaignToken(token,{uid:"gm-1",role:"gm"}),true);
+ assert.equal(canMoveCampaignToken({...token,locked:true},{uid:"gm-1",role:"gm"}),false);
+ assert.deepEqual(
+  moveCampaignToken(token,{x:300,y:400},{
+   mapWidth:1000,mapHeight:1000,actor:{uid:"gm-1",role:"gm"}
+  }).x,
+  300
+ );
+ assert.throws(()=>moveCampaignToken(token,{x:300,y:400},{
+  mapWidth:1000,mapHeight:1000,actor:{uid:"player-2",role:"player"}
+ }));
+ assert.throws(()=>moveCampaignToken(token,{x:1200,y:400},{
+  mapWidth:1000,mapHeight:1000,actor:{uid:"gm-1",role:"gm"}
+ }));
 });
