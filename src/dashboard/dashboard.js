@@ -29,7 +29,8 @@ const NAVIGATION = [
   { id: "tokens", label: "Tokens", icon: "♟", description: "Personagens nos mapas" },
   { id: "systems", label: "Sistemas", icon: "✧", description: "Sistemas personalizados" },
   { id: "library", label: "Biblioteca", icon: "▤", description: "Seus conteúdos" },
-  { id: "profile", label: "Meu perfil", icon: "◎", description: "Conta e preferências" }
+  { id: "profile", label: "Meu perfil", icon: "◎", description: "Conta e preferências" },
+  { id: "community", label: "Comunidade", icon: "✺", description: "Criações compartilhadas" }
 ];
 
 const MODULES = {
@@ -91,6 +92,11 @@ const MODULES = {
   profile: {
     path: "../profile/profile.js",
     exportName: "mountProfile",
+    options: user => ({ user })
+  },
+  community: {
+    path: "../community/community.js",
+    exportName: "mountCommunity",
     options: user => ({ user })
   }
 };
