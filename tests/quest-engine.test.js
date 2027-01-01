@@ -44,6 +44,19 @@ test("quest records retain campaign-level prerequisites", () => {
   assert.deepEqual(record.prerequisites, ["quest-first", "quest-side"]);
 });
 
+test("co-GMs can view hidden quest objectives with the other campaign managers", () => {
+  const record = createQuest({
+    id: "quest-secret",
+    title: "Hidden route",
+    objectives: [
+      { id: "public", title: "Find the entrance" },
+      { id: "secret", title: "Secret passage", hidden: true }
+    ]
+  });
+  assert.equal(getVisibleObjectives(record, { role: "co_gm" }).length, 2);
+  assert.equal(getVisibleObjectives(record, { role: "player" }).length, 1);
+});
+
 test("quest dependency graph rejects missing references and cycles", () => {
   assert.throws(() => createQuest({
     id: "quest-bad",
