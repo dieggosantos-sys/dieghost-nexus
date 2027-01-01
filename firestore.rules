@@ -1326,6 +1326,72 @@ service cloud.firestore {
       }
     }
 
+    match /characters/{characterId} {
+      function validCharacterRecord(data) {
+        return data.name is string
+          && data.name.size() >= 2
+          && data.name.size() <= 70
+          && data.concept is string
+          && data.concept.size() <= 100
+          && data.race is string
+          && data.race.size() <= 70
+          && data.className is string
+          && data.className.size() <= 70
+          && data.level is int
+          && data.level >= 1
+          && data.level <= 999
+          && data.campaignId is string
+          && data.campaignId.size() <= 128
+          && data.campaignName is string
+          && data.campaignName.size() <= 120
+          && data.description is string
+          && data.description.size() <= 3000
+          && data.sheetData is map
+          && data.keys().hasOnly([
+            'name', 'concept', 'race', 'className', 'level',
+            'campaignId', 'campaignName', 'description', 'sheetData',
+            'ownerId', 'createdAt', 'updatedAt'
+          ]);
+      }
+
+      function canAssociateCharacterWithCampaign(data) {
+        return data.campaignId == ''
+          || (
+            data.campaignId is string
+            && isCampaignOwner(data.campaignId)
+          );
+      }
+
+      allow get, list: if signedIn()
+        && (
+          resource.data.ownerId == request.auth.uid
+          || (
+            resource.data.campaignId is string
+            && resource.data.campaignId != ''
+            && hasActiveMembership(resource.data.campaignId)
+            && campaignRole(resource.data.campaignId) in ['owner', 'gm', 'co_gm']
+          )
+        );
+
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && validCharacterRecord(request.resource.data)
+        && canAssociateCharacterWithCampaign(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if signedIn()
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && validCharacterRecord(request.resource.data)
+        && canAssociateCharacterWithCampaign(request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if signedIn()
+        && resource.data.ownerId == request.auth.uid;
+    }
+
     match /characters/{characterId}/progressionEvents/{eventId} {
       function eventCharacter() {
         return get(/databases/$(database)/documents/characters/$(characterId)).data;
