@@ -135,6 +135,15 @@ test("character records can be created and edited only by their owner", async ()
   await assertSucceeds(updateDoc(characterRef, {
     name: "Kael Mirror",
     level: 2,
+    xp: 45,
+    totalXP: 245,
+    rank: "C",
+    attributes: { strength: 4 },
+    health: 18,
+    maxHealth: 30,
+    energy: 7,
+    maxEnergy: 12,
+    statuses: [{ id: "poison", name: "Veneno" }],
     updatedAt: serverTimestamp()
   }));
   await assertFails(updateDoc(characterRef, {
