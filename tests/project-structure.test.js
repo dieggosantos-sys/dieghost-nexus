@@ -62,6 +62,28 @@ test("Dashboard routes point to existing modules and exported mount functions",(
  }
 });
 
+test("Shop, trade and auction navigation uses the secured market module",()=>{
+ const dashboard=read("src/dashboard/dashboard.js");
+ const market=read("src/economy/market.js");
+ for(const [route,mount] of [
+  ["shops","mountMarketShops"],
+  ["trading","mountMarketTrading"],
+  ["auctions","mountMarketAuctions"]
+ ]){
+  assert.match(
+   dashboard,
+   new RegExp(route+':\\{path:"\\.\\./economy/market\\.js",exportName:"'+mount+'"')
+  );
+  assert.match(market,new RegExp("export const "+mount+"\\s*="));
+ }
+ for(const section of ["shops","trading","auctions"]){
+  assert.ok(
+   market.includes('data-market-section="'+section+'"'),
+   `Market view ${section} is missing its section marker.`
+  );
+ }
+});
+
 test("Dashboard navigation IDs remain unique",()=>{
  const dashboard=read("src/dashboard/dashboard.js");
  const ids=[...dashboard.matchAll(/\bid:"([^"]+)"\s*,\s*label:/g)].map(match=>match[1]);
