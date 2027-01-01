@@ -65,7 +65,8 @@ export const BACKUP_COLLECTIONS = Object.freeze([
 
 const NESTED_BACKUP_COLLECTIONS = Object.freeze({
   npcMemories: { parentCollection: "npcs", parentField: "npcId" },
-  sessionEvents: { parentCollection: "campaignSessions", parentField: "sessionId" }
+  sessionEvents: { parentCollection: "campaignSessions", parentField: "sessionId" },
+  campaignMessages: { parentCollection: "campaigns", parentField: "campaignId" }
 });
 
 const FORBIDDEN_KEYS = new Set(["__proto__", "prototype", "constructor"]);
@@ -319,7 +320,9 @@ export function prepareCampaignRestore(backup, {
     for (const source of sourceCollections[collectionName] || []) {
       const data = sanitizeBackupValue(source);
       const oldParentId = safeId(data[config.parentField], "Registro pai");
-      const newParentId = newIds.get(`${config.parentCollection}:${oldParentId}`);
+      const newParentId = config.parentCollection === "campaigns"
+        ? targetCampaignId
+        : newIds.get(`${config.parentCollection}:${oldParentId}`);
       if (!newParentId) {
         throw new Error(`Registro pai ausente para ${collectionName}.`);
       }
@@ -362,7 +365,9 @@ export function getCampaignRestoreDocumentPath(record) {
   if (NESTED_BACKUP_COLLECTIONS[collectionName]) {
     const config = NESTED_BACKUP_COLLECTIONS[collectionName];
     const parentId = safeId(record.parentId, "Registro pai");
-    const nestedName = collectionName === "npcMemories" ? "memories" : "events";
+    const nestedName = collectionName === "npcMemories"
+      ? "memories"
+      : collectionName === "campaignMessages" ? "messages" : "events";
     return `${config.parentCollection}/${parentId}/${nestedName}/${documentId}`;
   }
   return `${collectionName}/${documentId}`;
