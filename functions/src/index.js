@@ -1448,3 +1448,88 @@ export const moderateCommunityContent = onCall({
     throw new HttpsError("internal", "Não foi possível moderar o conteúdo.");
   }
 });
+
+
+export const adjustCharacterProgression = onCall({
+  region: "us-central1",
+  maxInstances: 30
+}, async request => {
+  const actorId = request.auth?.uid;
+  if (!actorId) throw new HttpsError("unauthenticated", "Entre na sua conta.");
+  const campaignId = marketSafeId(request.data?.campaignId, "Campanha");
+  const characterId = marketSafeId(request.data?.characterId, "Personagem");
+  const delta = Number(request.data?.experienceDelta);
+  const requestedRank = request.data?.rank == null
+    ? null
+    : String(request.data.rank).trim().slice(0, 80);
+  const reason = String(request.data?.reason || "").trim().slice(0, 300);
+  if (!Number.isSafeInteger(delta) || delta === 0 || Math.abs(delta) > 1000000000) {
+    throw new HttpsError("invalid-argument", "Ajuste de experiência inválido.");
+  }
+  if (!reason) throw new HttpsError("invalid-argument", "Informe o motivo do ajuste.");
+  const characterRef = db.collection("characters").doc(characterId);
+  const progressionRef = characterRef.collection("progression").doc("state");
+  const ledgerRef = characterRef.collection("progressionEvents").doc();
+  try {
+    return await db.runTransaction(async transaction => {
+      const { campaign, role } = await getCampaignMarketMember(transaction, campaignId, actorId);
+      if (!["owner", "gm", "co_gm"].includes(role)) {
+        throw new HttpsError("permission-denied", "Somente a equipe de mestres pode ajustar a progressão.");
+      }
+      const [characterSnap, progressionSnap] = await Promise.all([
+        transaction.get(characterRef),
+        transaction.get(progressionRef)
+      ]);
+      if (!characterSnap.exists) throw new HttpsError("not-found", "Personagem não encontrado.");
+      const character = characterSnap.data();
+      if (character.campaignId !== campaignId) {
+        throw new HttpsError("failed-precondition", "O personagem não pertence a esta campanha.");
+      }
+      const current = progressionSnap.exists ? progressionSnap.data() : {};
+      const previousExperience = Number(
+        current.experience ?? character.progression?.experience ?? character.experience ?? character.exp ?? 0
+      );
+      if (!Number.isSafeInteger(previousExperience) || previousExperience < 0) {
+        throw new HttpsError("failed-precondition", "A experiência atual do personagem está inválida.");
+      }
+      const nextExperience = previousExperience + delta;
+      if (!Number.isSafeInteger(nextExperience) || nextExperience < 0 || nextExperience > 1000000000) {
+        throw new HttpsError("failed-precondition", "A experiência resultante precisa estar entre 0 e 1 bilhão.");
+      }
+      const nextRank = requestedRank === null
+        ? String(current.rank ?? character.progression?.rank ?? character.rank ?? "").slice(0, 80)
+        : requestedRank;
+      transaction.set(progressionRef, {
+        campaignId,
+        ownerId: character.ownerId,
+        characterId,
+        experience: nextExperience,
+        rank: nextRank,
+        updatedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+      transaction.update(characterRef, {
+        "progression.experience": nextExperience,
+        "progression.rank": nextRank,
+        "progression.updatedAt": FieldValue.serverTimestamp()
+      });
+      transaction.create(ledgerRef, {
+        id: ledgerRef.id,
+        campaignId,
+        ownerId: campaign.ownerId,
+        characterId,
+        actorId,
+        previousExperience,
+        experienceDelta: delta,
+        nextExperience,
+        previousRank: String(current.rank ?? character.rank ?? ""),
+        nextRank,
+        reason,
+        createdAt: FieldValue.serverTimestamp()
+      });
+      return { characterId, previousExperience, experience: nextExperience, rank: nextRank, eventId: ledgerRef.id };
+    });
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("internal", "Não foi possível ajustar a progressão do personagem.");
+  }
+});
