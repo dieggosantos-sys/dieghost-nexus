@@ -136,8 +136,11 @@ export function createQuest(input = {}) {
     description: text(input.description, QUEST_LIMITS.description),
     giver: text(input.giver, 100),
     location: text(input.location, 100),
-    visibility: ["campaign", "gm", "private"].includes(input.visibility)
+    visibility: ["campaign", "gm"].includes(input.visibility)
       ? input.visibility : "campaign",
+    prerequisites: Array.isArray(input.prerequisites)
+      ? [...new Set(input.prerequisites.map(value => id(value, "Pré-requisito")))].slice(0, 50)
+      : [],
     objectives,
     rewards: safeRewards,
     status: "available",
