@@ -215,7 +215,12 @@ export function mountChat({ container, user } = {}) {
     }
     showStatus("Conectando ao chat...");
     const messagesRef = collection(db, "campaigns", selectedCampaignId, "messages");
-    const messageQuery = query(messagesRef, orderBy("createdAt", "asc"), limit(MAX_HISTORY));
+    const messageQuery = query(
+      messagesRef,
+      where("visibility", "==", "campaign"),
+      orderBy("createdAt", "asc"),
+      limit(MAX_HISTORY)
+    );
     messageUnsubscribe = onSnapshot(messageQuery, snapshot => {
       if (destroyed) return;
       messages = snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
@@ -352,6 +357,7 @@ export function mountChat({ container, user } = {}) {
         await addDoc(collection(db, "campaigns", selectedCampaignId, "messages"), {
           campaignId: selectedCampaignId,
           senderId: user.uid,
+          visibility: "campaign",
           ...payload,
           createdAt: serverTimestamp()
         });
