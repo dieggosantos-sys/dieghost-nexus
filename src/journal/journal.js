@@ -122,7 +122,7 @@ export function addJournalChapter(journal, chapterData = {}) {
 }
 
 export function getVisibleJournalEntries(journal, viewer = {}) {
-  const isGM = viewer.role === "owner" || viewer.role === "gm";
+  const isGM = ["owner", "gm", "co_gm"].includes(viewer.role);
   return (journal?.entries || []).filter(entry => {
     if (entry.archived && !isGM) return false;
     if (entry.visibility === "gm_only") return isGM;
