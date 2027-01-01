@@ -164,3 +164,20 @@ export function normalizeCampaignToken(input={},context={}){
   updatedAt:input.updatedAt??null
  };
 }
+
+
+export function canMoveCampaignToken(token,actor={}) {
+ if(!token||token.locked===true||!actor.uid)return false;
+ return ["owner","gm","co_gm"].includes(actor.role)||token.createdBy===actor.uid;
+}
+
+export function moveCampaignToken(token,position={},context={}) {
+ if(!canMoveCampaignToken(token,context.actor||{})) {
+  throw new Error("Você não tem permissão para mover este token.");
+ }
+ const mapWidth=finite(context.mapWidth,"Largura do mapa",100,CAMPAIGN_MAP_LIMITS.width,2000);
+ const mapHeight=finite(context.mapHeight,"Altura do mapa",100,CAMPAIGN_MAP_LIMITS.height,1400);
+ const x=finite(position.x,"Posição X",0,mapWidth,token.x);
+ const y=finite(position.y,"Posição Y",0,mapHeight,token.y);
+ return {...token,x,y};
+}
