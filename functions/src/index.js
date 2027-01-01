@@ -7,7 +7,9 @@ import { validateCampaignFileAccess } from "./campaign-files-core.js";
 import {
   applyParticipantQuestProgress,
   initializeParticipantQuestProgress,
-  validateQuestRewardClaim
+  validateQuestRewardClaim,
+  questDefinitionChangesProgression,
+  validateQuestDefinition
 } from "./quest-core.js";
 import { createHash } from "node:crypto";
 import {
@@ -497,5 +499,70 @@ export const claimQuestRewards = onCall({
     });
   } catch (error) {
     questError(error, "Não foi possível reivindicar as recompensas.");
+  }
+});
+
+
+export const updateCampaignQuestDefinition = onCall({
+  region: "us-central1",
+  maxInstances: 20
+}, async request => {
+  if (!request.auth?.uid) {
+    throw new HttpsError("unauthenticated", "Entre na sua conta para editar uma missão.");
+  }
+  const { campaignId, questId, definition } = request.data || {};
+  if (!validId(campaignId) || !validId(questId) ||
+      !definition || typeof definition !== "object" || Array.isArray(definition)) {
+    throw new HttpsError("invalid-argument", "Dados da missão inválidos.");
+  }
+  let normalized;
+  try {
+    normalized = validateQuestDefinition(definition, questId);
+  } catch (error) {
+    throw new HttpsError("invalid-argument", error.message);
+  }
+  const campaignRef = db.collection("campaigns").doc(campaignId);
+  const memberRef = campaignRef.collection("members").doc(request.auth.uid);
+  const questRef = db.collection("quests").doc(questId);
+  const participantsQuery = questRef.collection("participants").limit(1);
+
+  try {
+    return await db.runTransaction(async transaction => {
+      const [campaignSnapshot, memberSnapshot, questSnapshot, participantsSnapshot] =
+        await Promise.all([
+          transaction.get(campaignRef),
+          transaction.get(memberRef),
+          transaction.get(questRef),
+          transaction.get(participantsQuery)
+        ]);
+      if (!campaignSnapshot.exists || !questSnapshot.exists) {
+        throw new HttpsError("not-found", "Campanha ou missão não encontrada.");
+      }
+      if (!memberSnapshot.exists || memberSnapshot.data().status !== "active" ||
+          !["owner", "gm", "co_gm"].includes(memberSnapshot.data().role)) {
+        throw new HttpsError("permission-denied", "Somente gestores ativos podem editar missões.");
+      }
+      const campaign = campaignSnapshot.data();
+      const current = questSnapshot.data();
+      if (campaign.status === "archived" || current.campaignId !== campaignId ||
+          current.ownerId !== campaign.ownerId) {
+        throw new HttpsError("failed-precondition", "A missão não pertence a esta campanha.");
+      }
+      if (participantsSnapshot.size > 0 &&
+          questDefinitionChangesProgression(current, normalized)) {
+        throw new HttpsError(
+          "failed-precondition",
+          "Esta missão já possui participantes. Objetivos, pré-requisitos e recompensas não podem ser alterados após o início."
+        );
+      }
+      transaction.update(questRef, {
+        ...normalized,
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      return { questId, updated: true, progressionLocked: participantsSnapshot.size > 0 };
+    });
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("failed-precondition", error?.message || "Não foi possível editar a missão.");
   }
 });
