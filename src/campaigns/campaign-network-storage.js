@@ -9,6 +9,11 @@ import {
   ensureOwnerMembership,
   listCampaignsForUser
 } from "./campaign-firestore.js";
+import {
+  CAMPAIGN_NETWORK_MANAGER_ROLES,
+  isCampaignNetworkManager,
+  sanitizeCampaignNetworkPayload
+} from "./campaign-network-engine.js";
 
 const NETWORK_COLLECTIONS = new Set([
   "factionNetworks",
@@ -120,6 +125,6 @@ export async function saveCampaignNetwork({
 
 export const CampaignNetworkStorage = Object.freeze({
   collections: [...NETWORK_COLLECTIONS],
-  managerRoles: [...MANAGER_ROLES],
+  managerRoles: [...CAMPAIGN_NETWORK_MANAGER_ROLES],
   sanitizePayload
 });
