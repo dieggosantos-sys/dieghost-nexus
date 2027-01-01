@@ -4,6 +4,7 @@ import {
   BACKUP_COLLECTIONS,
   BACKUP_LIMITS,
   createCampaignBackup,
+  getCampaignRestoreDocumentPath,
   prepareCampaignRestore,
   sanitizeBackupValue,
   validateCampaignBackup
@@ -137,6 +138,32 @@ test("restore remaps campaign ownership and identities without importing members
   assert.equal(restoredEvent.parentId, restoredSession.id);
   assert.equal(restoredEvent.data.sessionId, restoredSession.id);
   assert.equal(rows.some(row => ["members", "invitations", "participants"].includes(row.collection)), false);
+});
+
+test("restore path resolver maps nested events and memories to their parent documents", () => {
+  assert.equal(
+    getCampaignRestoreDocumentPath({
+      collection: "npcMemories",
+      parentId: "npc-2",
+      id: "memory-2"
+    }),
+    "npcs/npc-2/memories/memory-2"
+  );
+  assert.equal(
+    getCampaignRestoreDocumentPath({
+      collection: "sessionEvents",
+      parentId: "session-2",
+      id: "event-2"
+    }),
+    "campaignSessions/session-2/events/event-2"
+  );
+  assert.equal(
+    getCampaignRestoreDocumentPath({ collection: "quests", id: "quest-2" }),
+    "quests/quest-2"
+  );
+  assert.throws(() => getCampaignRestoreDocumentPath({
+    collection: "members", id: "admin"
+  }), /não permitida/);
 });
 
 test("restore refuses unsafe identifiers and records outside the original campaign", () => {
