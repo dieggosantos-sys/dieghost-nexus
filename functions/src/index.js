@@ -1160,6 +1160,9 @@ export const claimCampaignQuestRewards = onCall({
       const progressionRef = requestedCharacterId
         ? characterRef.collection("progression").doc("state")
         : null;
+      const progressionEventRef = requestedCharacterId
+        ? characterRef.collection("progressionEvents").doc()
+        : null;
 
       const [characterSnap, walletSnap, progressionSnap] = await Promise.all([
         characterRef ? transaction.get(characterRef) : Promise.resolve(null),
@@ -1236,6 +1239,22 @@ export const claimCampaignQuestRewards = onCall({
           "progression.experience": result.progression.experience,
           "progression.rank": result.progression.rank,
           "progression.updatedAt": FieldValue.serverTimestamp()
+        });
+        transaction.create(progressionEventRef, {
+          id: progressionEventRef.id,
+          campaignId,
+          ownerId: userId,
+          characterId: requestedCharacterId,
+          actorId: userId,
+          experienceDelta: result.grant.experience,
+          previousExperience: currentProgression.experience,
+          nextExperience: result.progression.experience,
+          previousRank: currentProgression.rank,
+          nextRank: result.progression.rank,
+          reason: `Quest reward: ${quest.title || questId}`,
+          source: "quest_reward",
+          questId,
+          createdAt: FieldValue.serverTimestamp()
         });
       }
 
