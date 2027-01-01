@@ -89,6 +89,13 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 - Modelos públicos e não listados; registros ocultos não aparecem no catálogo.
 - O payload é exportado como JSON para que cada módulo possa importar conforme seu próprio esquema.
 
+## NPCs e memória de campanha
+- Estúdio dedicado para criar e editar NPCs com espécie, função, arquétipo, personalidade, objetivos, medos, estilo de fala, biografia e estado.
+- Relações com personagens e outros NPCs, afinidade de -100 a 100 e confiança de 0 a 100.
+- Memórias persistentes com categoria, importância e visibilidade.
+- Memórias de campanha, segredos exclusivos de mestres e notas privadas são gravados em registros separados para evitar vazamento por documentos visíveis aos jogadores.
+- Exportação de contexto estruturado em JSON para integração futura com um provedor de IA, sem executar código ou instruções armazenadas nos dados do NPC.
+
 ## Perfil e preferências
 - Perfil individual com nome de exibição, biografia e imagem externa por HTTPS.
 - Preferências de tema escuro/claro/sistema, densidade de interface, estilo de dados e idioma.
