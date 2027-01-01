@@ -92,7 +92,7 @@ export function mountCampaignMapSync({container,user}={}){
   </section>
   <section class="dn-map-panel">
    <h3 style="font-size:13px;margin:0 0 7px">Cache deste dispositivo</h3>
-   <p class="dn-map-muted" style="margin:0">A sincronização mantém uma cópia local dos mapas e tokens desta campanha. O cache permite leitura dos dados já sincronizados quando a conexão estiver indisponível; alterações offline são identificadas como locais e precisam ser publicadas quando a conexão voltar.</p>
+   <p class="dn-map-muted" style="margin:0">A ferramenta mantém uma cópia local dos mapas e tokens que já foram sincronizados. Esse cache pode ser exportado em JSON; edições feitas em outros editores precisam ser exportadas e publicadas novamente.</p>
    <div class="dn-map-actions" style="margin-top:10px"><button id="dnMapSyncExportCache" type="button">Exportar cache local</button></div>
   </section>
   <div id="dnMapSyncMessage" class="dn-map-message" role="status"></div>
@@ -120,7 +120,7 @@ export function mountCampaignMapSync({container,user}={}){
     <p class="dn-map-muted">${Number(map.width)} × ${Number(map.height)} · ${tokens.filter(token=>token.mapId===map.id).length} tokens</p>
     <div class="dn-map-actions">
      <button data-map-action="download" data-id="${escapeHTML(map.id)}">Baixar JSON</button>
-     <button data-map-action="cache" data-id="${escapeHTML(map.id)}">Guardar no dispositivo</button>
+     <button data-map-action="cache" data-id="${escapeHTML(map.id)}">Manter em cache local</button>
      ${isManager(campaign)?'<button class="danger" data-map-action="delete" data-id="'+escapeHTML(map.id)+'">Excluir</button>':""}
     </div>
    </article>`).join(""):'<div class="dn-map-empty">Nenhum mapa publicado nesta campanha.</div>';
