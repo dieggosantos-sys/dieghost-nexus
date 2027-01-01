@@ -46,7 +46,9 @@ export function mountCampaignRolls({container,user}={}){
  injectStyles();
  const functions=firebaseConfigReady?getFunctions(app,"us-central1"):null;
  const rollCall=functions?httpsCallable(functions,"rollCampaignDice"):null;
- let campaigns=[],campaign=null,rolls=[],unsubscribe=null,destroyed=false,busy=false;
+ const savePresetCall=functions?httpsCallable(functions,"saveCampaignDiePreset"):null;
+ const deletePresetCall=functions?httpsCallable(functions,"deleteCampaignDiePreset"):null;
+ let campaigns=[],campaign=null,rolls=[],presets=[],unsubscribers=[],destroyed=false,busy=false;
  container.innerHTML=`
  <section class="dn-rolls">
   <header><h2>Rolagens da campanha</h2><p class="dn-rolls-muted">Os dados são rolados no servidor e cada resultado entra no histórico compartilhado da campanha.</p></header>
@@ -56,12 +58,27 @@ export function mountCampaignRolls({container,user}={}){
    <div class="dn-rolls-presets">${PRESETS.map(sides=>`<button type="button" data-sides="${sides}">D${sides}</button>`).join("")}</div>
    <div class="dn-rolls-form" style="margin-top:12px">
     <label>Quantidade<input id="dnRollCount" type="number" min="1" max="100" value="1"></label>
+    <label>Dado<select id="dnRollPreset"><option value="">D20 padrão</option>${PRESETS.filter(x=>x!==20).map(sides=>`<option value="standard:${sides}">D${sides} padrão</option>`).join("")}</select></label>
     <label>Faces<input id="dnRollSides" type="number" min="2" max="500" value="20"></label>
     <label>Modificador<input id="dnRollModifier" type="number" min="-100000" max="100000" value="0"></label>
     <label>Visibilidade<select id="dnRollVisibility"><option value="campaign">Todos os jogadores</option><option value="gm">Somente mestres</option></select></label>
     <label class="full">Motivo / teste<input id="dnRollReason" maxlength="200" placeholder="Ataque, percepção, resistência..."></label>
    </div>
    <button id="dnRollButton" class="primary" type="button" style="margin-top:10px">Rolar dados</button>
+  </section>
+  <section class="dn-rolls-panel" id="dnRollCustomPanel" hidden>
+   <h3 style="font-size:14px;margin:0 0 9px">Dados personalizados da campanha</h3>
+   <div class="dn-rolls-form">
+    <label>Nome do dado<input id="dnCustomDieName" maxlength="80" placeholder="Dado de destino"></label>
+    <label>Visibilidade<select id="dnCustomDieVisibility"><option value="campaign">Campanha</option><option value="gm">Somente mestres</option></select></label>
+    <label class="full">Descrição<input id="dnCustomDieDescription" maxlength="500"></label>
+    <label class="full">Faces em JSON<textarea id="dnCustomDieFaces" rows="7">[
+  {"id":"low","label":"Baixo","result":1,"weight":5,"type":"normal","effect":""},
+  {"id":"high","label":"Alto","result":10,"weight":1,"type":"critical","effect":"Receba um bônus."}
+]</textarea></label>
+   </div>
+   <button id="dnCustomDieSave" class="primary" type="button" style="margin-top:10px">Salvar dado customizado</button>
+   <div class="dn-rolls-history" id="dnCustomDieList" style="margin-top:10px"></div>
   </section>
   <section class="dn-rolls-panel">
    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h3 style="font-size:14px;margin:0">Histórico compartilhado</h3><span class="dn-rolls-muted">Últimas 50 rolagens</span></div>
@@ -74,7 +91,7 @@ export function mountCampaignRolls({container,user}={}){
   $("#dnRollMessage").textContent=value;
   $("#dnRollMessage").className=`dn-roll-message ${type}`;
  }
- function cleanup(){unsubscribe?.();unsubscribe=null;rolls=[];}
+ function cleanup(){for(const stop of unsubscribers)stop?.();unsubscribers=[];rolls=[];presets=[];}
  function render(){
   $("#dnRollHistory").innerHTML=rolls.length?rolls.map(roll=>`
    <article class="dn-roll-card">
@@ -82,18 +99,37 @@ export function mountCampaignRolls({container,user}={}){
      <strong>${escapeHTML(roll.userDisplayName||roll.userId||"Jogador")}</strong>
      <span class="dn-roll-meta">${escapeHTML(roll.formula)} · ${escapeHTML(roll.visibility)}</span>
     </div>
-    <div class="dn-roll-dice">${(roll.faces||[]).map(value=>`<span class="dn-roll-die">${Number(value)}</span>`).join("")}</div>
+    <div class="dn-roll-dice">${(roll.faces||[]).map((value,index)=>`<span class="dn-roll-die" title="${escapeHTML(roll.details?.[index]?.effect||"")}">${escapeHTML(roll.details?.[index]?.label||value)}</span>`).join("")}</div>
+    ${(roll.details||[]).some(detail=>detail.effect)?`<div class="dn-roll-meta">${escapeHTML(roll.details.map(detail=>detail.effect).filter(Boolean).join(" · "))}</div>`:""}
     <div class="dn-roll-total">Total: ${Number(roll.total)}</div>
     <div class="dn-roll-meta">Faces: ${Number(roll.rawTotal)} · Modificador: ${Number(roll.modifier)} · ${escapeHTML(roll.reason||"Sem descrição")}</div>
     ${roll.criticalCount?'<span class="dn-roll-meta">Acertos críticos: '+Number(roll.criticalCount)+'</span>':""}
     ${roll.failureCount?'<span class="dn-roll-meta">Falhas críticas: '+Number(roll.failureCount)+'</span>':""}
    </article>`).join(""):'<div class="dn-roll-message">Nenhuma rolagem registrada nesta campanha.</div>';
  }
+ function renderPresets(){
+  const manager=isManager(campaign);
+  $("#dnRollCustomPanel").hidden=!manager;
+  $("#dnCustomDieVisibility").disabled=!manager;
+  const select=$("#dnRollPreset"),current=select.value;
+  select.innerHTML='<option value="">D20 padrão</option>'+PRESETS.filter(x=>x!==20).map(sides=>`<option value="standard:${sides}">D${sides} padrão</option>`).join("")+
+   presets.filter(item=>item.visibility==="campaign"||manager).map(item=>`<option value="${escapeHTML(item.id)}">${escapeHTML(item.name)}</option>`).join("");
+  if([...select.options].some(option=>option.value===current))select.value=current;
+  const preset=presets.find(item=>item.id===select.value);
+  $("#dnRollSides").disabled=Boolean(preset)||select.value.startsWith("standard:");
+  if(select.value.startsWith("standard:"))$("#dnRollSides").value=select.value.slice(9);
+  $("#dnCustomDieList").innerHTML=presets.length?presets.map(item=>`
+   <article class="dn-roll-card">
+    <strong>${escapeHTML(item.name)}</strong>
+    <span class="dn-roll-meta">${item.faces?.length||0} faces · ${escapeHTML(item.visibility)}</span>
+    ${manager?'<button data-roll-action="delete-die" data-id="'+escapeHTML(item.id)+'" type="button">Excluir dado</button>':""}
+   </article>`).join(""):'<div class="dn-roll-message">Nenhum dado personalizado cadastrado.</div>';
+ }
  function listen(){
   cleanup();
   if(!firebaseConfigReady||!campaign){$("#dnRollStatus").textContent="Aguardando Firebase";render();return;}
   const visibility=isManager(campaign)?["campaign","gm"]:["campaign"];
-  unsubscribe=onSnapshot(query(
+  unsubscribers.push(onSnapshot(query(
    collection(db,"campaigns",campaign.id,"sharedRolls"),
    where("visibility","in",visibility),
    orderBy("createdAt","desc"),
@@ -106,9 +142,19 @@ export function mountCampaignRolls({container,user}={}){
   },error=>{
    $("#dnRollStatus").textContent="Indisponível";
    notify(error.message||"Não foi possível carregar rolagens.","error");
-  });
+  }));
+  unsubscribers.push(onSnapshot(query(
+   collection(db,"campaignDice"),
+   where("campaignId","==",campaign.id),
+   where("visibility","in",visibility)
+  ),snapshot=>{
+   if(destroyed)return;
+   presets=snapshot.docs.map(item=>({...item.data(),id:item.id}));
+   renderPresets();
+  },error=>notify(error.message||"Não foi possível carregar dados personalizados.","error")));
   $("#dnRollVisibility").disabled=!isManager(campaign);
   if(!isManager(campaign))$("#dnRollVisibility").value="campaign";
+  renderPresets();
  }
  async function initialize(){
   if(!firebaseConfigReady){$("#dnRollCampaign").innerHTML='<option value="">Configure Firebase</option>';return;}
@@ -130,8 +176,11 @@ export function mountCampaignRolls({container,user}={}){
   busy=true;$("#dnRollButton").disabled=true;
   try{
    const response=await rollCall({
-    campaignId:campaign.id,count,sides,modifier,visibility,
-    reason:$("#dnRollReason").value.trim()
+    campaignId:campaign.id,count,
+    sides:$("#dnRollSides").value,
+    presetId:$("#dnRollPreset").value&&!$("#dnRollPreset").value.startsWith("standard:")
+     ?$("#dnRollPreset").value:null,
+    modifier,visibility,reason:$("#dnRollReason").value.trim()
    });
    notify(`${response.data.formula}: ${response.data.faces.join(", ")} = ${response.data.total}`,"success");
   }catch(error){notify(error.message||"Falha ao rolar os dados.","error");}
@@ -140,12 +189,53 @@ export function mountCampaignRolls({container,user}={}){
  const onCampaignChange=()=>{campaign=campaigns.find(item=>item.id===$("#dnRollCampaign").value)||null;listen();};
  const onPreset=event=>{
   const button=event.target.closest("button[data-sides]");
-  if(button)$("#dnRollSides").value=button.dataset.sides;
+  if(button){$("#dnRollSides").value=button.dataset.sides;$("#dnRollPreset").value="standard:"+button.dataset.sides;renderPresets();}
+ };
+ const onPresetChange=()=>renderPresets();
+ async function saveCustomDie(){
+  if(busy||!campaign||!isManager(campaign)||!savePresetCall)return;
+  let faces;
+  try{faces=JSON.parse($("#dnCustomDieFaces").value);}catch{notify("O JSON de faces não é válido.","error");return;}
+  if(!Array.isArray(faces)){notify("As faces precisam ser uma lista JSON.","error");return;}
+  busy=true;$("#dnCustomDieSave").disabled=true;
+  try{
+   const response=await savePresetCall({
+    campaignId:campaign.id,
+    name:$("#dnCustomDieName").value,
+    description:$("#dnCustomDieDescription").value,
+    visibility:$("#dnCustomDieVisibility").value,
+    faces
+   });
+   $("#dnCustomDieName").value="";
+   $("#dnCustomDieDescription").value="";
+   notify(`Dado "${response.data.name}" salvo com ${response.data.faces} faces.`,"success");
+  }catch(error){notify(error.message||"Não foi possível salvar o dado.","error");}
+  finally{busy=false;$("#dnCustomDieSave").disabled=false;}
+ }
+ async function deleteCustomDie(id){
+  if(busy||!campaign||!isManager(campaign)||!deletePresetCall)return;
+  const preset=presets.find(item=>item.id===id);if(!preset)return;
+  if(!window.confirm(`Excluir o dado "${preset.name}"? As rolagens anteriores serão preservadas.`))return;
+  busy=true;
+  try{
+   await deletePresetCall({campaignId:campaign.id,presetId:id});
+   if($("#dnRollPreset").value===id)$("#dnRollPreset").value="";
+   notify("Dado personalizado excluído.","success");
+  }catch(error){notify(error.message||"Não foi possível excluir o dado.","error");}
+  finally{busy=false;renderPresets();}
+ }
+ const onCustomSave=()=>void saveCustomDie();
+ const onRollAction=event=>{
+  const button=event.target.closest("button[data-roll-action]");
+  if(button&&container.contains(button))void deleteCustomDie(button.dataset.id);
  };
  const onRoll=()=>void roll();
  $("#dnRollCampaign").addEventListener("change",onCampaignChange);
  $("#dnRollButton").addEventListener("click",onRoll);
+ $("#dnRollPreset").addEventListener("change",onPresetChange);
+ $("#dnCustomDieSave").addEventListener("click",onCustomSave);
  container.addEventListener("click",onPreset);
+ container.addEventListener("click",onRollAction);
  initialize();
  return{
   refresh:listen,
@@ -153,7 +243,10 @@ export function mountCampaignRolls({container,user}={}){
    if(destroyed)return;destroyed=true;cleanup();
    $("#dnRollCampaign")?.removeEventListener("change",onCampaignChange);
    $("#dnRollButton")?.removeEventListener("click",onRoll);
+   $("#dnRollPreset")?.removeEventListener("change",onPresetChange);
+   $("#dnCustomDieSave")?.removeEventListener("click",onCustomSave);
    container.removeEventListener("click",onPreset);
+   container.removeEventListener("click",onRollAction);
    container.replaceChildren();
   }
  };
