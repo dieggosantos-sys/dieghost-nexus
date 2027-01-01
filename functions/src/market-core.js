@@ -159,11 +159,12 @@ export function applyShopPurchase(shop, walletInput, requestedLines, options = {
 
 export function applyShopPurchaseToPortfolio(shop, portfolioInput, requestedLines, options = {}) {
   const portfolio = normalizePortfolio(portfolioInput);
+  const reservedCurrency = reservedCurrencyTotals(portfolio.auctionEscrow);
   const purchase = applyShopPurchase(
     shop,
     portfolio.balances,
     requestedLines,
-    options
+    { ...options, reservedCurrency }
   );
   const purchasedItems = purchase.receipt.lines.map(line => ({
     itemId: line.itemId,
@@ -187,16 +188,27 @@ export function restockShop(shop, options = {}) {
   if (!shop || !Array.isArray(shop.items)) throw new TypeError("Loja inválida.");
   const now = Number(options.now ?? Date.now());
   if (!Number.isFinite(now)) throw new TypeError("Data de reposição inválida.");
-  const lastRestock = Number(shop.lastRestockAt || 0);
-  const elapsedHours = Math.max(0, (now - lastRestock) / 3600000);
+  const timestampValue = value => {
+    if (value && typeof value.toMillis === "function") return value.toMillis();
+    if (value instanceof Date) return value.getTime();
+    const parsed = Number(value || 0);
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  const lastRestock = timestampValue(shop.lastRestockAt || shop.createdAt);
   const items = shop.items.map(item => {
     if (!item.restockHours || !item.restockAmount || item.maxStock == null) return item;
+    const elapsedHours = Math.max(0, (now - timestampValue(item.lastRestockAt || lastRestock)) / 3600000);
     const cycles = Math.floor(elapsedHours / item.restockHours);
     if (!cycles) return item;
     const restored = Math.min(item.maxStock, item.stock + cycles * item.restockAmount);
-    return { ...item, stock: restored };
+    return { ...item, stock: restored, lastRestockAt: now };
   });
-  return { ...shop, items, lastRestockAt: now };
+  const changed = items.some((item, index) => item !== shop.items[index]);
+  return {
+    ...shop,
+    items,
+    ...(changed ? { lastRestockAt: now } : {})
+  };
 }
 
 function normalizeAssetLines(items = []) {
@@ -250,7 +262,25 @@ function normalizePortfolio(input = {}) {
       quantity: (existing?.quantity || 0) + quantity
     });
   }
-  return { balances, items: [...items.values()] };
+  const auctionEscrow = {};
+  for (const [auctionId, reserve] of Object.entries(input.auctionEscrow || {})) {
+    auctionEscrow[safeId(auctionId, "Leilão")] = {
+      currency: safeId(reserve.currency, "Moeda reservada"),
+      amount: amount(reserve.amount, "Valor reservado", { min: 1 })
+    };
+  }
+  return { balances, items: [...items.values()], auctionEscrow };
+}
+
+function reservedCurrencyTotals(auctionEscrow = {}) {
+  const totals = {};
+  for (const reserve of Object.values(auctionEscrow)) {
+    totals[reserve.currency] = (totals[reserve.currency] || 0) + reserve.amount;
+    if (!Number.isSafeInteger(totals[reserve.currency])) {
+      throw new RangeError("O valor reservado ultrapassa o limite seguro.");
+    }
+  }
+  return totals;
 }
 
 function applyAssetLines(portfolioInput, itemLines, currencyInput, direction) {
@@ -265,8 +295,9 @@ function applyAssetLines(portfolioInput, itemLines, currencyInput, direction) {
       }
     }
     for (const [currency, value] of Object.entries(currencyInput)) {
-      if ((balances[currency] || 0) < value) {
-        throw new Error(`Saldo insuficiente de ${currency} para concluir a troca.`);
+      const reserved = reservedCurrencyTotals(portfolio.auctionEscrow)[currency] || 0;
+      if ((balances[currency] || 0) - reserved < value) {
+        throw new Error(`Saldo disponível insuficiente de ${currency} para concluir a troca.`);
       }
     }
     for (const line of itemLines) {
@@ -293,7 +324,7 @@ function applyAssetLines(portfolioInput, itemLines, currencyInput, direction) {
       }
     }
   }
-  return { balances, items: [...items.values()] };
+  return { balances, items: [...items.values()], auctionEscrow: { ...portfolio.auctionEscrow } };
 }
 
 export function settleTradeOffer(offer, makerPortfolio, targetPortfolio, now = Date.now()) {
@@ -381,6 +412,124 @@ export function placeAuctionBid(auction, bidderId, bidAmount, now = Date.now()) 
     highestBidderId: bidderId,
     bidsCount: auction.bidsCount + 1,
     updatedAt: now
+  };
+}
+
+export function escrowAuctionItem(auction, sellerPortfolio) {
+  if (!auction || auction.status !== "open" || auction.itemEscrowed === true) {
+    throw new Error("Leilão inválido para reserva.");
+  }
+  const sellerAfter = applyAssetLines(
+    sellerPortfolio,
+    [{ itemId: auction.itemId, name: auction.itemName, quantity: auction.quantity }],
+    {},
+    "debit"
+  );
+  return {
+    auction: { ...auction, itemEscrowed: true },
+    sellerPortfolio: sellerAfter
+  };
+}
+
+export function placeAuctionBidWithEscrow(
+  auction,
+  bidderId,
+  bidAmount,
+  bidderPortfolioInput,
+  previousBidderPortfolioInput = null,
+  now = Date.now()
+) {
+  const bidderPortfolio = normalizePortfolio(bidderPortfolioInput);
+  const previousBidderId = auction?.highestBidderId || null;
+  const previousPortfolio = previousBidderPortfolioInput
+    ? normalizePortfolio(previousBidderPortfolioInput)
+    : null;
+  let previousFinal = previousPortfolio;
+  if (previousBidderId) {
+    if (!previousFinal) throw new Error("Carteira do maior lance atual não encontrada.");
+    const existingReserve = previousFinal.auctionEscrow[auction.id];
+    if (!existingReserve || existingReserve.amount !== auction.highestBid) {
+      throw new Error("Reserva do maior lance atual está inconsistente.");
+    }
+    delete previousFinal.auctionEscrow[auction.id];
+  }
+  const sameBidder = previousBidderId === bidderId;
+  const bidderBase = sameBidder ? previousFinal : bidderPortfolio;
+  if (!bidderBase) throw new Error("Carteira do licitante não encontrada.");
+  const updatedAuction = placeAuctionBid(auction, bidderId, bidAmount, now);
+  const alreadyReserved = reservedCurrencyTotals(bidderBase.auctionEscrow)[auction.currency] || 0;
+  const available = (bidderBase.balances[auction.currency] || 0) - alreadyReserved;
+  if (available < updatedAuction.highestBid) {
+    throw new Error(`Saldo disponível insuficiente. Lance necessário: ${updatedAuction.highestBid}.`);
+  }
+  bidderBase.auctionEscrow[auction.id] = {
+    currency: auction.currency,
+    amount: updatedAuction.highestBid
+  };
+  return {
+    auction: updatedAuction,
+    bidderPortfolio: bidderBase,
+    previousBidderPortfolio: sameBidder ? bidderBase : previousFinal
+  };
+}
+
+export function settleAuctionWithEscrow(
+  auction,
+  sellerPortfolioInput,
+  winnerPortfolioInput = null,
+  now = Date.now()
+) {
+  if (auction?.itemEscrowed !== true) throw new Error("O item do leilão não está reservado.");
+  const settled = settleAuction(auction, now);
+  const sellerPortfolio = normalizePortfolio(sellerPortfolioInput);
+  if (settled.status === "unsold") {
+    const returned = applyAssetLines(
+      sellerPortfolio,
+      [],
+      {},
+      "credit"
+    );
+    const sellerItems = new Map(returned.items.map(item => [item.itemId, item]));
+    const existing = sellerItems.get(auction.itemId);
+    sellerItems.set(auction.itemId, {
+      itemId: auction.itemId,
+      name: auction.itemName || existing?.name || auction.itemId,
+      quantity: (existing?.quantity || 0) + auction.quantity
+    });
+    return {
+      auction: settled,
+      sellerPortfolio: { ...returned, items: [...sellerItems.values()] },
+      winnerPortfolio: null
+    };
+  }
+
+  if (!winnerPortfolioInput) throw new Error("Carteira do vencedor não encontrada.");
+  const winnerPortfolio = normalizePortfolio(winnerPortfolioInput);
+  const reserve = winnerPortfolio.auctionEscrow[auction.id];
+  if (!reserve || reserve.currency !== auction.currency ||
+      reserve.amount !== settled.finalPrice) {
+    throw new Error("A reserva do lance vencedor está inconsistente.");
+  }
+  const winnerBalances = { ...winnerPortfolio.balances };
+  winnerBalances[auction.currency] -= reserve.amount;
+  delete winnerPortfolio.auctionEscrow[auction.id];
+  const winnerAfterDebit = { ...winnerPortfolio, balances: winnerBalances };
+  const sellerBalances = { ...sellerPortfolio.balances };
+  sellerBalances[auction.currency] = (sellerBalances[auction.currency] || 0) + reserve.amount;
+  if (!Number.isSafeInteger(sellerBalances[auction.currency])) {
+    throw new RangeError("Saldo do vendedor excede o limite seguro.");
+  }
+  const winnerItems = new Map(winnerAfterDebit.items.map(item => [item.itemId, item]));
+  const existing = winnerItems.get(auction.itemId);
+  winnerItems.set(auction.itemId, {
+    itemId: auction.itemId,
+    name: auction.itemName || existing?.name || auction.itemId,
+    quantity: (existing?.quantity || 0) + auction.quantity
+  });
+  return {
+    auction: settled,
+    sellerPortfolio: { ...sellerPortfolio, balances: sellerBalances },
+    winnerPortfolio: { ...winnerAfterDebit, items: [...winnerItems.values()] }
   };
 }
 
