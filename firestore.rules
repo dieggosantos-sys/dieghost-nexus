@@ -61,7 +61,8 @@ service cloud.firestore {
 
     // Conteúdo público compartilhado pela comunidade.
     match /publicContent/{contentId} {
-      allow read: if true;
+      allow read: if resource.data.visibility == "public"
+        || (signedIn() && resource.data.ownerId == request.auth.uid);
       allow create: if signedIn()
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.visibility == "public";
