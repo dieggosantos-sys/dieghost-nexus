@@ -21,7 +21,7 @@ import {
 } from "./market-engine.js";
 
 const CSS=`
-.dn-market{display:grid;gap:15px;color:#f5f3ff}
+.dn-market{display:grid;gap:15px;color:#f5f3ff}.dn-market [hidden]{display:none!important}
 .dn-market *{box-sizing:border-box}
 .dn-market h2{margin:0 0 6px;font-size:21px}
 .dn-market h3{margin:0 0 8px;font-size:14px}
@@ -70,7 +70,7 @@ function parseJSON(selector,label){
  catch{throw new Error(`${label}: JSON inválido.`);}
 }
 
-export function mountMarket({container,user}={}){
+export function mountMarket({container,user,section=""}={}){
  if(!(container instanceof HTMLElement)||!user?.uid)throw new Error("Mercado: container ou usuário inválido.");
  injectStyles();
  const functions=firebaseConfigReady?getFunctions(app,"us-central1"):null;
@@ -89,11 +89,11 @@ export function mountMarket({container,user}={}){
    <h3>Minha carteira</h3>
    <div id="dnMarketWallet" class="dn-market-wallet"><div class="dn-market-empty">Carregando carteira...</div></div>
   </section>
-  <section class="dn-market-panel">
+  <section class="dn-market-panel" data-market-section="shops">
    <div class="dn-market-row"><div><h3>Mercadores e lojas</h3><p class="dn-market-muted">Os estoques e preços são gerenciados pela equipe da campanha.</p></div><span id="dnMarketShopCount" class="dn-market-muted">0 lojas</span></div>
    <div id="dnMarketShops" class="dn-market-grid"><div class="dn-market-empty">Carregando lojas...</div></div>
   </section>
-  <section class="dn-market-panel">
+  <section class="dn-market-panel" data-market-section="auctions">
    <h3>Leilões da campanha</h3>
    <div id="dnMarketAuctions" class="dn-market-grid"><div class="dn-market-empty">Carregando leilões...</div></div>
    <div style="border-top:1px solid #ffffff16;margin-top:14px;padding-top:13px">
@@ -109,7 +109,7 @@ export function mountMarket({container,user}={}){
     <button id="marketAuctionCreate" class="primary" type="button" style="margin-top:10px">Anunciar item em leilão</button>
    </div>
   </section>
-  <section class="dn-market-panel" id="dnMarketShopForm">
+  <section class="dn-market-panel" id="dnMarketShopForm" data-market-section="shops">
    <h3>Criar loja</h3>
    <div class="dn-market-form">
     <label>Nome<input id="marketShopName" maxlength="100"></label>
@@ -124,7 +124,7 @@ export function mountMarket({container,user}={}){
    </div>
    <div class="dn-market-actions" style="margin-top:10px"><button class="primary" id="marketShopCreate" type="button">Criar loja</button></div>
   </section>
-  <section class="dn-market-panel" id="dnMarketWalletAdmin">
+  <section class="dn-market-panel" id="dnMarketWalletAdmin" data-market-section="shops">
    <h3>Administrar carteira de jogador</h3>
    <p class="dn-market-muted">Créditos e débitos ficam registrados no livro-razão da campanha.</p>
    <div class="dn-market-form">
@@ -135,7 +135,7 @@ export function mountMarket({container,user}={}){
    </div>
    <button class="primary" id="marketWalletAdjust" type="button" style="margin-top:10px">Aplicar ajuste</button>
   </section>
-  <section class="dn-market-panel">
+  <section class="dn-market-panel" data-market-section="trading">
    <h3>Propor uma troca</h3>
    <p class="dn-market-muted">A outra pessoa só recebe a troca depois de aceitar. Os dois inventários e as duas carteiras são atualizados na mesma transação.</p>
    <div class="dn-market-form">
@@ -150,10 +150,15 @@ export function mountMarket({container,user}={}){
    <button class="primary" id="marketTradeCreate" type="button" style="margin-top:10px">Enviar oferta de troca</button>
    <div id="marketTradeMessage" class="dn-market-msg" role="status"></div>
   </section>
-  <section class="dn-market-panel"><h3>Minhas ofertas de troca</h3><div id="dnMarketTrades" class="dn-market-grid"><div class="dn-market-empty">Carregando ofertas...</div></div></section>
+  <section class="dn-market-panel" data-market-section="trading"><h3>Minhas ofertas de troca</h3><div id="dnMarketTrades" class="dn-market-grid"><div class="dn-market-empty">Carregando ofertas...</div></div></section>
   <div class="dn-market-msg" id="dnMarketMessage" role="status"></div>
  </section>`;
  const $=selector=>container.querySelector(selector);
+ if(section){
+  container.querySelectorAll("[data-market-section]").forEach(panel=>{
+   panel.hidden=panel.dataset.marketSection!==section;
+  });
+ }
  function notify(value,type=""){
   $("#dnMarketMessage").textContent=value;
   $("#dnMarketMessage").className=`dn-market-msg ${type}`;
@@ -471,3 +476,8 @@ export function mountMarket({container,user}={}){
   }
  };
 }
+
+
+export const mountMarketShops = options => mountMarket({ ...options, section: "shops" });
+export const mountMarketTrading = options => mountMarket({ ...options, section: "trading" });
+export const mountMarketAuctions = options => mountMarket({ ...options, section: "auctions" });
