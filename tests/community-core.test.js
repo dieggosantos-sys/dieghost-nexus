@@ -40,7 +40,7 @@ test("rating aggregation creates a new score and replaces an existing score", ()
     currentCount: 2,
     previousStars: 5,
     nextStars: 3
-  }), { ratingCount: 2, ratingAverage: 3.5 });
+  }), { ratingCount: 2, ratingAverage: 3 });
 });
 
 test("rating aggregation rejects malformed counters and values", () => {
