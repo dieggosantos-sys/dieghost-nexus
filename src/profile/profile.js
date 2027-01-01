@@ -276,11 +276,11 @@ export function mountProfile({ container, user } = {}) {
     try {
       profile = nextProfile;
       saveLocalProfile(user.uid, profile, preferences);
-      await updateProfile(user, {
-        displayName: profile.displayName,
-        photoURL: profile.avatarUrl || null
-      });
       if (firebaseConfigReady) {
+        await updateProfile(user, {
+          displayName: profile.displayName,
+          photoURL: profile.avatarUrl || null
+        });
         await setDoc(doc(db, "profiles", user.uid), {
           ...createProfileDocument({
             userId: user.uid,
