@@ -178,6 +178,8 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 - Metadados de arquivos de campanha são protegidos por regras Firestore; somente gestores ou o remetente podem excluir.
 
 ## Rolagens compartilhadas da campanha
+- Dados customizados por campanha podem usar de 2 a 500 faces com resultados, pesos, rótulos, tipos e efeitos próprios; a rolagem ponderada também é executada no servidor.
+
 - Rolagens geradas com fonte criptograficamente segura no servidor.
 - Suporte a 1–100 dados, 2–500 faces e modificadores limitados.
 - Resultados, fórmula, usuário, contexto e visibilidade registrados em histórico imutável.
