@@ -2264,3 +2264,61 @@ test("community ratings, reports and installed library are server-managed", asyn
   }));
   await assertFails(getDoc(doc(playerDb,"nexusCommunityReports","report-1")));
 });
+
+
+test("shared campaign dice rolls are visible by audience but cannot be forged by clients", async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), "campaigns", CAMPAIGN_ID, "sharedRolls", "roll-1"), {
+      id: "roll-1",
+      campaignId: CAMPAIGN_ID,
+      ownerId: "owner-1",
+      userId: "player-1",
+      count: 2,
+      sides: 20,
+      modifier: 3,
+      faces: [17, 4],
+      rawTotal: 21,
+      total: 24,
+      criticalCount: 0,
+      failureCount: 0,
+      formula: "2d20+3",
+      reason: "Attack test",
+      visibility: "campaign",
+      createdAt: new Date()
+    });
+    await setDoc(doc(context.firestore(), "campaigns", CAMPAIGN_ID, "sharedRolls", "roll-secret"), {
+      id: "roll-secret",
+      campaignId: CAMPAIGN_ID,
+      ownerId: "owner-1",
+      userId: "gm-1",
+      count: 1,
+      sides: 20,
+      modifier: 0,
+      faces: [20],
+      rawTotal: 20,
+      total: 20,
+      criticalCount: 1,
+      failureCount: 0,
+      formula: "1d20+0",
+      reason: "Secret NPC test",
+      visibility: "gm",
+      createdAt: new Date()
+    });
+  });
+  const playerDb = dbFor("player-1");
+  const gmDb = dbFor("gm-1");
+  await assertSucceeds(getDoc(doc(playerDb, "campaigns", CAMPAIGN_ID, "sharedRolls", "roll-1")));
+  await assertFails(getDoc(doc(playerDb, "campaigns", CAMPAIGN_ID, "sharedRolls", "roll-secret")));
+  await assertSucceeds(getDoc(doc(gmDb, "campaigns", CAMPAIGN_ID, "sharedRolls", "roll-secret")));
+  await assertFails(setDoc(doc(playerDb, "campaigns", CAMPAIGN_ID, "sharedRolls", "forged"), {
+    id: "forged",
+    campaignId: CAMPAIGN_ID,
+    userId: "player-1",
+    faces: [20],
+    total: 20,
+    visibility: "campaign"
+  }));
+  await assertFails(updateDoc(doc(playerDb, "campaigns", CAMPAIGN_ID, "sharedRolls", "roll-1"), {
+    total: 999999
+  }));
+});
