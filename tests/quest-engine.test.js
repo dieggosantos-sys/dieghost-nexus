@@ -117,3 +117,27 @@ test("quest objective and reward limits reject malformed values", () => {
     rewards: [{ type: "xp", amount: -4 }]
   }));
 });
+
+test("imported progress cannot complete an objective before its prerequisites", () => {
+  let record = createQuest({
+    id: "quest-imported",
+    title: "Imported dependency order",
+    objectives: [
+      {
+        id: "follow-up",
+        title: "Return the report",
+        type: "checkbox",
+        progress: 1,
+        dependencies: ["first"]
+      },
+      {
+        id: "first",
+        title: "Find the evidence",
+        type: "checkbox"
+      }
+    ]
+  });
+  assert.equal(record.objectives[0].status, "locked");
+  record = updateQuestObjective(record, "first", { mode: "complete" });
+  assert.equal(record.objectives[0].status, "completed");
+});
