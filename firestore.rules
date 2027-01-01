@@ -1515,6 +1515,10 @@ service cloud.firestore {
     function canReadJournalEntry(data) {
       return hasActiveMembership(data.campaignId)
         && (
+          !data.archived
+          || isJournalManager(data.campaignId)
+        )
+        && (
           data.visibility in ['public', 'participants']
           || (data.visibility == 'gm_only'
             && campaignRole(data.campaignId) in ['owner', 'gm', 'co_gm'])
