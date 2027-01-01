@@ -56,6 +56,13 @@ test("co-GMs can view hidden quest objectives with the other campaign managers",
   });
   assert.equal(getVisibleObjectives(record, { role: "co_gm" }).length, 2);
   assert.equal(getVisibleObjectives(record, { role: "player" }).length, 1);
+  const gmOnly = createQuest({
+    id: "quest-gm",
+    title: "GM mission",
+    objectives: [{ id: "gm-secret", title: "Secret", visibility: "gm" }]
+  });
+  assert.equal(getVisibleObjectives(gmOnly, { role: "player" }).length, 0);
+  assert.equal(getVisibleObjectives(gmOnly, { role: "co_gm" }).length, 1);
 });
 
 test("quest dependency graph rejects missing references and cycles", () => {
