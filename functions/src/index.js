@@ -4,6 +4,10 @@ import { getStorage } from "firebase-admin/storage";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { buildInvitationAcceptance } from "./invitation-core.js";
 import { validateCampaignFileAccess } from "./campaign-files-core.js";
+import {
+  calculateRatingAggregate,
+  validateCommunityRatingInput
+} from "./community-core.js";
 
 const app = getApps().length ? getApps()[0] : initializeApp();
 const db = getFirestore(app);
@@ -155,5 +159,115 @@ export const deleteCampaignFile = onCall({
     return { deleted: true };
   } catch {
     throw new HttpsError("internal", "Não foi possível excluir o arquivo.");
+  }
+});
+
+
+export const rateCommunityTemplate = onCall({
+  region: "us-central1",
+  maxInstances: 30
+}, async request => {
+  if (!request.auth?.uid) {
+    throw new HttpsError("unauthenticated", "Entre na sua conta para avaliar modelos.");
+  }
+  let input;
+  try {
+    input = validateCommunityRatingInput({
+      userId: request.auth.uid,
+      templateId: request.data?.templateId,
+      stars: request.data?.stars,
+      comment: request.data?.comment || ""
+    });
+  } catch (error) {
+    throw new HttpsError("invalid-argument", error.message);
+  }
+
+  const templateRef = db.collection("communityTemplates").doc(input.templateId);
+  const ratingRef = templateRef.collection("ratings").doc(input.userId);
+  try {
+    return await db.runTransaction(async transaction => {
+      const [templateSnapshot, ratingSnapshot] = await Promise.all([
+        transaction.get(templateRef),
+        transaction.get(ratingRef)
+      ]);
+      if (!templateSnapshot.exists) {
+        throw new HttpsError("not-found", "Modelo não encontrado.");
+      }
+      const template = templateSnapshot.data();
+      if (template.status !== "published" ||
+          !["public", "unlisted"].includes(template.visibility)) {
+        throw new HttpsError("not-found", "Modelo não disponível para avaliação.");
+      }
+      if (template.authorId === input.userId) {
+        throw new HttpsError("permission-denied", "Você não pode avaliar seu próprio modelo.");
+      }
+      const previousStars = ratingSnapshot.exists
+        ? ratingSnapshot.data().stars
+        : null;
+      const aggregate = calculateRatingAggregate({
+        currentAverage: template.ratingAverage || 0,
+        currentCount: template.ratingCount || 0,
+        previousStars,
+        nextStars: input.stars
+      });
+      transaction.set(ratingRef, {
+        userId: input.userId,
+        stars: input.stars,
+        comment: input.comment,
+        updatedAt: FieldValue.serverTimestamp(),
+        ...(ratingSnapshot.exists
+          ? { createdAt: ratingSnapshot.data().createdAt || FieldValue.serverTimestamp() }
+          : { createdAt: FieldValue.serverTimestamp() })
+      });
+      transaction.update(templateRef, {
+        ...aggregate,
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      return aggregate;
+    });
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("internal", "Não foi possível registrar a avaliação.");
+  }
+});
+
+export const downloadCommunityTemplate = onCall({
+  region: "us-central1",
+  maxInstances: 30
+}, async request => {
+  if (!request.auth?.uid) {
+    throw new HttpsError("unauthenticated", "Entre na sua conta para importar modelos.");
+  }
+  const templateId = request.data?.templateId;
+  if (!validId(templateId)) {
+    throw new HttpsError("invalid-argument", "Identificador do modelo inválido.");
+  }
+  const templateRef = db.collection("communityTemplates").doc(templateId);
+  try {
+    return await db.runTransaction(async transaction => {
+      const snapshot = await transaction.get(templateRef);
+      if (!snapshot.exists) throw new HttpsError("not-found", "Modelo não encontrado.");
+      const record = snapshot.data();
+      if (record.status !== "published" ||
+          !["public", "unlisted"].includes(record.visibility)) {
+        throw new HttpsError("not-found", "Modelo não disponível.");
+      }
+      if (!record.payload || typeof record.payload !== "object" ||
+          Array.isArray(record.payload)) {
+        throw new HttpsError("failed-precondition", "O modelo contém dados inválidos.");
+      }
+      transaction.update(templateRef, {
+        downloads: FieldValue.increment(1),
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      return {
+        title: String(record.title || "Modelo"),
+        category: String(record.category || "other"),
+        payload: record.payload
+      };
+    });
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("internal", "Não foi possível importar o modelo.");
   }
 });
