@@ -2054,3 +2054,88 @@ test("GM-only campaign maps and tokens remain hidden from players", async () => 
   }));
   await assertFails(getDoc(doc(dbFor("player-1"), "campaignMaps", "map-gm-only")));
 });
+
+
+test("campaign journeys are manager-created and event visibility is enforced", async () => {
+  const gmDb = dbFor("gm-1");
+  const playerDb = dbFor("player-1");
+  const journeyRef = doc(gmDb, "campaignJourneys", "journey-1");
+  const journey = {
+    id: "journey-1",
+    campaignId: CAMPAIGN_ID,
+    ownerId: "owner-1",
+    createdBy: "gm-1",
+    title: "Road to the Old City",
+    description: "A long journey through the forest.",
+    status: "planned",
+    visibility: "campaign",
+    waypoints: [
+      { id: "start", name: "Village", distanceFromPrevious: 0, terrain: "road" },
+      { id: "end", name: "City", distanceFromPrevious: 100, terrain: "forest" }
+    ],
+    legs: [{ distance: 100, totalDays: 3 }],
+    currentWaypointIndex: 0,
+    distanceTravelled: 0,
+    totalDistance: 100,
+    estimatedDays: 3,
+    elapsedDays: 0,
+    baseSpeed: 30,
+    pace: "normal",
+    weather: "clear",
+    suppliesPerDay: 1,
+    suppliesRequired: 3,
+    suppliesConsumed: 0,
+    events: [],
+    startedAt: null,
+    completedAt: null,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  };
+  await assertSucceeds(setDoc(journeyRef, journey));
+  await assertSucceeds(getDoc(doc(playerDb, "campaignJourneys", "journey-1")));
+  await assertFails(updateDoc(doc(playerDb, "campaignJourneys", "journey-1"), {
+    status: "completed",
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(setDoc(doc(playerDb, "campaignJourneys", "forged"), {
+    ...journey,
+    id: "forged",
+    createdBy: "player-1"
+  }));
+  await assertSucceeds(updateDoc(journeyRef, {
+    status: "travelling",
+    startedAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+
+  const publicEvent = doc(gmDb, "campaignJourneys", "journey-1", "events", "public-event");
+  await assertSucceeds(setDoc(publicEvent, {
+    id: "public-event",
+    campaignId: CAMPAIGN_ID,
+    journeyId: "journey-1",
+    ownerId: "owner-1",
+    createdBy: "gm-1",
+    type: "discovery",
+    title: "Hidden trail",
+    description: "The party finds an old trail.",
+    visibility: "campaign",
+    day: 1,
+    createdAt: serverTimestamp()
+  }));
+  const secretEvent = doc(gmDb, "campaignJourneys", "journey-1", "events", "secret-event");
+  await assertSucceeds(setDoc(secretEvent, {
+    id: "secret-event",
+    campaignId: CAMPAIGN_ID,
+    journeyId: "journey-1",
+    ownerId: "owner-1",
+    createdBy: "gm-1",
+    type: "note",
+    title: "Secret encounter",
+    description: "A hidden watcher follows the group.",
+    visibility: "gm",
+    day: 2,
+    createdAt: serverTimestamp()
+  }));
+  await assertSucceeds(getDoc(doc(playerDb, "campaignJourneys", "journey-1", "events", "public-event")));
+  await assertFails(getDoc(doc(playerDb, "campaignJourneys", "journey-1", "events", "secret-event")));
+});
