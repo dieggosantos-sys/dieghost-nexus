@@ -7,7 +7,7 @@
     "node": "22"
   },
   "scripts": {
-    "check": "node --check src/index.js && node --check src/invitation-core.js && node --check src/campaign-files-core.js && node --check src/community-core.js"
+    "check": "node --check src/index.js && node --check src/invitation-core.js && node --check src/campaign-files-core.js && node --check src/quest-core.js"
   },
   "dependencies": {
     "firebase-admin": "^14.7.0",
