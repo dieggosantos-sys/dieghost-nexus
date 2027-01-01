@@ -4,6 +4,9 @@ import {
   applyShopPurchase,
   applyShopPurchaseToPortfolio,
   createAuction,
+  escrowAuctionItem,
+  placeAuctionBidWithEscrow,
+  settleAuctionWithEscrow,
   createShop,
   createTradeOffer,
   placeAuctionBid,
@@ -208,4 +211,148 @@ test("shop purchase adds purchased items to the player portfolio", () => {
   assert.equal(result.portfolio.items.find(item=>item.itemId==="herb").quantity, 3);
   assert.equal(result.portfolio.items.find(item=>item.itemId==="sword").quantity, 1);
   assert.equal(result.shop.items[0].stock, 3);
+});
+
+test("auction escrow locks seller inventory and reserves bid funds", () => {
+  const auction = createAuction({
+    id: "auction-escrow",
+    campaignId: "campaign-1",
+    ownerId: "owner-1",
+    sellerId: "seller-1",
+    itemId: "relic",
+    itemName: "Ancient Relic",
+    quantity: 1,
+    currency: "gold",
+    startPrice: 100,
+    minimumIncrement: 10,
+    endsAt: 10000,
+    now: 1000
+  });
+  const seller = {
+    balances: { gold: 20 },
+    items: [{ itemId: "relic", name: "Ancient Relic", quantity: 2 }]
+  };
+  const escrowed = escrowAuctionItem(auction, seller);
+  assert.equal(escrowed.auction.itemEscrowed, true);
+  assert.equal(escrowed.sellerPortfolio.items[0].quantity, 1);
+  assert.equal(seller.items[0].quantity, 2);
+
+  const bidder = {
+    balances: { gold: 300 },
+    items: [],
+    auctionEscrow: { "other-auction": { currency: "gold", amount: 100 } }
+  };
+  const bid = placeAuctionBidWithEscrow(
+    escrowed.auction, "bidder-1", 100, bidder, null, 2000
+  );
+  assert.equal(bid.auction.highestBidderId, "bidder-1");
+  assert.equal(bid.bidderPortfolio.balances.gold, 300);
+  assert.equal(bid.bidderPortfolio.auctionEscrow["auction-escrow"].amount, 100);
+  assert.equal(bid.bidderPortfolio.auctionEscrow["other-auction"].amount, 100);
+});
+
+test("outbid bidders have reservations released and winner settles item and currency", () => {
+  const auction = createAuction({
+    id: "auction-settle",
+    campaignId: "campaign-1",
+    ownerId: "owner-1",
+    sellerId: "seller-1",
+    itemId: "relic",
+    itemName: "Ancient Relic",
+    quantity: 1,
+    currency: "gold",
+    startPrice: 100,
+    minimumIncrement: 10,
+    endsAt: 10000,
+    now: 1000
+  });
+  const sellerStart = escrowAuctionItem(auction, {
+    balances: { gold: 10 },
+    items: [{ itemId: "relic", name: "Ancient Relic", quantity: 1 }]
+  });
+  const first = placeAuctionBidWithEscrow(
+    sellerStart.auction,
+    "bidder-1",
+    100,
+    { balances: { gold: 300 }, items: [] },
+    null,
+    2000
+  );
+  const second = placeAuctionBidWithEscrow(
+    first.auction,
+    "bidder-2",
+    120,
+    { balances: { gold: 250 }, items: [] },
+    first.bidderPortfolio,
+    3000
+  );
+  assert.equal(second.previousBidderPortfolio.auctionEscrow["auction-settle"], undefined);
+  assert.equal(second.bidderPortfolio.auctionEscrow["auction-settle"].amount, 120);
+
+  const settled = settleAuctionWithEscrow(
+    second.auction,
+    sellerStart.sellerPortfolio,
+    second.bidderPortfolio,
+    11000
+  );
+  assert.equal(settled.auction.status, "sold");
+  assert.equal(settled.sellerPortfolio.balances.gold, 130);
+  assert.equal(settled.winnerPortfolio.balances.gold, 130);
+  assert.equal(settled.winnerPortfolio.items[0].itemId, "relic");
+  assert.equal(settled.winnerPortfolio.items[0].quantity, 1);
+  assert.equal(settled.winnerPortfolio.auctionEscrow["auction-settle"], undefined);
+});
+
+test("unsold escrowed auction returns the item to seller", () => {
+  const auction = createAuction({
+    id: "auction-unsold",
+    campaignId: "campaign-1",
+    ownerId: "owner-1",
+    sellerId: "seller-1",
+    itemId: "book",
+    itemName: "Old Book",
+    currency: "gold",
+    startPrice: 25,
+    endsAt: 10000,
+    now: 1000
+  });
+  const escrowed = escrowAuctionItem(auction, {
+    balances: { gold: 10 },
+    items: [{ itemId: "book", name: "Old Book", quantity: 3 }]
+  });
+  const result = settleAuctionWithEscrow(escrowed.auction, escrowed.sellerPortfolio, null, 11000);
+  assert.equal(result.auction.status, "unsold");
+  assert.equal(result.sellerPortfolio.items[0].quantity, 3);
+});
+
+test("shop purchases and player trades cannot spend auction-reserved currency", () => {
+  const wallet = {
+    balances: { gold: 500 },
+    items: [{ itemId: "potion", name: "Potion", quantity: 2 }],
+    auctionEscrow: { "auction-1": { currency: "gold", amount: 450 } }
+  };
+  assert.throws(() => applyShopPurchaseToPortfolio(
+    shop(), wallet, [{ itemId: "sword", quantity: 1 }],
+    { buyerId: "player-1" }
+  ), /Saldo insuficiente/);
+
+  const offer = createTradeOffer({
+    id: "trade-reserved",
+    campaignId: "campaign-1",
+    ownerId: "owner-1",
+    makerId: "player-1",
+    targetId: "player-2",
+    offeredItems: [],
+    requestedItems: [],
+    offeredCurrency: { gold: 100 },
+    requestedCurrency: {},
+    expiresAt: 9000,
+    now: 1000
+  });
+  assert.throws(() => settleTradeOffer(
+    offer,
+    wallet,
+    { balances: {}, items: [] },
+    2000
+  ), /Saldo disponível insuficiente/);
 });
