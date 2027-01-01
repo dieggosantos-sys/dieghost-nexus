@@ -99,3 +99,28 @@ test("automation cooldown blocks repeats and allows execution at the deadline", 
   assert.equal(available.automation.lastExecutedAt, 11000);
   assert.equal(availableContext.character.xp, 15);
 });
+
+test("inventory automation supports structured and legacy array inventories", () => {
+  const structured = { inventory: { items: [{ itemId: "potion", name: "Poção", quantity: 2 }] } };
+  const added = executeAction(createAction("add_item", {
+    itemId: "potion",
+    name: "Poção",
+    quantity: 3
+  }), structured);
+  assert.equal(added.success, true);
+  assert.equal(structured.inventory.items.length, 1);
+  assert.equal(structured.inventory.items[0].quantity, 5);
+
+  const removed = executeAction(createAction("remove_item", {
+    itemId: "potion",
+    name: "Poção",
+    quantity: 2
+  }), structured);
+  assert.equal(removed.success, true);
+  assert.equal(structured.inventory.items[0].quantity, 3);
+
+  const legacy = { inventory: [{ name: "Poção", quantity: 1 }] };
+  executeAction(createAction("add_item", { name: "Ração", quantity: 2 }), legacy);
+  assert.equal(legacy.inventory.length, 2);
+  assert.equal(legacy.inventory[1].name, "Ração");
+});
