@@ -2139,3 +2139,108 @@ test("campaign journeys are manager-created and event visibility is enforced", a
   await assertSucceeds(getDoc(doc(playerDb, "campaignJourneys", "journey-1", "events", "public-event")));
   await assertFails(getDoc(doc(playerDb, "campaignJourneys", "journey-1", "events", "secret-event")));
 });
+
+
+test("community catalog only exposes approved content and prevents client moderation", async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    const adminDb = context.firestore();
+    await setDoc(doc(adminDb, "nexusCommunityCatalog", "approved-template"), {
+      id: "approved-template",
+      authorId: "creator-1",
+      authorDisplayName: "Creator",
+      title: "Universal Dice",
+      description: "A reusable dice profile.",
+      category: "dice",
+      tags: ["dice"],
+      content: { faces: [1, 2, 3, 4, 5, 6] },
+      status: "approved",
+      visibility: "public",
+      downloads: 10,
+      ratingCount: 2,
+      ratingSum: 9,
+      averageRating: 4.5,
+      version: 1,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    });
+    await setDoc(doc(adminDb, "nexusCommunityCatalog", "pending-template"), {
+      id: "pending-template",
+      authorId: "creator-1",
+      authorDisplayName: "Creator",
+      title: "Pending Map",
+      description: "Awaiting review.",
+      category: "map",
+      tags: ["map"],
+      content: { width: 1000, height: 1000 },
+      status: "pending",
+      visibility: "public",
+      downloads: 0,
+      ratingCount: 0,
+      ratingSum: 0,
+      averageRating: 0,
+      version: 1,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    });
+  });
+  const outsider = dbFor("player-1");
+  const author = dbFor("creator-1");
+  await assertSucceeds(getDoc(doc(outsider, "nexusCommunityCatalog", "approved-template")));
+  await assertFails(getDoc(doc(outsider, "nexusCommunityCatalog", "pending-template")));
+  await assertSucceeds(getDoc(doc(author, "nexusCommunityCatalog", "pending-template")));
+  await assertFails(updateDoc(doc(author, "nexusCommunityCatalog", "pending-template"), {
+    status: "approved",
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(setDoc(doc(author, "nexusCommunityCatalog", "forged-approved"), {
+    id: "forged-approved",
+    authorId: "creator-1",
+    title: "Forged",
+    description: "Trying to bypass moderation.",
+    category: "dice",
+    tags: [],
+    content: { faces: [1, 2] },
+    status: "approved",
+    visibility: "public",
+    downloads: 0,
+    ratingCount: 0,
+    ratingSum: 0,
+    averageRating: 0,
+    version: 1,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+});
+
+test("community ratings, reports and installed library are server-managed", async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    const adminDb = context.firestore();
+    await setDoc(doc(adminDb, "nexusCommunityCatalog", "rated-template"), {
+      id: "rated-template",authorId:"creator-1",title:"Rules",description:"Rules",
+      category:"rules",tags:[],content:{rule:"x"},status:"approved",visibility:"public",
+      downloads:0,ratingCount:0,ratingSum:0,averageRating:0,version:1,
+      createdAt:new Date(),updatedAt:new Date()
+    });
+    await setDoc(doc(adminDb, "nexusCommunityLibrary", "player-1", "items", "rated-template"), {
+      id:"rated-template",title:"Rules",content:{rule:"x"},installedAt:new Date()
+    });
+    await setDoc(doc(adminDb, "nexusCommunityReports", "report-1"), {
+      id:"report-1",templateId:"rated-template",reporterId:"player-1",
+      reason:"Review this resource.",status:"open",createdAt:new Date()
+    });
+  });
+  const playerDb=dbFor("player-1");
+  const otherDb=dbFor("player-2");
+  await assertSucceeds(getDoc(doc(playerDb,"nexusCommunityLibrary","player-1","items","rated-template")));
+  await assertFails(getDoc(doc(otherDb,"nexusCommunityLibrary","player-1","items","rated-template")));
+  await assertFails(setDoc(doc(playerDb,"nexusCommunityLibrary","player-1","items","forged"),{
+    id:"forged",content:{unlocked:true}
+  }));
+  await assertFails(setDoc(doc(playerDb,"nexusCommunityCatalog","rated-template","ratings","player-1"),{
+    userId:"player-1",rating:5,comment:"Great."
+  }));
+  await assertFails(setDoc(doc(playerDb,"nexusCommunityReports","forged"),{
+    reporterId:"player-1",reason:"Forged"
+  }));
+  await assertFails(getDoc(doc(playerDb,"nexusCommunityReports","report-1")));
+});
