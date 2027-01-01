@@ -80,6 +80,13 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 - As telas Mapas, Tokens e Tabuleiro usam o adaptador de sincronização; até a configuração do Firebase, os dados locais continuam disponíveis.
 - A exclusão de conteúdo compartilhado e a troca de permissões são verificadas pelas regras Firestore, não apenas pela interface.
 
+## Perfil e preferências
+- Perfil individual com nome de exibição, biografia e imagem externa por HTTPS.
+- Preferências de tema escuro/claro/sistema, densidade de interface, estilo de dados e idioma.
+- Acessibilidade com movimento reduzido, controle de sons e preferências de notificação.
+- Privacidade com opção de ocultar presença online.
+- As preferências ficam disponíveis localmente e sincronizam com o documento privado da conta quando Firebase Authentication e Firestore estão configurados.
+
 ## Biblioteca e arquivos
 - A biblioteca usa Firebase Storage para arquivos pessoais e de campanha: imagens, mapas, documentos, áudio e vídeo com limite de 50 MB.
 - Upload com indicador de progresso, listagem, download e exclusão.
