@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   applyParticipantQuestProgress,
   initializeParticipantQuestProgress,
+  questDefinitionChangesProgression,
+  validateQuestDefinition,
   validateQuestRewardClaim
 } from "../functions/src/quest-core.js";
 
@@ -100,4 +102,60 @@ test("reward claims validate completed progress and limit each claim to one time
     ...progress,
     rewardClaimed: true
   }), /já foram/);
+});
+
+
+test("quest definition validation bounds objective graphs and reward payloads", () => {
+  const definition = validateQuestDefinition({
+    title: "A new chapter",
+    description: "A bounded quest definition.",
+    category: "main",
+    visibility: "campaign",
+    prerequisites: ["quest-first"],
+    objectives: [
+      { id: "start", title: "Begin", type: "checkbox", target: 1 },
+      { id: "finish", title: "Finish", type: "counter", target: 3, dependencies: ["start"] }
+    ],
+    rewards: [{ type: "xp", amount: 100, name: "Experience" }]
+  }, "quest-next");
+  assert.equal(definition.title, "A new chapter");
+  assert.equal(definition.objectives.length, 2);
+  assert.equal(definition.rewards[0].amount, 100);
+  assert.equal(questDefinitionChangesProgression(definition, {
+    ...definition,
+    objectives: [{ id: "replacement", title: "Different", target: 1 }]
+  }), true);
+  assert.equal(questDefinitionChangesProgression(definition, {
+    ...definition,
+    title: "A renamed chapter"
+  }), false);
+});
+
+test("quest definition validation rejects duplicate, cyclic and oversized dependencies", () => {
+  assert.throws(() => validateQuestDefinition({
+    title: "Duplicate",
+    objectives: [
+      { id: "same", title: "One" },
+      { id: "same", title: "Two" }
+    ],
+    rewards: []
+  }, "quest-bad"), /duplicados/);
+
+  assert.throws(() => validateQuestDefinition({
+    title: "Cycle",
+    objectives: [
+      { id: "a", title: "A", dependencies: ["b"] },
+      { id: "b", title: "B", dependencies: ["a"] }
+    ],
+    rewards: []
+  }, "quest-bad"), /ciclo/);
+
+  assert.throws(() => validateQuestDefinition({
+    title: "Too many",
+    objectives: Array.from({ length: 51 }, (_, i) => ({
+      id: `obj-${i}`,
+      title: "Objective"
+    })),
+    rewards: []
+  }, "quest-bad"), /1 a 50/);
 });
