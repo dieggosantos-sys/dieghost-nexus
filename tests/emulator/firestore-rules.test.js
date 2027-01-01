@@ -1960,3 +1960,97 @@ test("character progression rewards and quest claim ledgers are server-managed",
     grant: { experience: 999999 }
   }));
 });
+
+
+test("campaign maps and tokens are shared by role and protect ownership", async () => {
+  const gmDb = dbFor("gm-1");
+  const playerDb = dbFor("player-1");
+  const mapRef = doc(gmDb, "campaignMaps", "map-share-1");
+  await assertSucceeds(setDoc(mapRef, {
+    id: "map-share-1",
+    campaignId: CAMPAIGN_ID,
+    ownerId: "owner-1",
+    createdBy: "gm-1",
+    title: "The Old Ruins",
+    description: "A shared battle map.",
+    width: 2400,
+    height: 1600,
+    background: "",
+    backgroundUrl: "",
+    settings: { showGrid: true },
+    grid: { type: "square" },
+    layers: [],
+    regions: [],
+    points: [],
+    elements: [],
+    visibility: "campaign",
+    version: 1,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+  await assertSucceeds(getDoc(doc(playerDb, "campaignMaps", "map-share-1")));
+
+  const tokenRef = doc(playerDb, "campaignTokens", "token-player-1");
+  await assertSucceeds(setDoc(tokenRef, {
+    id: "token-player-1",
+    campaignId: CAMPAIGN_ID,
+    mapId: "map-share-1",
+    ownerId: "owner-1",
+    createdBy: "player-1",
+    name: "Aria",
+    imageUrl: "",
+    x: 200,
+    y: 300,
+    width: 64,
+    height: 64,
+    rotation: 0,
+    locked: false,
+    visible: true,
+    layerId: null,
+    visibility: "campaign",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+  await assertSucceeds(getDoc(doc(gmDb, "campaignTokens", "token-player-1")));
+  await assertSucceeds(updateDoc(tokenRef, {
+    x: 400,
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(doc(dbFor("player-2"), "campaignTokens", "token-player-1"), {
+    x: 900,
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(doc(gmDb, "campaignMaps", "map-share-1"), {
+    ownerId: "player-1",
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(getDoc(doc(dbFor("outsider"), "campaignMaps", "map-share-1")));
+});
+
+test("GM-only campaign maps and tokens remain hidden from players", async () => {
+  const gmDb = dbFor("gm-1");
+  const mapRef = doc(gmDb, "campaignMaps", "map-gm-only");
+  await assertSucceeds(setDoc(mapRef, {
+    id: "map-gm-only",
+    campaignId: CAMPAIGN_ID,
+    ownerId: "owner-1",
+    createdBy: "gm-1",
+    title: "Hidden Chamber",
+    description: "Secret map.",
+    width: 1000,
+    height: 1000,
+    background: "",
+    backgroundUrl: "",
+    settings: {},
+    grid: {},
+    layers: [],
+    regions: [],
+    points: [],
+    elements: [],
+    visibility: "gm",
+    version: 1,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(getDoc(doc(dbFor("player-1"), "campaignMaps", "map-gm-only")));
+});
