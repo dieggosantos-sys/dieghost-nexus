@@ -167,8 +167,9 @@ export function normalizeCampaignToken(input={},context={}){
 
 
 export function canMoveCampaignToken(token,actor={}) {
- if(!token||token.locked===true||!actor.uid)return false;
- return ["owner","gm","co_gm"].includes(actor.role)||token.createdBy===actor.uid;
+ if(!token||token.locked===true||!actor.uid||actor.role==="spectator")return false;
+ return ["owner","gm","co_gm"].includes(actor.role)
+  || (actor.role==="player"&&token.createdBy===actor.uid);
 }
 
 export function moveCampaignToken(token,position={},context={}) {
