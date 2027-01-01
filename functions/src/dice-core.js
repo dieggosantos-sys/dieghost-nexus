@@ -102,7 +102,7 @@ export function rollCampaignDiceResult(input={},options={}){
  if(!Number.isSafeInteger(rawTotal)||!Number.isSafeInteger(total))throw new RangeError("Total da rolagem inválido.");
  const criticalCount=!input.preset&&sides===20?faces.filter(value=>value===20).length:0;
  const failureCount=!input.preset&&sides===20?faces.filter(value=>value===1).length:0;
- const formula=input.preset?`${count}×${dieName}`:`${count}d${sides}${modifier>=0?"+":""}${modifier}`;
+ const formula=input.preset?`${count}×${dieName}${modifier>=0?"+":""}${modifier}`:`${count}d${sides}${modifier>=0?"+":""}${modifier}`;
  return {count,sides,modifier,dieName,faces,details,rawTotal,total,
   criticalCount,failureCount,formula,totalWeight};
 }
