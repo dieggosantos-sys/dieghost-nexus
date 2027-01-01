@@ -109,7 +109,9 @@ const FEATURES = [
   { id: "progression", title: "Progressão", description: "Controle níveis e experiência.", icon: "✦" },
   { id: "maps", title: "Mapas", description: "Crie cenários para suas aventuras.", icon: "▦" },
   { id: "tokens", title: "Tokens", description: "Gerencie personagens e criaturas.", icon: "♟" },
-  { id: "systems", title: "Sistemas", description: "Construa regras e mecânicas.", icon: "✧" }
+  { id: "systems", title: "Sistemas", description: "Construa regras e mecânicas.", icon: "✧" },
+  { id: "library", title: "Biblioteca", description: "Organize seus materiais e referências.", icon: "▤" },
+  { id: "community", title: "Comunidade", description: "Explore e importe criações públicas.", icon: "✺" }
 ];
 
 const CSS = `
