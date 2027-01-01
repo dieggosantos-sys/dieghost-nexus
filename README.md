@@ -109,6 +109,13 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 - Modelos públicos e não listados; registros ocultos não aparecem no catálogo.
 - O payload é exportado como JSON para que cada módulo possa importar conforme seu próprio esquema.
 
+## Exploração, viagens e encontros
+- Planejamento de rotas com pontos de passagem, terrenos e distâncias.
+- Estimativa de tempo considerando velocidade base, ritmo, clima, terreno, horas por dia, descanso e fadiga.
+- Controle do progresso, suprimentos consumidos, parada atual e conclusão ou falha da jornada.
+- Diário compartilhado de encontros, descobertas, clima, recursos, combates e marcos, com notas exclusivas dos mestres.
+- Tabelas ponderadas para sorteio de encontros e cálculo de rendimento/qualidade em coleta de recursos.
+
 ## Linha do tempo contínua
 - Registro de capítulos, histórias, batalhas, descobertas, decisões, viagens, marcos e eventos mundiais.
 - Campos de capítulo, ordem, tempo do mundo, data real, local, tags e participantes.
