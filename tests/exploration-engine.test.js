@@ -18,7 +18,7 @@ function plannedJourney() {
     ownerId:"owner-1",
     createdBy:"gm-1",
     title:"Road to the Old City",
-    baseSpeed:20,
+    baseSpeed:1,
     travelHoursPerDay:8,
     suppliesPerDay:2,
     waypoints:[
