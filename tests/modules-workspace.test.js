@@ -30,7 +30,7 @@ test("imported records use the selected personal or campaign ownership scope", (
 });
 
 test("edits, duplicates and deletions verify scoped record permissions", () => {
-  assert.match(engine, /function canEditRow\(row\)/);
+  assert.match(engine, /const canEditRow = row => canEditModuleRecord/);
   assert.match(engine, /canEditModuleRecord\(row/);
   assert.match(engine, /if\s*\(!existing\s*\|\|\s*!canEditRow\(existing\)\)/);
   assert.match(engine, /if\s*\(!row\s*\|\|\s*!canEditRow\(row\)\)/);
