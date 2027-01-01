@@ -26,7 +26,16 @@ function requireUser(user) {
 export async function publishContent(user, type, sourceCollection, sourceId, metadata = {}) {
   const uid = requireUser(user);
   if (!SHAREABLE_TYPES.has(type)) throw new Error("Tipo de conteúdo não compartilhável.");
-  const source = await getRecord(user, sourceCollection, sourceId);
+  let source;
+  if (["campaigns", "characters", "combatSessions"].includes(sourceCollection)) {
+    const sourceSnapshot = await getDoc(doc(db, sourceCollection, sourceId));
+    if (!sourceSnapshot.exists() || sourceSnapshot.data().ownerId !== uid) {
+      throw new Error("O conteúdo original não foi encontrado ou não pertence à sua conta.");
+    }
+    source = { id: sourceSnapshot.id, ...sourceSnapshot.data() };
+  } else {
+    source = await getRecord(user, sourceCollection, sourceId);
+  }
   if (!source) throw new Error("O conteúdo original não foi encontrado.");
 
   const title = String(metadata.title || source.name || source.title || "Conteúdo sem título").trim().slice(0, 140);
@@ -78,6 +87,17 @@ export async function importSharedContent(user, shareId, targetCollection, overr
   };
   delete payload.id;
   delete payload.ownerId;
+
+  if (["campaigns", "characters", "combatSessions"].includes(targetCollection)) {
+    const reference = await addDoc(collection(db, targetCollection), {
+      ...payload,
+      ownerId: requireUser(user),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+    return reference.id;
+  }
+
   return createRecord(user, targetCollection, payload);
 }
 
