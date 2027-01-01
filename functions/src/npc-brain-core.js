@@ -116,10 +116,17 @@ export function findNPCRelationship(brain,targetId){
  return brain.relationships.find(item=>item.targetId===targetId)||normalizeNPCRelationship({targetId});
 }
 export function scoreNPCMemory(memory,currentTurn){
- const age=Math.max(0,currentTurn-memory.turn);
+ const turn=Number(currentTurn);
+ const memoryTurn=Number(memory?.turn??0);
+ const importance=Number(memory?.importance??0);
+ const emotionalWeight=Number(memory?.emotionalWeight??0);
+ const age=Number.isFinite(turn)&&Number.isFinite(memoryTurn)
+  ?Math.max(0,turn-memoryTurn):0;
+ const safeImportance=Number.isFinite(importance)?Math.max(0,importance):0;
+ const safeEmotion=Number.isFinite(emotionalWeight)
+  ?Math.min(1,Math.abs(emotionalWeight)/100):0;
  const decay=Math.pow(.5,age/40);
- const emotional=Math.abs(memory.emotionalWeight)/100;
- return memory.importance*decay*(.5+emotional);
+ return safeImportance*decay*(.5+safeEmotion);
 }
 export function recallNPCMemories(brain,input={}){
  const queryTags=new Set((input.tags||[]).map(x=>cleanText(x,32)));
@@ -132,7 +139,7 @@ export function recallNPCMemories(brain,input={}){
    score:scoreNPCMemory(memory,turn),
    relevance:queryTags.size?memory.tags.filter(tag=>queryTags.has(tag)).length:0
   }))
-  .filter(memory=>!targetId||memory.tags.includes(targetId)||memory.tags.includes("all"))
+  .filter(memory=>input.viewerRole==="gm"||!targetId||memory.tags.includes(targetId)||memory.tags.includes("all"))
   .sort((a,b)=>(b.relevance-a.relevance)||(b.score-a.score));
  return memories.slice(0,Math.max(1,Math.min(30,Number(input.limit)||10)));
 }
