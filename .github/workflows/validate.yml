@@ -63,6 +63,9 @@ jobs:
           console.log('Validated ' + files.length + ' JavaScript modules and their local imports.');
           NODE
 
+      - name: Run RPG engine unit tests
+        run: npm test
+
       - name: Validate Firebase JSON configuration
         run: |
           node -e "JSON.parse(require('fs').readFileSync('firebase.json', 'utf8'))"
