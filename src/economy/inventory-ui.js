@@ -3,6 +3,7 @@ import {
   serverTimestamp, updateDoc, where
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { db } from "../firebase/config.js";
+import { emitAutomationEvent } from "../automation/automation.js";
 import {
   addInventoryItem, changeInventoryCurrency, createInventory,
   createCraftingRecipe, craftRecipe, getInventoryCapacity,
@@ -55,7 +56,27 @@ export function mountInventory({container,user}={}){
     event.preventDefault();
     const form=event.currentTarget;
     try{
-      const next=addInventoryItem(current,{itemId:form.elements.itemId.value.trim(),name:form.elements.name.value.trim(),quantity:Number(form.elements.quantity.value),weight:Number(form.elements.weight.value),maxStack:Number(form.elements.maxStack.value),stackable:form.elements.stackable.value==="true"});
+      const itemInput={
+        itemId:form.elements.itemId.value.trim(),
+        name:form.elements.name.value.trim(),
+        quantity:Number(form.elements.quantity.value),
+        weight:Number(form.elements.weight.value),
+        maxStack:Number(form.elements.maxStack.value),
+        stackable:form.elements.stackable.value==="true"
+      };
+      const next=addInventoryItem(current,itemInput);
+      const character=characters.find(item=>item.id===next.characterId)||{};
+      emitAutomationEvent("item_acquired",{
+        campaignId:character.campaignId||null,
+        characterId:character.id||null,
+        state:{inventory:next,character},
+        event:{
+          itemId:itemInput.itemId,
+          name:itemInput.name,
+          quantity:itemInput.quantity,
+          inventoryId:next.id
+        }
+      });
       await persist(next);notify("Item adicionado.");
     }catch(error){notify(error.message,true);}
   }
@@ -142,6 +163,20 @@ export function mountCrafting({container,user}={}){
     try{
       const normalizedInventory=createInventory({...inventory,id:inventory.id});
       const next=craftRecipe(normalizedInventory,recipe,{station,skillLevel});
+      const character=characters.find(item=>item.id===next.characterId)||{};
+      emitAutomationEvent("item_acquired",{
+        campaignId:character.campaignId||null,
+        characterId:character.id||null,
+        state:{inventory:next,character},
+        event:{
+          itemId:recipe.output?.itemId||recipe.output?.id||"",
+          name:recipe.output?.name||"Item fabricado",
+          quantity:recipe.output?.quantity||1,
+          recipeId:recipe.id,
+          inventoryId:next.id,
+          crafted:true
+        }
+      });
       await updateDoc(doc(db,"inventories",inventory.id),{items:next.items,currency:next.currency,updatedAt:serverTimestamp()});
       inventories=inventories.map(item=>item.id===inventory.id?{...next,id:item.id,ownerId:user.uid}:item);
       render();notify("Item fabricado e materiais consumidos.");
