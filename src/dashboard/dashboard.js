@@ -138,7 +138,7 @@ const MODULES = {
   media:{path:"../modules/modules.js",exportName:"mountMedia",options:user=>({user})},
   themes:{path:"../modules/modules.js",exportName:"mountThemes",options:user=>({user})},
   customization:{path:"../modules/modules.js",exportName:"mountCustomization",options:user=>({user})},
-  backups:{path:"../modules/modules.js",exportName:"mountBackups",options:user=>({user})},
+  backups:{path:"../backup/backup-ui.js",exportName:"mountBackupUI",options:user=>({user})},
   virtualTable:{path:"../virtual-table/virtual-table.js",exportName:"mountVirtualTable",options:user=>({user})},
   board:{path:"../virtual-table/board.js",exportName:"mountBoard",options:user=>({user})}
 };
