@@ -580,6 +580,7 @@ export function mountCharacters({ container, user }) {
       } else {
         await addDoc(collection(db, CHARACTERS_COLLECTION), {
           ...characterData,
+          ownerId: user.uid,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp()
         });
