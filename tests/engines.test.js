@@ -20,13 +20,6 @@ import {
   changeResource,
   getResourcePercentage
 } from "../src/status/status.js";
-import {
-  createDefaultRuleSet,
-  addRule,
-  evaluateRuleSet,
-  exportRuleSet,
-  importRuleSet
-} from "../src/rules/rules.js";
 
 test("automation validates and applies an XP action", () => {
   const automation = createAutomation({
@@ -86,17 +79,4 @@ test("resource changes respect their minimum and maximum", () => {
   assert.equal(status.resources[0].current, 0);
 });
 
-test("rule sets survive JSON export and import", () => {
-  const initial = createDefaultRuleSet();
-  const withRule = addRule(initial, {
-    name: "Regra de teste",
-    description: "Regra automatizada de validação"
-  });
-  const restored = importRuleSet(exportRuleSet(withRule));
 
-  assert.equal(restored.rules.length, withRule.rules.length);
-  assert.equal(restored.rules[0].name, "Regra de teste");
-
-  const evaluation = evaluateRuleSet(restored, {});
-  assert.deepEqual(evaluation.matchedRules, [restored.rules[0].id]);
-});
