@@ -542,6 +542,29 @@ service cloud.firestore {
         }
       }
 
+      match /marketWallets/{walletId} {
+        function walletOwnerOrManager(data) {
+          return signedIn()
+            && data.campaignId == campaignId
+            && data.ownerId == campaignOwnerId(campaignId)
+            && hasActiveMembership(campaignId)
+            && (
+              (
+                walletId == request.auth.uid
+                && data.userId == request.auth.uid
+              )
+              || campaignRole(campaignId) in ['owner', 'gm', 'co_gm']
+            );
+        }
+
+        // Players may read only their own balance; campaign managers may audit
+        // campaign wallets. All balance and item changes go through trusted functions.
+        allow get: if walletOwnerOrManager(resource.data);
+        allow list: if hasActiveMembership(campaignId)
+          && campaignRole(campaignId) in ['owner', 'gm', 'co_gm'];
+        allow create, update, delete: if false;
+      }
+
       match /marketLedger/{entryId} {
         allow get, list: if hasActiveMembership(campaignId)
           && (
