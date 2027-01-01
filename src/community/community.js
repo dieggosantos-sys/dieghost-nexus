@@ -216,7 +216,7 @@ export function mountCommunity({ container, user } = {}) {
       const result = await getDocs(query(
         collection(db, "communityTemplates"),
         where("status", "==", "published"),
-        where("visibility", "in", ["public", "unlisted"]),
+        where("visibility", "==", "public"),
         orderBy("createdAt", "desc"),
         limit(100)
       ));
