@@ -30,7 +30,8 @@ const NAVIGATION = [
   { id: "systems", label: "Sistemas", icon: "✧", description: "Sistemas personalizados" },
   { id: "library", label: "Biblioteca", icon: "▤", description: "Seus conteúdos" },
   { id: "profile", label: "Meu perfil", icon: "◎", description: "Conta e preferências" },
-  { id: "community", label: "Comunidade", icon: "✺", description: "Criações compartilhadas" }
+  { id: "community", label: "Comunidade", icon: "✺", description: "Criações compartilhadas" },
+  { id: "automation", label: "Automações", icon: "⌘", description: "Gatilhos e ações automáticas" }
 ];
 
 const MODULES = {
@@ -98,6 +99,11 @@ const MODULES = {
     path: "../community/community.js",
     exportName: "mountCommunity",
     options: user => ({ user })
+  },
+  automation: {
+    path: "../automation/automation-ui.js",
+    exportName: "mountAutomation",
+    options: user => ({ user })
   }
 };
 
@@ -111,7 +117,8 @@ const FEATURES = [
   { id: "tokens", title: "Tokens", description: "Gerencie personagens e criaturas.", icon: "♟" },
   { id: "systems", title: "Sistemas", description: "Construa regras e mecânicas.", icon: "✧" },
   { id: "library", title: "Biblioteca", description: "Organize seus materiais e referências.", icon: "▤" },
-  { id: "community", title: "Comunidade", description: "Explore e importe criações públicas.", icon: "✺" }
+  { id: "community", title: "Comunidade", description: "Explore e importe criações públicas.", icon: "✺" },
+  { id: "automation", title: "Automações", description: "Crie gatilhos e ações para suas campanhas.", icon: "⌘" }
 ];
 
 const CSS = `
