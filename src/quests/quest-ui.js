@@ -27,6 +27,7 @@ const functions = getFunctions(app, "us-central1");
 const startQuestCallable = httpsCallable(functions, "startCampaignQuest");
 const updateObjectiveCallable = httpsCallable(functions, "updateQuestObjectiveProgress");
 const claimRewardsCallable = httpsCallable(functions, "claimQuestRewards");
+const updateQuestDefinitionCallable = httpsCallable(functions, "updateCampaignQuestDefinition");
 
 const STATUS_LABELS = {
   available: "Disponível",
@@ -485,17 +486,20 @@ export function mountQuestUI({ container, user } = {}) {
       if (!validation.valid) throw new Error(validation.errors.join(" "));
       const target = doc(db, "quests", questId);
       if (previous) {
-        await updateDoc(target, {
-          title: record.title,
-          description: record.description,
-          giver: record.giver,
-          location: record.location,
-          category: record.category,
-          visibility: record.visibility,
-          prerequisites: record.prerequisites,
-          objectives: record.objectives,
-          rewards: record.rewards,
-          updatedAt: serverTimestamp()
+        await updateQuestDefinitionCallable({
+          campaignId: campaign.id,
+          questId,
+          definition: {
+            title: record.title,
+            description: record.description,
+            giver: record.giver,
+            location: record.location,
+            category: record.category,
+            visibility: record.visibility,
+            prerequisites: record.prerequisites,
+            objectives: record.objectives,
+            rewards: record.rewards
+          }
         });
         setMessage("Missão atualizada.", "success");
       } else {
