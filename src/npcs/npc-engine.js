@@ -90,8 +90,8 @@ export function createNPCRecord(input = {}) {
   }
   const memories = allMemories;
   const secrets = cleanList(input.secrets);
-  if (visibility === "campaign" && secrets.length) {
-    throw new Error("Segredos de um NPC visível devem ser armazenados em notas privadas separadas.");
+  if (secrets.length) {
+    throw new Error("Segredos devem ser registrados como memórias privadas separadas do perfil do NPC.");
   }
   const uniqueRelationships = new Map(relationships.map(item => [item.targetId, item]));
   return {
@@ -108,7 +108,6 @@ export function createNPCRecord(input = {}) {
     personality: cleanList(input.personality),
     motivations: cleanList(input.motivations),
     fears: cleanList(input.fears),
-    ...(visibility !== "campaign" ? { secrets } : {}),
     speechStyle: cleanText(input.speechStyle, NPC_LIMITS.text),
     location: cleanText(input.location, NPC_LIMITS.role),
     status,
@@ -219,7 +218,6 @@ export function buildNPCContext(npc, {
       category: memory.category,
       significance: memory.significance
     })),
-    ...(canReadSecrets && Array.isArray(npc.secrets) ? { secrets: cleanList(npc.secrets) } : {}),
     relationships: (Array.isArray(npc.relationships) ? npc.relationships : []).map(item => ({
       target: cleanText(item.targetName, NPC_LIMITS.name),
       relation: cleanText(item.relation, 40),
