@@ -60,7 +60,9 @@ export function normalizeNPCMemory(input = {}) {
     id: input.id ? safeId(input.id, "Memória") : null,
     summary: cleanText(input.summary, NPC_LIMITS.text),
     category,
-    significance: Math.max(1, Math.min(5, Number(input.significance) || 1)),
+    significance: Math.max(1, Math.min(5,
+      Number.isFinite(Number(input.significance)) ? Number(input.significance) : 1
+    )),
     visibility,
     source: cleanText(input.source || "manual", 80),
     createdAt: input.createdAt ?? null
@@ -76,9 +78,17 @@ export function createNPCRecord(input = {}) {
   const relationships = Array.isArray(input.relationships)
     ? input.relationships.slice(0, NPC_LIMITS.relationships).map(normalizeNPCRelationship)
     : [];
-  const memories = Array.isArray(input.memories)
+  const allMemories = Array.isArray(input.memories)
     ? input.memories.slice(-NPC_LIMITS.memories).map(normalizeNPCMemory)
     : [];
+  if (allMemories.some(memory => memory.visibility !== "campaign")) {
+    throw new Error("Memórias privadas devem ser armazenadas em registros separados do NPC.");
+  }
+  const memories = allMemories;
+  const secrets = cleanList(input.secrets);
+  if (visibility === "campaign" && secrets.length) {
+    throw new Error("Segredos de um NPC visível devem ser armazenados em notas privadas separadas.");
+  }
   const uniqueRelationships = new Map(relationships.map(item => [item.targetId, item]));
   return {
     id: input.id ? safeId(input.id, "NPC") : null,
@@ -94,7 +104,7 @@ export function createNPCRecord(input = {}) {
     personality: cleanList(input.personality),
     motivations: cleanList(input.motivations),
     fears: cleanList(input.fears),
-    secrets: cleanList(input.secrets),
+    ...(visibility !== "campaign" ? { secrets } : {}),
     speechStyle: cleanText(input.speechStyle, NPC_LIMITS.text),
     location: cleanText(input.location, NPC_LIMITS.role),
     status,
@@ -139,6 +149,29 @@ export function addNPCMemory(existing, memory, options = {}) {
   return { ...existing, memories, updatedAt: now };
 }
 
+export function createNPCMemoryRecord({
+  npc,
+  createdBy,
+  memory,
+  now = null,
+  canWriteSecrets = false
+} = {}) {
+  if (!npc?.id || !npc?.ownerId) throw new TypeError("NPC inválido para nova memória.");
+  const normalized = normalizeNPCMemory(memory);
+  if (!normalized.summary) throw new Error("A memória precisa de um resumo.");
+  if (normalized.visibility !== "campaign" && !canWriteSecrets) {
+    throw new Error("Somente mestres ou o criador podem registrar memórias privadas.");
+  }
+  return {
+    npcId: safeId(npc.id, "NPC"),
+    campaignId: npc.campaignId || null,
+    ownerId: safeId(npc.ownerId, "Proprietário"),
+    createdBy: safeId(createdBy, "Criador da memória"),
+    ...normalized,
+    createdAt: now
+  };
+}
+
 export function updateNPCRelationship(existing, relationship) {
   if (!existing || !Array.isArray(existing.relationships)) {
     throw new TypeError("Relações do NPC inválidas.");
@@ -152,9 +185,16 @@ export function updateNPCRelationship(existing, relationship) {
   };
 }
 
-export function buildNPCContext(npc, { canReadSecrets = false, maxMemories = 20 } = {}) {
+export function buildNPCContext(npc, {
+  canReadSecrets = false,
+  memories: externalMemories = [],
+  maxMemories = 20
+} = {}) {
   if (!npc || typeof npc !== "object") throw new TypeError("NPC inválido.");
-  const memories = (Array.isArray(npc.memories) ? npc.memories : [])
+  const memories = [
+    ...(Array.isArray(npc.memories) ? npc.memories : []),
+    ...(Array.isArray(externalMemories) ? externalMemories : [])
+  ]
     .filter(memory =>
       memory.visibility === "campaign" ||
       (canReadSecrets && ["gm", "private"].includes(memory.visibility))
@@ -175,6 +215,7 @@ export function buildNPCContext(npc, { canReadSecrets = false, maxMemories = 20 
       category: memory.category,
       significance: memory.significance
     })),
+    ...(canReadSecrets && Array.isArray(npc.secrets) ? { secrets: cleanList(npc.secrets) } : {}),
     relationships: (Array.isArray(npc.relationships) ? npc.relationships : []).map(item => ({
       target: cleanText(item.targetName, NPC_LIMITS.name),
       relation: cleanText(item.relation, 40),
