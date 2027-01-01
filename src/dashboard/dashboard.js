@@ -296,7 +296,7 @@ export function mountDashboard({container,user,onLogout}={}) {
   let renderVersion=0;
   let searchQuery="";
   let favorites=readList(storageKey(user.uid,"favorites")).filter(id=>NAVIGATION.some(item=>item.id===id));
-  let recentIds=readList(storageKey(user.uid,"recent")).filter(id=>NAVIGATION.some(item=>item.id===id)&&item!=="overview");
+  let recentIds=readList(storageKey(user.uid,"recent")).filter(id=>NAVIGATION.some(item=>item.id===id)&&id!=="overview");
   const directModules={campaigns:mountCampaigns,characters:mountCharacters};
 
   try {
