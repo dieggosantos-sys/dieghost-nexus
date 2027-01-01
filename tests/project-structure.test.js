@@ -166,7 +166,7 @@ test("Sensitive root collections are guarded by explicit Firestore rules",()=>{
   "campaigns","campaignInviteLookups","campaignTimeline","campaignJourneys",
   "campaignMaps","campaignTokens","campaignDice","characters","questRewardClaims",
   "auctions","nexusCommunityCatalog","nexusCommunityLibrary","nexusCommunityReports",
-  "shops","tradeOffers","factionNetworks","relationshipNetworks","tokens"
+  "shops","tradeOffers","factionNetworks","relationshipNetworks","tokens","maps"
  ];
  for(const collectionName of protectedCollections){
   assert.ok(
