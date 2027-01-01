@@ -1060,13 +1060,7 @@ service cloud.firestore {
           )
         );
 
-      allow update: if signedIn()
-        && canEditParentNPC()
-        && resource.data.npcId == npcId
-        && resource.data.ownerId == parentData().ownerId
-        && resource.data.campaignId == parentData().campaignId
-        && resource.data.createdBy == request.auth.uid
-        && validNPCMemoryShape();
+      allow update: if false;
 
       allow delete: if signedIn()
         && canEditParentNPC()
