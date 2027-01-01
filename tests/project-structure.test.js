@@ -5,6 +5,10 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+function pathResolve(...parts) {
+  return path.resolve(...parts);
+}
+
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const read=relative=>fs.readFileSync(path.join(root,relative),"utf8");
 
@@ -108,7 +112,27 @@ test("Dashboard navigation IDs remain unique",()=>{
  assert.equal(new Set(ids).size,ids.length,"Duplicate dashboard navigation ID found.");
 });
 
-test("Every dashboard destination has a working direct or dynamic mount path",()=>{
+test("Every dynamic dashboard module exports the configured mount function",()=>{
+ const dashboard=read("src/dashboard/dashboard.js");
+ const block=dashboard.match(/const MODULES\s*=\s*\{([\s\S]*?)\n\};/);
+ assert.ok(block,"Dynamic module configuration is missing.");
+ const entries=[...block[1].matchAll(
+  /^\s*([A-Za-z][A-Za-z0-9_]*):\s*\{\s*path:\s*"([^"]+)"\s*,\s*exportName:\s*"([^"]+)"/gm
+ )];
+ assert.ok(entries.length>0,"No dynamic dashboard modules were found.");
+ for(const [,id,relativePath,exportName] of entries){
+  const absolute=pathResolve(root,"src/dashboard",relativePath);
+  assert.ok(fs.existsSync(absolute),`Module file for route "${id}" does not exist: ${relativePath}`);
+  const source=fs.readFileSync(absolute,"utf8");
+  const escaped=exportName.replace(/[.*+?^{}()|[\]\\]/g,"\\$&");
+  const exportPattern=new RegExp(
+   "\\bexport\\s+(?:(?:async\\s+)?function|(?:const|let|class))\\s+"+escaped+"\\b"
+  );
+  assert.match(source,exportPattern,`Route "${id}" is missing export "${exportName}".`);
+ }
+});
+
+test("Every dashboard destination has a working direct or dynamic mount path",()=>{test("Every dashboard destination has a working direct or dynamic mount path",()=>{
  const dashboard=read("src/dashboard/dashboard.js");
  const navigation=dashboard.match(/const NAVIGATION = \[([\s\S]*?)\n\];/);
  const moduleMap=dashboard.match(/const MODULES = \{([\s\S]*?)\n\};/);
