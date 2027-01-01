@@ -105,7 +105,7 @@ export function mountCampaignChat({container,user}={}){
   const messagesRef=collection(db,"campaigns",campaign.id,"messages");
   const audiences=roleIsManager(campaign)?["campaign","gm"]:["campaign"];
   const selectedChannel=channel;
-  const combined=new Map();
+  const audienceMessages=new Map();
   for(const visibility of audiences){
    const unsubscribe=onSnapshot(query(
     messagesRef,
@@ -115,9 +115,9 @@ export function mountCampaignChat({container,user}={}){
     limit(100)
    ),snapshot=>{
     if(destroyed||channel!==selectedChannel)return;
-    for(const item of snapshot.docs)combined.set(item.id,{...item.data(),id:item.id});
-    const liveIds=new Set();
-    for(const stop of unsubscribers)void stop;
+    audienceMessages.set(visibility,new Map(snapshot.docs.map(item=>[item.id,{...item.data(),id:item.id}])));
+    const combined=new Map();
+    for(const rows of audienceMessages.values())for(const [id,message] of rows)combined.set(id,message);
     messages=[...combined.values()].sort((a,b)=>timestampValue(a.createdAt)-timestampValue(b.createdAt));
     render();
     $("#dnChatStatus").textContent="Sincronizado";
