@@ -146,6 +146,15 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 - Chamadas de autenticação, Firestore, Storage, Cloud Functions e demais endpoints privados não entram no cache público.
 - Tela no dashboard para acompanhar conexão, instalação e atualizações.
 
+## Diário, sessões e missões de campanha
+- O diário dedicado organiza recaps, lore, pistas, personagens, locais, facções e segredos por campanha.
+- Capítulos, tags, busca, entradas fixadas, arquivamento e revelação de segredos respeitam os cargos e a visibilidade de cada entrada.
+- Proprietários, mestres e co-mestres podem curar o diário; jogadores podem criar e editar suas próprias anotações compartilhadas.
+- O gerenciador de sessões controla agenda, status, participantes, presença e acontecimentos em tempo real.
+- O quadro de missões usa progresso individual por participante, objetivos encadeados, visibilidade de objetivos secretos e resgate de recompensas registrado no servidor.
+- Depois que um participante inicia uma missão, alterações em objetivos, dependências e recompensas são bloqueadas para preservar o histórico.
+- As funções de missão e o armazenamento de sessões dependem da configuração final e publicação das Cloud Functions e regras no Firebase.
+
 ## Verificações
 - `npm run check:js` valida a sintaxe de todos os arquivos JavaScript, incluindo as Cloud Functions.
 - `npm test` executa os testes unitários dos motores, interfaces e sincronização local.
