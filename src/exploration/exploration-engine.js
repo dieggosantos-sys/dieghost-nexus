@@ -157,7 +157,9 @@ export function advanceJourney(journey,input={}){
  if(!journey||journey.status!=="travelling")throw new Error("A jornada não está em andamento.");
  const days=number(input.days??1,"Dias avançados",{min:0.01,max:365});
  const distance=number(input.distance??0,"Distância percorrida",{min:0,max:journey.totalDistance});
- const supplies=number(input.suppliesConsumed??Math.ceil(days*journey.suppliesPerDay),"Suprimentos consumidos",{min:0,max:1000000});
+ const targetSupplies=Math.ceil((journey.elapsedDays+days)*journey.suppliesPerDay);
+ const defaultSupplies=Math.max(0,targetSupplies-journey.suppliesConsumed);
+ const supplies=number(input.suppliesConsumed??defaultSupplies,"Suprimentos consumidos",{min:0,max:1000000});
  const remaining=journey.suppliesRequired-journey.suppliesConsumed;
  if(supplies>remaining)throw new Error("Suprimentos insuficientes para avançar a jornada.");
  const nextDistance=Math.min(journey.totalDistance,journey.distanceTravelled+distance);
