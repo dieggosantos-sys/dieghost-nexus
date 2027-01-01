@@ -109,6 +109,13 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 - Arquivos de campanha são armazenados em caminhos privados por remetente. O acesso de outros membros é concedido por links assinados e temporários emitidos por Cloud Functions após validar associação e visibilidade no Firestore.
 - Metadados de arquivos de campanha são protegidos por regras Firestore; somente gestores ou o remetente podem excluir.
 
+## Aplicativo instalável e suporte offline
+- Manifest PWA com nome, ícone vetorial, tema e escopo relativos para funcionar no GitHub Pages.
+- Service worker com cache do shell e de módulos estáticos visitados.
+- Navegação offline retorna a última versão disponível do aplicativo.
+- Chamadas de autenticação, Firestore, Storage, Cloud Functions e demais endpoints privados não entram no cache público.
+- Tela no dashboard para acompanhar conexão, instalação e atualizações.
+
 ## Verificações
 - `npm run check:js` valida a sintaxe de todos os arquivos JavaScript, incluindo as Cloud Functions.
 - `npm test` executa os testes unitários dos motores, interfaces e sincronização local.
