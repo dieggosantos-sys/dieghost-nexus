@@ -1,5 +1,3 @@
-import { listCampaignsForUser } from "../campaigns/campaign-firestore.js";
-import { firebaseConfigReady } from "../firebase/config.js";
 import {
   deleteLibraryFile,
   downloadLibraryFile,
@@ -95,7 +93,7 @@ export function mountLibraryStorage({ container, user } = {}) {
       <header class="dn-library-head">
         <div>
           <h2>Biblioteca de arquivos</h2>
-          <p class="dn-library-muted">Armazene mapas, tokens, fichas, imagens, documentos, áudio e vídeo. Arquivos de campanha respeitam os membros e cargos.</p>
+          <p class="dn-library-muted">Guarde arquivos pessoais neste navegador. No modo gratuito, os arquivos não são sincronizados entre dispositivos nem compartilhados com campanhas.</p>
         </div>
         <button class="dn-library-button" type="button" data-action="refresh">Atualizar lista</button>
       </header>
@@ -120,12 +118,13 @@ export function mountLibraryStorage({ container, user } = {}) {
             </select>
           </div>
           <div class="dn-library-field">
-            <label for="dnLibraryFile">Arquivo (máximo 50 MB)</label>
+            <label for="dnLibraryFile">Arquivo (máximo 20 MB)</label>
             <input id="dnLibraryFile" name="file" type="file" required>
           </div>
           <button class="dn-library-button primary" id="dnLibraryUpload" type="submit">Enviar arquivo</button>
         </form>
-        <div class="dn-library-progress" id="dnLibraryProgress" aria-label="Progresso do upload"><span></span></div>
+        <p class="dn-library-muted">Os arquivos ficam no armazenamento local do navegador. Faça backup baixando seus arquivos e mantenha exportações da campanha separadas; limpar os dados do navegador pode apagar esta biblioteca.</p>
+         <div class="dn-library-progress" id="dnLibraryProgress" aria-label="Progresso do upload"><span></span></div>
         <div class="dn-library-message" id="dnLibraryMessage" role="status"></div>
       </section>
 
@@ -231,10 +230,7 @@ export function mountLibraryStorage({ container, user } = {}) {
       const result = await uploadLibraryFile({
         file,
         user,
-        campaignId: campaign?.id || null,
-        campaignOwnerId: campaign?.ownerId || null,
         category: categorySelect.value,
-        visibility,
         onProgress(percent) {
           if (!destroyed) $("#dnLibraryProgress span").style.width = `${percent}%`;
         }
@@ -318,43 +314,14 @@ export function mountLibraryStorage({ container, user } = {}) {
   }
 
   async function initialize() {
-    if (!firebaseConfigReady) {
-      $("#dnLibraryList").innerHTML = '<div class="dn-library-empty">Configure o Firebase para ativar os uploads e a biblioteca em nuvem. Os arquivos locais do navegador não serão removidos.</div>';
-      setMessage("Firebase ainda não configurado. A biblioteca em nuvem será ativada depois.", "error");
-      $("#dnLibraryUpload").disabled = true;
-      $("#dnLibraryVisibility").disabled = true;
-      return;
-    }
-    try {
-      campaigns = await listCampaignsForUser(user.uid);
-      if (destroyed) return;
-      scopeSelect.innerHTML = '<option value="">Meus arquivos pessoais</option>' +
-        campaigns.map(campaign => `<option value="${escapeHTML(campaign.id)}">${escapeHTML(campaign.name)} · campanha (${escapeHTML(campaign.membershipRole)})</option>`).join("");
-      updateVisibilityControl();
-      await refresh();
-    } catch (error) {
-      if (!destroyed) setMessage(error.message || "Não foi possível carregar campanhas.", "error");
-    }
+    campaigns = [];
+    scopeSelect.disabled = true;
+    $("#dnLibraryVisibility").disabled = true;
+    setMessage("Modo gratuito: biblioteca local ativa. Arquivos não são enviados para a nuvem.", "info");
+    await refresh();
   }
 
-  scopeSelect.addEventListener("change", refresh);
   categorySelect.addEventListener("change", refresh);
-  $("#dnLibraryVisibility").addEventListener("change", () => {
-    const campaign = selectedCampaign();
-    if (campaign && !["owner", "gm", "co_gm"].includes(campaign.membershipRole)) {
-      $("#dnLibraryVisibility").value = "campaign";
-    }
-  });
-  function updateVisibilityControl() {
-    const campaign = selectedCampaign();
-    $("#dnLibraryVisibility").disabled = !campaign ||
-      !["owner", "gm", "co_gm"].includes(campaign.membershipRole);
-    if ($("#dnLibraryVisibility").disabled) $("#dnLibraryVisibility").value = "campaign";
-  }
-
-  scopeSelect.addEventListener("change", () => {
-    updateVisibilityControl();
-  });
   $("#dnLibraryUploadForm").addEventListener("submit", upload);
   container.addEventListener("click", handleClick);
   initialize();
@@ -365,7 +332,6 @@ export function mountLibraryStorage({ container, user } = {}) {
       if (destroyed) return;
       destroyed = true;
       currentRequest++;
-      scopeSelect.removeEventListener("change", refresh);
       categorySelect.removeEventListener("change", refresh);
       $("#dnLibraryUploadForm")?.removeEventListener("submit", upload);
       container.removeEventListener("click", handleClick);
