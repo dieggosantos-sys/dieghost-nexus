@@ -1,5 +1,6 @@
 export const MODULE_MANAGER_ROLES = Object.freeze(["owner", "gm", "co_gm"]);
-export const MODULE_MEMBER_ROLES = Object.freeze(["owner", "gm", "co_gm", "player", "spectator"]);
+export const MODULE_MEMBER_ROLES = Object.freeze(["owner", "gm", "co_gm", "player"]);
+export const MODULE_READER_ROLES = Object.freeze([...MODULE_MEMBER_ROLES, "spectator"]);
 
 export function isModuleManager(role) {
   return MODULE_MANAGER_ROLES.includes(role);
