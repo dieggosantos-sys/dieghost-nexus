@@ -1,0 +1,160 @@
+import { app, db, firebaseConfigReady } from "../firebase/config.js";
+import { listCampaignsForUser } from "../campaigns/campaign-firestore.js";
+import {
+  collection, limit, onSnapshot, orderBy, query, where
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-functions.js";
+
+const PRESETS=[4,6,8,10,12,20,100];
+const CSS=`
+.dn-rolls{display:grid;gap:15px;color:#f5f3ff}
+.dn-rolls *{box-sizing:border-box}
+.dn-rolls h2{margin:0 0 6px;font-size:21px}
+.dn-rolls-muted{font-size:12px;color:#a5a2bb;line-height:1.65}
+.dn-rolls-panel{padding:15px;border:1px solid #ffffff18;border-radius:12px;background:#191927}
+.dn-rolls-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.dn-rolls label{display:grid;gap:6px;color:#c9c4dd;font-size:10px;font-weight:800}
+.dn-rolls input,.dn-rolls select{width:100%;min-width:0;padding:10px;border:1px solid #ffffff22;border-radius:8px;background:#11111d;color:#fff;font:inherit;font-size:12px}
+.dn-rolls .full{grid-column:1/-1}
+.dn-rolls button{padding:9px 12px;border:1px solid #ffffff22;border-radius:8px;background:#ffffff0a;color:#fff;font:inherit;font-size:10px;font-weight:800;cursor:pointer}
+.dn-rolls button.primary{border:0;background:linear-gradient(110deg,#8059db,#507de3)}
+.dn-rolls button:disabled{opacity:.5;cursor:not-allowed}
+.dn-rolls-presets{display:flex;gap:6px;flex-wrap:wrap}
+.dn-rolls-history{display:grid;gap:8px}
+.dn-roll-card{display:grid;gap:7px;padding:12px;border:1px solid #ffffff17;border-radius:9px;background:#ffffff05}
+.dn-roll-card strong{font-size:13px}
+.dn-roll-dice{display:flex;gap:6px;flex-wrap:wrap}
+.dn-roll-die{display:grid;place-items:center;min-width:34px;height:34px;padding:0 7px;border:1px solid #ffffff20;border-radius:8px;background:#ffffff0b;font-size:12px;font-weight:900}
+.dn-roll-total{font-size:18px;font-weight:900}
+.dn-roll-meta{font-size:10px;color:#a5a2bb}
+.dn-roll-message{padding:10px;border-radius:8px;background:#ffffff07;color:#c9c4dd;font-size:11px;line-height:1.6}
+.dn-roll-message.error{color:#ff9caa}
+.dn-roll-message.success{color:#8ee4b0}
+@media(max-width:600px){.dn-rolls-form{grid-template-columns:1fr}.dn-rolls .full{grid-column:auto}.dn-rolls-panel{padding:12px}}
+`;
+function injectStyles(){
+ if(document.getElementById("dn-rolls-style"))return;
+ const style=document.createElement("style");style.id="dn-rolls-style";style.textContent=CSS;document.head.appendChild(style);
+}
+function escapeHTML(value){
+ return String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+}
+function isManager(campaign){return ["owner","gm","co_gm"].includes(campaign?.membershipRole);}
+
+export function mountCampaignRolls({container,user}={}){
+ if(!(container instanceof HTMLElement)||!user?.uid)throw new Error("Rolagens compartilhadas: container ou usuário inválido.");
+ injectStyles();
+ const functions=firebaseConfigReady?getFunctions(app,"us-central1"):null;
+ const rollCall=functions?httpsCallable(functions,"rollCampaignDice"):null;
+ let campaigns=[],campaign=null,rolls=[],unsubscribe=null,destroyed=false,busy=false;
+ container.innerHTML=`
+ <section class="dn-rolls">
+  <header><h2>Rolagens da campanha</h2><p class="dn-rolls-muted">Os dados são rolados no servidor e cada resultado entra no histórico compartilhado da campanha.</p></header>
+  <section class="dn-rolls-panel"><label>Campanha<select id="dnRollCampaign"><option>Carregando...</option></select><span id="dnRollStatus" class="dn-rolls-muted">Carregando...</span></label></section>
+  <section class="dn-rolls-panel">
+   <h3 style="font-size:14px;margin:0 0 10px">Nova rolagem</h3>
+   <div class="dn-rolls-presets">${PRESETS.map(sides=>`<button type="button" data-sides="${sides}">D${sides}</button>`).join("")}</div>
+   <div class="dn-rolls-form" style="margin-top:12px">
+    <label>Quantidade<input id="dnRollCount" type="number" min="1" max="100" value="1"></label>
+    <label>Faces<input id="dnRollSides" type="number" min="2" max="500" value="20"></label>
+    <label>Modificador<input id="dnRollModifier" type="number" min="-100000" max="100000" value="0"></label>
+    <label>Visibilidade<select id="dnRollVisibility"><option value="campaign">Todos os jogadores</option><option value="gm">Somente mestres</option></select></label>
+    <label class="full">Motivo / teste<input id="dnRollReason" maxlength="200" placeholder="Ataque, percepção, resistência..."></label>
+   </div>
+   <button id="dnRollButton" class="primary" type="button" style="margin-top:10px">Rolar dados</button>
+  </section>
+  <section class="dn-rolls-panel">
+   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h3 style="font-size:14px;margin:0">Histórico compartilhado</h3><span class="dn-rolls-muted">Últimas 50 rolagens</span></div>
+   <div class="dn-rolls-history" id="dnRollHistory" style="margin-top:12px"><div class="dn-roll-message">Aguardando rolagens...</div></div>
+  </section>
+  <div id="dnRollMessage" class="dn-roll-message" role="status"></div>
+ </section>`;
+ const $=selector=>container.querySelector(selector);
+ function notify(value,type=""){
+  $("#dnRollMessage").textContent=value;
+  $("#dnRollMessage").className=`dn-roll-message ${type}`;
+ }
+ function cleanup(){unsubscribe?.();unsubscribe=null;rolls=[];}
+ function render(){
+  $("#dnRollHistory").innerHTML=rolls.length?rolls.map(roll=>`
+   <article class="dn-roll-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+     <strong>${escapeHTML(roll.userDisplayName||roll.userId||"Jogador")}</strong>
+     <span class="dn-roll-meta">${escapeHTML(roll.formula)} · ${escapeHTML(roll.visibility)}</span>
+    </div>
+    <div class="dn-roll-dice">${(roll.faces||[]).map(value=>`<span class="dn-roll-die">${Number(value)}</span>`).join("")}</div>
+    <div class="dn-roll-total">Total: ${Number(roll.total)}</div>
+    <div class="dn-roll-meta">Faces: ${Number(roll.rawTotal)} · Modificador: ${Number(roll.modifier)} · ${escapeHTML(roll.reason||"Sem descrição")}</div>
+    ${roll.criticalCount?'<span class="dn-roll-meta">Acertos críticos: '+Number(roll.criticalCount)+'</span>':""}
+    ${roll.failureCount?'<span class="dn-roll-meta">Falhas críticas: '+Number(roll.failureCount)+'</span>':""}
+   </article>`).join(""):'<div class="dn-roll-message">Nenhuma rolagem registrada nesta campanha.</div>';
+ }
+ function listen(){
+  cleanup();
+  if(!firebaseConfigReady||!campaign){$("#dnRollStatus").textContent="Aguardando Firebase";render();return;}
+  const visibility=isManager(campaign)?["campaign","gm"]:["campaign"];
+  unsubscribe=onSnapshot(query(
+   collection(db,"campaigns",campaign.id,"sharedRolls"),
+   where("visibility","in",visibility),
+   orderBy("createdAt","desc"),
+   limit(50)
+  ),snapshot=>{
+   if(destroyed)return;
+   rolls=snapshot.docs.map(item=>({...item.data(),id:item.id}));
+   $("#dnRollStatus").textContent="Sincronizado";
+   render();
+  },error=>{
+   $("#dnRollStatus").textContent="Indisponível";
+   notify(error.message||"Não foi possível carregar rolagens.","error");
+  });
+  $("#dnRollVisibility").disabled=!isManager(campaign);
+  if(!isManager(campaign))$("#dnRollVisibility").value="campaign";
+ }
+ async function initialize(){
+  if(!firebaseConfigReady){$("#dnRollCampaign").innerHTML='<option value="">Configure Firebase</option>';return;}
+  try{
+   campaigns=await listCampaignsForUser(user.uid);
+   $("#dnRollCampaign").innerHTML=campaigns.length?campaigns.map(item=>`<option value="${escapeHTML(item.id)}">${escapeHTML(item.name)} · ${escapeHTML(item.membershipRole)}</option>`).join(""):'<option value="">Nenhuma campanha</option>';
+   campaign=campaigns[0]||null;$("#dnRollCampaign").value=campaign?.id||"";
+   listen();
+  }catch(error){notify(error.message||"Não foi possível carregar campanhas.","error");}
+ }
+ async function roll(){
+  if(busy||!rollCall||!campaign)return;
+  const count=Number($("#dnRollCount").value),sides=Number($("#dnRollSides").value),modifier=Number($("#dnRollModifier").value);
+  if(!Number.isInteger(count)||count<1||count>100||!Number.isInteger(sides)||sides<2||sides>500||
+     !Number.isInteger(modifier)||modifier< -100000||modifier>100000){
+   notify("Quantidade, faces ou modificador inválidos.","error");return;
+  }
+  const visibility=isManager(campaign)?$("#dnRollVisibility").value:"campaign";
+  busy=true;$("#dnRollButton").disabled=true;
+  try{
+   const response=await rollCall({
+    campaignId:campaign.id,count,sides,modifier,visibility,
+    reason:$("#dnRollReason").value.trim()
+   });
+   notify(`${response.data.formula}: ${response.data.faces.join(", ")} = ${response.data.total}`,"success");
+  }catch(error){notify(error.message||"Falha ao rolar os dados.","error");}
+  finally{busy=false;$("#dnRollButton").disabled=false;}
+ }
+ const onCampaignChange=()=>{campaign=campaigns.find(item=>item.id===$("#dnRollCampaign").value)||null;listen();};
+ const onPreset=event=>{
+  const button=event.target.closest("button[data-sides]");
+  if(button)$("#dnRollSides").value=button.dataset.sides;
+ };
+ const onRoll=()=>void roll();
+ $("#dnRollCampaign").addEventListener("change",onCampaignChange);
+ $("#dnRollButton").addEventListener("click",onRoll);
+ container.addEventListener("click",onPreset);
+ initialize();
+ return{
+  refresh:listen,
+  destroy(){
+   if(destroyed)return;destroyed=true;cleanup();
+   $("#dnRollCampaign")?.removeEventListener("change",onCampaignChange);
+   $("#dnRollButton")?.removeEventListener("click",onRoll);
+   container.removeEventListener("click",onPreset);
+   container.replaceChildren();
+  }
+ };
+}
