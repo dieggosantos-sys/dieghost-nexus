@@ -141,6 +141,20 @@ function ensureFinite(value, fallback = 0) {
   return Number.isFinite(number) ? number : fallback;
 }
 
+function getInventoryItems(state) {
+  if (Array.isArray(state.inventory)) return state.inventory;
+
+  if (!state.inventory || typeof state.inventory !== "object") {
+    state.inventory = {};
+  }
+
+  if (!Array.isArray(state.inventory.items)) {
+    state.inventory.items = [];
+  }
+
+  return state.inventory.items;
+}
+
 /* =====================================================
    CONDIÇÕES
 ===================================================== */
@@ -386,37 +400,55 @@ export function executeAction(action, context = {}) {
     }
 
     case "add_item": {
-      state.inventory ||= [];
+      const inventory = getInventoryItems(state);
+      const name = String(params.name || "Item").trim().slice(0, 120);
+      if (!name) throw new Error("Nome de item inválido.");
 
-      state.inventory.push({
-        id: createId(),
-        name: params.name || "Item",
-        quantity: Math.max(1, ensureFinite(params.quantity, 1))
-      });
+      const quantity = Math.max(1, Math.floor(ensureFinite(params.quantity, 1)));
+      const existing = inventory.find(item =>
+        item && String(item.name || "").toLowerCase() === name.toLowerCase()
+      );
 
-      return { success: true };
+      if (existing) {
+        existing.quantity = Math.max(0, Math.floor(ensureFinite(existing.quantity, 0))) + quantity;
+      } else {
+        inventory.push({
+          id: createId(),
+          itemId: params.itemId ? String(params.itemId).slice(0, 128) : undefined,
+          name,
+          quantity
+        });
+      }
+
+      return { success: true, result: existing || inventory.at(-1) };
     }
 
     case "remove_item": {
-      state.inventory ||= [];
+      const inventory = getInventoryItems(state);
+      const name = String(params.name || "").trim();
+      if (!name) throw new Error("Nome do item obrigatório.");
 
-      const index = state.inventory.findIndex(
-        item => item.name === params.name
+      const index = inventory.findIndex(item =>
+        item && (
+          String(item.name || "").toLowerCase() === name.toLowerCase()
+          || (params.itemId && item.itemId === params.itemId)
+        )
       );
 
       if (index === -1) {
         return { success: false, reason: "Item não encontrado." };
       }
 
-      const quantity = Math.max(1, ensureFinite(params.quantity, 1));
+      const quantity = Math.max(1, Math.floor(ensureFinite(params.quantity, 1)));
+      const currentQuantity = Math.max(0, Math.floor(ensureFinite(inventory[index].quantity, 1)));
 
-      if (state.inventory[index].quantity > quantity) {
-        state.inventory[index].quantity -= quantity;
+      if (currentQuantity > quantity) {
+        inventory[index].quantity = currentQuantity - quantity;
       } else {
-        state.inventory.splice(index, 1);
+        inventory.splice(index, 1);
       }
 
-      return { success: true };
+      return { success: true, removed: Math.min(currentQuantity, quantity) };
     }
 
     case "set_attribute": {
