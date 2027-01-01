@@ -623,6 +623,23 @@ service cloud.firestore {
           && resource.data.status == 'uploading';
       }
 
+      match /sharedRolls/{rollId} {
+        allow get, list: if hasActiveMembership(campaignId)
+          && (
+            resource.data.visibility == 'campaign'
+            || campaignRole(campaignId) in ['owner', 'gm', 'co_gm']
+          );
+        // Dice results are written by the trusted roll service.
+        allow create, update, delete: if false;
+      }
+
+      match /npcBrains/{npcId} {
+        allow get, list: if hasActiveMembership(campaignId)
+          && campaignRole(campaignId) in ['owner', 'gm', 'co_gm'];
+        // The NPC behavior engine writes private state through trusted services.
+        allow create, update, delete: if false;
+      }
+
       match /messages/{messageId} {
         allow get, list: if hasActiveMembership(campaignId)
           && hasCampaignPermission(campaignId, 'chat.read');
@@ -1777,50 +1794,251 @@ service cloud.firestore {
       allow delete: if signedIn() && isJournalManager(resource.data.campaignId);
     }
 
+
+    match /shops/{shopId} {
+      function shopVisible(data) {
+        return hasActiveMembership(data.campaignId)
+          && (
+            data.visibility == 'campaign'
+            || (
+              data.visibility == 'gm'
+              && campaignRole(data.campaignId) in ['owner', 'gm', 'co_gm']
+            )
+          );
+      }
+
+      function validShopShape() {
+        return request.resource.data.id == shopId
+          && request.resource.data.campaignId is string
+          && request.resource.data.ownerId == campaignOwnerId(request.resource.data.campaignId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 100
+          && request.resource.data.description is string
+          && request.resource.data.description.size() <= 1000
+          && request.resource.data.location is string
+          && request.resource.data.location.size() <= 100
+          && request.resource.data.visibility in ['campaign', 'gm']
+          && request.resource.data.maxDiscountBasisPoints is int
+          && request.resource.data.maxDiscountBasisPoints >= 0
+          && request.resource.data.maxDiscountBasisPoints <= 5000
+          && request.resource.data.bargainingEnabled is bool
+          && request.resource.data.items is list
+          && request.resource.data.items.size() <= 200
+          && request.resource.data.active is bool;
+      }
+
+      allow get, list: if signedIn() && shopVisible(resource.data);
+      allow create: if signedIn()
+        && hasCampaignPermission(request.resource.data.campaignId, 'economy.manage')
+        && validShopShape()
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if signedIn()
+        && hasCampaignPermission(resource.data.campaignId, 'economy.manage')
+        && request.resource.data.campaignId == resource.data.campaignId
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.createdAt == resource.data.createdAt
+        && validShopShape()
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if signedIn()
+        && hasCampaignPermission(resource.data.campaignId, 'economy.manage');
+    }
+
+    match /tradeOffers/{offerId} {
+      allow get: if signedIn()
+        && hasActiveMembership(resource.data.campaignId)
+        && (
+          resource.data.makerId == request.auth.uid
+          || resource.data.targetId == request.auth.uid
+          || campaignRole(resource.data.campaignId) in ['owner', 'gm', 'co_gm']
+        );
+      allow list: if signedIn()
+        && hasActiveMembership(resource.data.campaignId)
+        && (
+          resource.data.makerId == request.auth.uid
+          || resource.data.targetId == request.auth.uid
+          || campaignRole(resource.data.campaignId) in ['owner', 'gm', 'co_gm']
+        );
+      // Escrow transitions and offer creation are performed transactionally by Cloud Functions.
+      allow create, update, delete: if false;
+    }
+
+    match /auctions/{auctionId} {
+      allow get, list: if signedIn()
+        && hasActiveMembership(resource.data.campaignId)
+        && (
+          resource.data.visibility in ['campaign', 'public']
+          || (
+            resource.data.visibility == 'gm'
+            && campaignRole(resource.data.campaignId) in ['owner', 'gm', 'co_gm']
+          )
+        );
+      allow create, update, delete: if false;
+    }
+
+    match /campaignTimeline/{entryId} {
+      function timelineManager(campaignId) {
+        return hasActiveMembership(campaignId)
+          && campaignRole(campaignId) in ['owner', 'gm', 'co_gm'];
+      }
+
+      function validTimelineEntry() {
+        return request.resource.data.id == entryId
+          && request.resource.data.campaignId is string
+          && request.resource.data.ownerId == campaignOwnerId(request.resource.data.campaignId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.type is string
+          && request.resource.data.type.size() > 0
+          && request.resource.data.type.size() <= 40
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 180
+          && request.resource.data.summary is string
+          && request.resource.data.summary.size() <= 2000
+          && request.resource.data.visibility in ['campaign', 'gm']
+          && request.resource.data.tags is list
+          && request.resource.data.tags.size() <= 40
+          && request.resource.data.participants is list
+          && request.resource.data.participants.size() <= 100;
+      }
+
+      allow get, list: if hasActiveMembership(resource.data.campaignId)
+        && (
+          resource.data.visibility == 'campaign'
+          || campaignRole(resource.data.campaignId) in ['owner', 'gm', 'co_gm']
+        );
+      allow create: if signedIn()
+        && timelineManager(request.resource.data.campaignId)
+        && validTimelineEntry()
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if signedIn()
+        && timelineManager(resource.data.campaignId)
+        && request.resource.data.campaignId == resource.data.campaignId
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'type', 'title', 'summary', 'chapter', 'location', 'worldTime',
+          'realTime', 'sequence', 'visibility', 'tags', 'participants',
+          'sessionId', 'questId', 'pinned', 'updatedAt'
+        ]);
+      allow delete: if signedIn() && timelineManager(resource.data.campaignId);
+    }
+
+    match /campaignJourneys/{journeyId} {
+      function journeyManager(campaignId) {
+        return hasActiveMembership(campaignId)
+          && campaignRole(campaignId) in ['owner', 'gm', 'co_gm'];
+      }
+
+      function validJourney() {
+        return request.resource.data.id == journeyId
+          && request.resource.data.campaignId is string
+          && request.resource.data.ownerId == campaignOwnerId(request.resource.data.campaignId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 160
+          && request.resource.data.description is string
+          && request.resource.data.description.size() <= 3000
+          && request.resource.data.status in ['planned', 'travelling', 'paused', 'completed', 'cancelled']
+          && request.resource.data.visibility in ['campaign', 'gm']
+          && request.resource.data.waypoints is list
+          && request.resource.data.waypoints.size() <= 100
+          && request.resource.data.events is list
+          && request.resource.data.events.size() <= 200;
+      }
+
+      allow get, list: if hasActiveMembership(resource.data.campaignId)
+        && (
+          resource.data.visibility == 'campaign'
+          || campaignRole(resource.data.campaignId) in ['owner', 'gm', 'co_gm']
+        );
+      allow create: if signedIn()
+        && journeyManager(request.resource.data.campaignId)
+        && validJourney()
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if signedIn()
+        && journeyManager(resource.data.campaignId)
+        && request.resource.data.campaignId == resource.data.campaignId
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.createdAt == resource.data.createdAt
+        && validJourney()
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if signedIn() && journeyManager(resource.data.campaignId);
+
+      match /events/{eventId} {
+        allow get, list: if hasActiveMembership(resource.data.campaignId)
+          && resource.data.journeyId == journeyId
+          && (
+            resource.data.visibility == 'campaign'
+            || campaignRole(resource.data.campaignId) in ['owner', 'gm', 'co_gm']
+          );
+        allow create: if signedIn()
+          && journeyManager(request.resource.data.campaignId)
+          && request.resource.data.campaignId == get(
+            /databases/$(database)/documents/campaignJourneys/$(journeyId)
+          ).data.campaignId
+          && request.resource.data.journeyId == journeyId
+          && request.resource.data.ownerId == campaignOwnerId(request.resource.data.campaignId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.id == eventId
+          && request.resource.data.type is string
+          && request.resource.data.title is string
+          && request.resource.data.description is string
+          && request.resource.data.visibility in ['campaign', 'gm']
+          && request.resource.data.day is int
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if signedIn()
+          && journeyManager(resource.data.campaignId)
+          && resource.data.journeyId == journeyId;
+      }
+    }
+
+    match /campaignDice/{dieId} {
+      allow get, list: if signedIn()
+        && hasActiveMembership(resource.data.campaignId)
+        && (
+          resource.data.visibility == 'campaign'
+          || campaignRole(resource.data.campaignId) in ['owner', 'gm', 'co_gm']
+        );
+      allow create, update, delete: if false;
+    }
+
     match /{collection}/{document=**} {
-      allow read: if collection != 'campaignInviteLookups' && collection != 'nexusCommunityReports' && collection != 'nexusCommunityLibrary' && collection != 'nexusCommunityCatalog' && collection != 'questRewardClaims' && collection != 'characters' && collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
-        && collection != 'campaignTimeline'
-        && collection != 'campaignJourneys'
-        && collection != 'campaignMaps'
-        && collection != 'campaignTokens'
-        && collection != 'campaignDice'
-        && collection != 'auctions'
-        && collection != 'factionNetworks'
-        && collection != 'relationshipNetworks'
+      // These collections have dedicated rules below or above. Do not let this
+      // broad content policy grant a second, weaker path around them.
+      function dedicatedCollection() {
+        return collection in [
+          'campaignInviteLookups', 'nexusCommunityReports', 'nexusCommunityLibrary',
+          'nexusCommunityCatalog', 'questRewardClaims', 'characters',
+          'journalEntries', 'journalChapters', 'campaignSessions', 'quests',
+          'npcs', 'communityTemplates', 'communityReports', 'campaigns',
+          'tokens', 'shops', 'tradeOffers', 'auctions', 'campaignTimeline',
+          'campaignJourneys', 'campaignDice', 'factionNetworks', 'relationshipNetworks'
+        ];
+      }
+
+      allow read: if !dedicatedCollection()
         && canReadContentDocument(resource.data);
 
-      allow create: if collection != 'campaignInviteLookups' && collection != 'nexusCommunityReports' && collection != 'nexusCommunityLibrary' && collection != 'nexusCommunityCatalog' && collection != 'questRewardClaims' && collection != 'characters' && collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
-        && collection != 'campaignTimeline'
-        && collection != 'campaignJourneys'
-        && collection != 'campaignMaps'
-        && collection != 'campaignTokens'
-        && collection != 'campaignDice'
-        && collection != 'auctions'
-        && collection != 'factionNetworks'
-        && collection != 'relationshipNetworks'
+      allow create: if !dedicatedCollection()
         && canCreateContentDocument(request.resource.data);
 
-      allow update: if collection != 'campaignInviteLookups' && collection != 'nexusCommunityReports' && collection != 'nexusCommunityLibrary' && collection != 'nexusCommunityCatalog' && collection != 'questRewardClaims' && collection != 'characters' && collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
-        && collection != 'tokens'
-        && collection != 'campaignTimeline'
-        && collection != 'campaignJourneys'
-        && collection != 'campaignMaps'
-        && collection != 'campaignTokens'
-        && collection != 'campaignDice'
-        && collection != 'auctions'
-        && collection != 'factionNetworks'
-        && collection != 'relationshipNetworks'
+      allow update: if !dedicatedCollection()
         && canUpdateContentDocument(resource.data, request.resource.data);
 
-      allow delete: if collection != 'campaignInviteLookups' && collection != 'nexusCommunityReports' && collection != 'nexusCommunityLibrary' && collection != 'nexusCommunityCatalog' && collection != 'questRewardClaims' && collection != 'characters' && collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
-        && collection != 'campaignTimeline'
-        && collection != 'campaignJourneys'
-        && collection != 'campaignMaps'
-        && collection != 'campaignTokens'
-        && collection != 'campaignDice'
-        && collection != 'auctions'
-        && collection != 'factionNetworks'
-        && collection != 'relationshipNetworks'
+      allow delete: if !dedicatedCollection()
         && canDeleteContentDocument(resource.data);
     }
   }
