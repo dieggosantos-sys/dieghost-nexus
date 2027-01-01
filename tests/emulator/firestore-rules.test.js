@@ -1169,3 +1169,182 @@ test("GM-only quests are hidden from players and outsiders", async () => {
   await assertSucceeds(getDoc(doc(dbFor("gm-1"), "quests", "quest-gm-only")));
   await assertFails(getDoc(doc(dbFor("outsider"), "quests", "quest-gm-only")));
 });
+
+
+test("campaign quests are readable according to visibility and writable only by managers", async () => {
+  await seed({
+    content: [
+      {
+        path: "quests/quest-public",
+        value: {
+          id: "quest-public",
+          campaignId: CAMPAIGN_ID,
+          ownerId: "owner-1",
+          createdBy: "gm-1",
+          title: "Find the lost map",
+          description: "Follow the clues.",
+          giver: "Archivist",
+          location: "Old Library",
+          category: "main",
+          visibility: "campaign",
+          prerequisites: [],
+          objectives: [{ id: "clue", title: "Find clue", target: 1 }],
+          rewards: [],
+          status: "available",
+          rewardClaimed: false,
+          createdAt: new Date(),
+          updatedAt: new Date()
+        }
+      },
+      {
+        path: "quests/quest-secret",
+        value: {
+          id: "quest-secret",
+          campaignId: CAMPAIGN_ID,
+          ownerId: "owner-1",
+          createdBy: "gm-1",
+          title: "The hidden pact",
+          description: "Only the masters know.",
+          giver: "Unknown",
+          location: "Sanctum",
+          category: "secret",
+          visibility: "gm",
+          prerequisites: [],
+          objectives: [{ id: "secret", title: "Secret clue", target: 1 }],
+          rewards: [],
+          status: "available",
+          rewardClaimed: false,
+          createdAt: new Date(),
+          updatedAt: new Date()
+        }
+      }
+    ]
+  });
+
+  const playerDb = dbFor("player-1");
+  await assertSucceeds(getDoc(doc(playerDb, "quests", "quest-public")));
+  await assertFails(getDoc(doc(playerDb, "quests", "quest-secret")));
+  await assertSucceeds(getDoc(doc(dbFor("gm-1"), "quests", "quest-secret")));
+
+  await assertFails(setDoc(doc(playerDb, "quests", "player-quest"), {
+    id: "player-quest",
+    campaignId: CAMPAIGN_ID,
+    ownerId: "owner-1",
+    createdBy: "player-1",
+    title: "Player-created quest",
+    visibility: "campaign",
+    prerequisites: [],
+    objectives: [{ id: "a", title: "A", target: 1 }],
+    rewards: [],
+    status: "available",
+    rewardClaimed: false,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(
+    doc(playerDb, "quests", "quest-public"),
+    { title: "Changed by player", updatedAt: serverTimestamp() }
+  ));
+  await assertFails(deleteDoc(doc(playerDb, "quests", "quest-public")));
+});
+
+test("quest progress records are private to each participant and server-managed", async () => {
+  await seed({
+    content: [
+      {
+        path: "quests/quest-progress",
+        value: {
+          id: "quest-progress",
+          campaignId: CAMPAIGN_ID,
+          ownerId: "owner-1",
+          createdBy: "gm-1",
+          title: "Track the relic",
+          visibility: "campaign",
+          prerequisites: [],
+          objectives: [{ id: "relic", title: "Find relic", target: 1 }],
+          rewards: [],
+          status: "available",
+          rewardClaimed: false
+        }
+      },
+      {
+        path: `quests/quest-progress/participants/player-1`,
+        value: {
+          questId: "quest-progress",
+          campaignId: CAMPAIGN_ID,
+          ownerId: "owner-1",
+          userId: "player-1",
+          createdBy: "player-1",
+          objectiveProgress: { relic: 0 },
+          completedObjectives: [],
+          status: "active",
+          rewardClaimed: false,
+          startedAt: new Date(),
+          updatedAt: new Date()
+        }
+      }
+    ]
+  });
+  const playerDb = dbFor("player-1");
+  const ownProgress = doc(playerDb, "quests", "quest-progress", "participants", "player-1");
+  const otherProgress = doc(playerDb, "quests", "quest-progress", "participants", "gm-1");
+  await assertSucceeds(getDoc(ownProgress));
+  await assertFails(getDoc(otherProgress));
+  await assertFails(setDoc(otherProgress, {
+    questId: "quest-progress",
+    campaignId: CAMPAIGN_ID,
+    ownerId: "owner-1",
+    userId: "gm-1",
+    createdBy: "player-1",
+    objectiveProgress: { relic: 1 },
+    completedObjectives: ["relic"],
+    status: "completed",
+    rewardClaimed: false
+  }));
+  await assertFails(updateDoc(ownProgress, {
+    objectiveProgress: { relic: 1 },
+    status: "completed"
+  }));
+  await assertFails(deleteDoc(ownProgress));
+
+  const gmDb = dbFor("gm-1");
+  await assertSucceeds(getDoc(ownProgress));
+  const participants = await assertSucceeds(getDocs(
+    collection(gmDb, "quests", "quest-progress", "participants")
+  ));
+  assert.equal(participants.size, 1);
+});
+
+test("reward claims are visible only to the recipient and managers and cannot be forged", async () => {
+  await seed({
+    content: [
+      {
+        path: `campaigns/${CAMPAIGN_ID}/rewardClaims/claim-1`,
+        value: {
+          campaignId: CAMPAIGN_ID,
+          questId: "quest-progress",
+          userId: "player-1",
+          ownerId: "owner-1",
+          createdBy: "player-1",
+          status: "pending",
+          rewards: [{ type: "xp", amount: 100 }],
+          createdAt: new Date()
+        }
+      }
+    ]
+  });
+  const playerDb = dbFor("player-1");
+  await assertSucceeds(getDoc(doc(playerDb, "campaigns", CAMPAIGN_ID, "rewardClaims", "claim-1")));
+  await assertFails(setDoc(doc(playerDb, "campaigns", CAMPAIGN_ID, "rewardClaims", "fake"), {
+    campaignId: CAMPAIGN_ID,
+    questId: "quest-progress",
+    userId: "player-1",
+    ownerId: "owner-1",
+    createdBy: "player-1",
+    status: "pending",
+    rewards: [],
+    createdAt: serverTimestamp()
+  }));
+  await assertFails(getDoc(doc(dbFor("outsider"), "campaigns", CAMPAIGN_ID, "rewardClaims", "claim-1")));
+  await assertSucceeds(getDoc(doc(dbFor("gm-1"), "campaigns", CAMPAIGN_ID, "rewardClaims", "claim-1")));
+});
