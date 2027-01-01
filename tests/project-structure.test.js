@@ -70,9 +70,9 @@ test("Market auction controls are connected to exported transactional callables"
   ["placeBidCall","placeCampaignAuctionBid"],
   ["settleAuctionCall","settleCampaignAuction"]
  ]){
-  assert.match(
-   market,
-   new RegExp("const "+variable+"=functions\\?httpsCallable\\(functions,\\""+name+"\\"\\)")
+  assert.ok(
+   market.includes('const '+variable+'=functions?httpsCallable(functions,"'+name+'")'),
+   `Market UI is missing the ${name} callable binding.`
   );
   assert.match(functions,new RegExp("export const "+name+" = onCall"));
  }
