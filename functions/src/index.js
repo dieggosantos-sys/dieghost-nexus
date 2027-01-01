@@ -1590,3 +1590,91 @@ export const resolveCommunityReport = onCall({
     throw new HttpsError("internal", "Não foi possível encerrar a denúncia.");
   }
 });
+
+
+export const rollCampaignDice = onCall({
+  region: "us-central1",
+  maxInstances: 60
+}, async request => {
+  const userId = request.auth?.uid;
+  if (!userId) throw new HttpsError("unauthenticated", "Entre na sua conta para rolar dados.");
+  const campaignId = marketSafeId(request.data?.campaignId, "Campanha");
+  const count = Number(request.data?.count ?? 1);
+  const sides = Number(request.data?.sides ?? 20);
+  const modifier = Number(request.data?.modifier ?? 0);
+  const reason = String(request.data?.reason || "").trim().slice(0, 200);
+  const visibility = request.data?.visibility === "gm" ? "gm" : "campaign";
+  if (!Number.isSafeInteger(count) || count < 1 || count > 100) {
+    throw new HttpsError("invalid-argument", "Quantidade de dados deve ser de 1 a 100.");
+  }
+  if (!Number.isSafeInteger(sides) || sides < 2 || sides > 500) {
+    throw new HttpsError("invalid-argument", "Um dado precisa ter de 2 a 500 faces.");
+  }
+  if (!Number.isSafeInteger(modifier) || modifier < -100000 || modifier > 100000) {
+    throw new HttpsError("invalid-argument", "Modificador inválido.");
+  }
+  const campaignRef = db.collection("campaigns").doc(campaignId);
+  const rollRef = campaignRef.collection("sharedRolls").doc();
+  try {
+    const membership = await getCampaignMarketMember({
+      get: async ref => ref.get()
+    }, campaignId, userId).catch(async () => null);
+    let role = membership?.role;
+    if (!membership) {
+      const [campaignSnap, memberSnap] = await Promise.all([
+        campaignRef.get(),
+        campaignRef.collection("members").doc(userId).get()
+      ]);
+      if (!campaignSnap.exists) throw new HttpsError("not-found", "Campanha não encontrada.");
+      const campaign = campaignSnap.data();
+      if (campaign.ownerId !== userId &&
+          (!memberSnap.exists || memberSnap.data().status !== "active" || memberSnap.data().userId !== userId)) {
+        throw new HttpsError("permission-denied", "Você não é membro ativo desta campanha.");
+      }
+      role = campaign.ownerId === userId ? "owner" : memberSnap.data().role;
+    }
+    if (visibility === "gm" && !["owner", "gm", "co_gm"].includes(role)) {
+      throw new HttpsError("permission-denied", "Somente mestres podem criar rolagens secretas.");
+    }
+    const faces = Array.from({ length: count }, () => randomInt(1, sides + 1));
+    const rawTotal = faces.reduce((sum, value) => sum + value, 0);
+    const total = rawTotal + modifier;
+    const criticalCount = sides === 20 ? faces.filter(value => value === 20).length : 0;
+    const failureCount = sides === 20 ? faces.filter(value => value === 1).length : 0;
+    const record = {
+      id: rollRef.id,
+      campaignId,
+      ownerId: (await campaignRef.get()).data().ownerId,
+      userId,
+      userDisplayName: String(request.auth.token.name || "").slice(0, 80),
+      count,
+      sides,
+      modifier,
+      faces,
+      rawTotal,
+      total,
+      criticalCount,
+      failureCount,
+      reason,
+      visibility,
+      formula: `${count}d${sides}${modifier >= 0 ? "+" : ""}${modifier}`,
+      createdAt: FieldValue.serverTimestamp()
+    };
+    await rollRef.create(record);
+    return {
+      rollId: rollRef.id,
+      count,
+      sides,
+      faces,
+      rawTotal,
+      modifier,
+      total,
+      criticalCount,
+      failureCount,
+      formula: record.formula
+    };
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("internal", "Não foi possível registrar a rolagem.");
+  }
+});
