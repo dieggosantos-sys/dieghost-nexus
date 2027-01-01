@@ -136,3 +136,60 @@ test("auctions enforce start bid, increments, seller restrictions and settlement
   const unsold = settleAuction(auction, 11000);
   assert.equal(unsold.status, "unsold");
 });
+
+test("accepted trade transfers both portfolios atomically without partial mutations", () => {
+  const offer = createTradeOffer({
+    id: "trade-settlement",
+    campaignId: "campaign-1",
+    ownerId: "owner-1",
+    makerId: "player-1",
+    targetId: "player-2",
+    offeredItems: [{ itemId: "potion", name: "Potion", quantity: 2 }],
+    requestedItems: [{ itemId: "gem", name: "Gem", quantity: 1 }],
+    offeredCurrency: { gold: 10 },
+    requestedCurrency: { gold: 3 },
+    expiresAt: 9000,
+    now: 1000
+  });
+  const maker = {
+    balances: { gold: 20 },
+    items: [{ itemId: "potion", name: "Potion", quantity: 4 }]
+  };
+  const target = {
+    balances: { gold: 10 },
+    items: [{ itemId: "gem", name: "Gem", quantity: 2 }]
+  };
+  const result = settleTradeOffer(offer, maker, target, 2000);
+  assert.equal(result.offer.status, "accepted");
+  assert.equal(result.makerPortfolio.balances.gold, 13);
+  assert.equal(result.targetPortfolio.balances.gold, 17);
+  assert.equal(result.makerPortfolio.items[0].itemId, "potion");
+  assert.equal(result.makerPortfolio.items.find(item=>item.itemId==="gem").quantity, 1);
+  assert.equal(result.targetPortfolio.items.find(item=>item.itemId==="potion").quantity, 2);
+  assert.equal(result.targetPortfolio.items[0].itemId, "potion");
+  assert.equal(maker.balances.gold, 20);
+  assert.equal(maker.items[0].quantity, 4);
+});
+
+test("trade settlement aborts both sides when either participant lacks offered assets", () => {
+  const offer = createTradeOffer({
+    id: "trade-insufficient",
+    campaignId: "campaign-1",
+    ownerId: "owner-1",
+    makerId: "player-1",
+    targetId: "player-2",
+    offeredItems: [{ itemId: "potion", name: "Potion", quantity: 2 }],
+    requestedItems: [{ itemId: "gem", name: "Gem", quantity: 1 }],
+    offeredCurrency: { gold: 10 },
+    requestedCurrency: { gold: 3 },
+    expiresAt: 9000,
+    now: 1000
+  });
+  assert.throws(() => settleTradeOffer(
+    offer,
+    { balances: { gold: 20 }, items: [{ itemId: "potion", name: "Potion", quantity: 2 }] },
+    { balances: { gold: 0 }, items: [] },
+    2000
+  ), /insuficiente/);
+  assert.throws(() => settleTradeOffer(offer, {}, {}, 10000), /expirou/);
+});
