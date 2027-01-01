@@ -5,7 +5,10 @@ import {
   serverTimestamp,
   setDoc
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { listCampaignsForUser } from "./campaign-firestore.js";
+import {
+  ensureOwnerMembership,
+  listCampaignsForUser
+} from "./campaign-firestore.js";
 
 const NETWORK_COLLECTIONS = new Set([
   "factionNetworks",
@@ -62,7 +65,12 @@ export async function listCampaignNetworkWorkspaces(user) {
     throw new Error("Configure o Firebase para abrir as redes de campanha.");
   }
   if (!user?.uid) throw new Error("Entre na sua conta.");
-  return listCampaignsForUser(user.uid);
+  let campaigns = await listCampaignsForUser(user.uid);
+  for (const item of campaigns.filter(row => row.ownerId === user.uid)) {
+    await ensureOwnerMembership(item.id, user.uid);
+  }
+  campaigns = await listCampaignsForUser(user.uid);
+  return campaigns;
 }
 
 export async function loadCampaignNetwork({
