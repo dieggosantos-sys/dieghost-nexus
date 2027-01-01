@@ -112,6 +112,58 @@ after(async () => {
   await env?.cleanup();
 });
 
+test("combat sessions are private by default and campaign encounters require combat managers", async () => {
+  const playerDb = dbFor("player-1");
+  const playerCombat = {
+    name: "Private encounter",
+    campaignId: "",
+    visibility: "private",
+    description: "",
+    status: "preparing",
+    round: 0,
+    currentTurn: 0,
+    participants: [],
+    log: [],
+    ownerId: "player-1",
+    createdBy: "player-1",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  };
+  const privateRef = doc(playerDb, "combatSessions", "private-combat");
+  await assertSucceeds(setDoc(privateRef, playerCombat));
+  await assertSucceeds(getDoc(privateRef));
+  await assertFails(getDoc(doc(dbFor("gm-1"), "combatSessions", "private-combat")));
+
+  const managerCombat = {
+    ...playerCombat,
+    name: "Campaign encounter",
+    campaignId: CAMPAIGN_ID,
+    visibility: "gm",
+    ownerId: "gm-1",
+    createdBy: "gm-1",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  };
+  const managerRef = doc(dbFor("gm-1"), "combatSessions", "gm-combat");
+  await assertSucceeds(setDoc(managerRef, managerCombat));
+  await assertSucceeds(getDoc(doc(dbFor("owner-1"), "combatSessions", "gm-combat")));
+  await assertFails(getDoc(doc(playerDb, "combatSessions", "gm-combat")));
+  await assertFails(updateDoc(doc(playerDb, "combatSessions", "gm-combat"), {
+    status: "active",
+    updatedAt: serverTimestamp()
+  }));
+  await assertSucceeds(updateDoc(managerRef, {
+    status: "active",
+    round: 1,
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(setDoc(doc(playerDb, "combatSessions", "spoofed-campaign-combat"), {
+    ...managerCombat,
+    ownerId: "player-1",
+    createdBy: "player-1"
+  }));
+});
+
 test("character records can be created and edited only by their owner", async () => {
   const ownerDb = dbFor("owner-1");
   const characterRef = doc(ownerDb, "characters", "character-1");
