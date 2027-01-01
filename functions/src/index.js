@@ -1803,7 +1803,9 @@ export const acceptCampaignInvitation = onCall({
         role: consumed.role,
         status: "active",
         invitationId,
-        createdAt: memberSnap.exists ? memberSnap.data().createdAt : FieldValue.serverTimestamp(),
+        createdAt: memberSnap.exists && memberSnap.data().createdAt
+          ? memberSnap.data().createdAt
+          : FieldValue.serverTimestamp(),
         joinedAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp()
       }, { merge: true });
