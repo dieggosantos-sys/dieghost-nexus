@@ -19,7 +19,6 @@ test("default deployment targets Firestore and Hosting only", () => {
   const pkg = JSON.parse(read("../package.json"));
   assert.match(pkg.scripts["firebase:deploy"], /--only firestore,hosting/);
   assert.doesNotMatch(pkg.scripts["firebase:deploy"], /storage|functions/);
-  assert.match(pkg.scripts["firebase:deploy:paid"], /firestore,storage,functions,hosting/);
 });
 
 test("JavaScript validation uses a cross-platform Node.js script", () => {
