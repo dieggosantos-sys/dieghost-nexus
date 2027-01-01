@@ -295,7 +295,7 @@ export function mountNPCs({ container, user } = {}) {
       <p class="dn-npcs-muted">Estilo de fala: ${escapeHTML(selectedNPC.speechStyle || "Não definido")}</p>
       <h4 style="margin:13px 0 6px;font-size:12px">Relações</h4>
       ${relationships.length ? relationships.map(rel => `<div class="dn-npcs-rel"><strong>${escapeHTML(rel.targetName || rel.targetId)}</strong> · ${escapeHTML(rel.relation)} · Afinidade ${Number(rel.affinity)} · Confiança ${Number(rel.trust)}<br>${escapeHTML(rel.notes || "")}</div>`).join("") : '<p class="dn-npcs-muted">Nenhuma relação cadastrada.</p>'}
-      ${selectedNPC.visibility !== "campaign" && selectedNPC.secrets?.length ? `<h4 style="margin:13px 0 6px;font-size:12px">Notas privadas</h4><p class="dn-npcs-muted">${escapeHTML(selectedNPC.secrets.join(" · "))}</p>` : ""}
+
     `;
   }
 
