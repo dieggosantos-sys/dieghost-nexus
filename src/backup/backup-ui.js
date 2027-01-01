@@ -26,7 +26,7 @@ const MANAGER_ROLES = new Set(["owner", "gm", "co_gm"]);
 const VISIBILITY_VALUES = [
   "campaign", "players", "visible", "public", "gm", "hidden", "gm_only", "private"
 ];
-const NESTED_COLLECTIONS = new Set(["npcMemories", "sessionEvents"]);
+const NESTED_COLLECTIONS = new Set(["npcMemories", "sessionEvents", "campaignMessages"]);
 const SINGLETON_COLLECTIONS = new Set(["factionNetworks", "relationshipNetworks"]);
 const SPECIAL_COLLECTIONS = new Set([
   ...NESTED_COLLECTIONS,
@@ -341,9 +341,35 @@ function sanitizeRestoreRow(row, campaign, user) {
     data.createdAt = serverTimestamp();
     data.updatedAt = serverTimestamp();
     data.archived = Boolean(data.archived);
+  } else if (row.collection === "sessionEvents") {
+    delete data.id;
+    delete data.importedFromBackup;
+    data.sessionId = row.parentId;
+    data.campaignId = campaign.id;
+    data.ownerId = campaign.ownerId;
+    data.createdBy = user.uid;
+    data.createdAt = serverTimestamp();
+  } else if (row.collection === "campaignMessages") {
+    delete data.id;
+    delete data.ownerId;
+    delete data.createdBy;
+    delete data.importedFromBackup;
+    data.campaignId = campaign.id;
+    data.senderId = user.uid;
+    data.type = ["text", "roll"].includes(data.type) ? data.type : "text";
+    data.body = String(data.body || "").slice(0, 4000);
+    data.createdAt = serverTimestamp();
+    for (const key of Object.keys(data)) {
+      if (!["campaignId", "senderId", "body", "type", "notation", "roll", "createdAt"].includes(key)) {
+        delete data[key];
+      }
+    }
   } else if (row.collection === "factionNetworks" || row.collection === "relationshipNetworks") {
+    delete data.importedFromBackup;
+    data.id = undefined;
     data.createdAt = serverTimestamp();
     data.updatedAt = serverTimestamp();
+    delete data.id;
   }
   if (["campaignSessions", "sessionEvents", "journalEntries", "journalChapters",
        "factionNetworks", "relationshipNetworks"].includes(row.collection)) {
