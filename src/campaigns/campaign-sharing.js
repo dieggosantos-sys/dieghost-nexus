@@ -154,9 +154,10 @@ export function mountCampaignSharing({container,user}={}){
   $("#dnSharingRole").querySelector('option[value="co_gm"]').disabled=campaign.membershipRole!=="owner";
   const memberRef=collection(db,"campaigns",campaign.id,"members");
   if(manager){
-   unsubscribers.push(onSnapshot(query(memberRef,orderBy("joinedAt","asc")),snapshot=>{
+   unsubscribers.push(onSnapshot(query(memberRef),snapshot=>{
     if(destroyed)return;
     members=snapshot.docs.map(item=>({...item.data(),userId:item.id}));
+    members.sort((a,b)=>String(a.displayName||a.userId).localeCompare(String(b.displayName||b.userId)));
     renderMembers();
    },error=>notify(error.message||"Falha ao carregar membros.","error")));
    unsubscribers.push(onSnapshot(query(
@@ -252,7 +253,12 @@ export function mountCampaignSharing({container,user}={}){
   }catch(error){notify(error.message||"Não foi possível atualizar o membro.","error");}
   finally{setBusy(false);}
  }
- const onCampaignChange=()=>{campaign=campaigns.find(item=>item.id===$("#dnSharingCampaign").value)||null;listen();};
+ const onCampaignChange=()=>{
+  campaign=campaigns.find(item=>item.id===$("#dnSharingCampaign").value)||null;
+  oneTimeToken="";
+  $("#dnSharingTokenResult").hidden=true;
+  listen();
+ };
  const onCreate=()=>void createInvitation();
  const onAccept=()=>void acceptInvitation();
  const onClick=event=>{
