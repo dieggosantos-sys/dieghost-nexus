@@ -23,3 +23,11 @@ test("crafting workspace checks station and skill before saving output", () => {
   assert.match(source, /Nível de perícia disponível/);
   assert.match(source, /updateDoc\(doc\(db,"inventories"/);
 });
+
+test("inventory exposes a consumable use action and emits item_used before persistence", () => {
+  assert.match(source, /data-use=/);
+  assert.match(source, /async function useItem\(/);
+  assert.match(source, /removeInventoryItem\(current,itemId,1\)/);
+  assert.match(source, /emitAutomationEvent\("item_used"/);
+  assert.match(source, /await persist\(next\)/);
+});
