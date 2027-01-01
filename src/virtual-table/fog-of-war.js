@@ -121,6 +121,10 @@ export function resetFogForUser(state, userId) {
   return updateUserFog(state, userId, current => resetFog(current));
 }
 
+export function revealAllFogForUser(state, userId) {
+  return updateUserFog(state, userId, current => revealAllFog(current));
+}
+
 export function getFogStatsForUser(state, userId, role = "player") {
   return getFogStats(getFogView(state, userId, role));
 }
