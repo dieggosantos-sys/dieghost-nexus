@@ -2008,6 +2008,86 @@ service cloud.firestore {
     }
 
 
+    match /combatSessions/{combatId} {
+      function validCombatDocument(data) {
+        return data.name is string
+          && data.name.size() >= 2
+          && data.name.size() <= 100
+          && data.description is string
+          && data.description.size() <= 1500
+          && data.campaignId is string
+          && data.campaignId.size() <= 150
+          && data.visibility in ['private', 'gm']
+          && (
+            (data.campaignId == '' && data.visibility == 'private')
+            || (data.campaignId != '' && data.visibility == 'gm')
+          )
+          && data.status in ['preparing', 'active', 'finished']
+          && data.round is int
+          && data.round >= 0
+          && data.currentTurn is int
+          && data.currentTurn >= 0
+          && data.participants is list
+          && data.participants.size() <= 100
+          && data.log is list
+          && data.log.size() <= 200
+          && data.keys().hasOnly([
+            'name', 'campaignId', 'visibility', 'description', 'status',
+            'round', 'currentTurn', 'participants', 'log', 'ownerId',
+            'createdBy', 'createdAt', 'updatedAt'
+          ]);
+      }
+
+      function canManageCombatDocument(data) {
+        return signedIn()
+          && (
+            data.ownerId == request.auth.uid
+            || (
+              data.campaignId is string
+              && data.campaignId != ''
+              && hasActiveMembership(data.campaignId)
+              && hasCampaignPermission(data.campaignId, 'combat.manage')
+            )
+          );
+      }
+
+      allow get, list: if signedIn()
+        && (
+          resource.data.ownerId == request.auth.uid
+          || (
+            resource.data.campaignId is string
+            && resource.data.campaignId != ''
+            && hasActiveMembership(resource.data.campaignId)
+            && hasCampaignPermission(resource.data.campaignId, 'combat.manage')
+          )
+        );
+
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.createdBy == request.auth.uid
+        && validCombatDocument(request.resource.data)
+        && (
+          request.resource.data.campaignId == ''
+          || (
+            hasActiveMembership(request.resource.data.campaignId)
+            && hasCampaignPermission(request.resource.data.campaignId, 'combat.manage')
+          )
+        )
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if canManageCombatDocument(resource.data)
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.campaignId == resource.data.campaignId
+        && request.resource.data.visibility == resource.data.visibility
+        && request.resource.data.createdAt == resource.data.createdAt
+        && validCombatDocument(request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if canManageCombatDocument(resource.data);
+    }
+
     match /shops/{shopId} {
       function validShopShape() {
         return request.resource.data.id == shopId
@@ -2245,7 +2325,7 @@ service cloud.firestore {
           'nexusCommunityCatalog', 'questRewardClaims', 'characters',
           'journalEntries', 'journalChapters', 'campaignSessions', 'quests',
           'npcs', 'communityTemplates', 'communityReports', 'campaigns',
-          'tokens', 'shops', 'tradeOffers', 'auctions', 'campaignMaps', 'campaignTokens', 'campaignTimeline',
+          'combatSessions', 'tokens', 'shops', 'tradeOffers', 'auctions', 'campaignMaps', 'campaignTokens', 'campaignTimeline',
           'campaignJourneys', 'campaignDice', 'factionNetworks', 'relationshipNetworks'
         ];
       }
