@@ -187,16 +187,27 @@ export function restockShop(shop, options = {}) {
   if (!shop || !Array.isArray(shop.items)) throw new TypeError("Loja inválida.");
   const now = Number(options.now ?? Date.now());
   if (!Number.isFinite(now)) throw new TypeError("Data de reposição inválida.");
-  const lastRestock = Number(shop.lastRestockAt || 0);
-  const elapsedHours = Math.max(0, (now - lastRestock) / 3600000);
+  const timestampValue = value => {
+    if (value && typeof value.toMillis === "function") return value.toMillis();
+    if (value instanceof Date) return value.getTime();
+    const parsed = Number(value || 0);
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  const lastRestock = timestampValue(shop.lastRestockAt || shop.createdAt);
   const items = shop.items.map(item => {
     if (!item.restockHours || !item.restockAmount || item.maxStock == null) return item;
+    const elapsedHours = Math.max(0, (now - timestampValue(item.lastRestockAt || lastRestock)) / 3600000);
     const cycles = Math.floor(elapsedHours / item.restockHours);
     if (!cycles) return item;
     const restored = Math.min(item.maxStock, item.stock + cycles * item.restockAmount);
-    return { ...item, stock: restored };
+    return { ...item, stock: restored, lastRestockAt: now };
   });
-  return { ...shop, items, lastRestockAt: now };
+  const changed = items.some((item, index) => item !== shop.items[index]);
+  return {
+    ...shop,
+    items,
+    ...(changed ? { lastRestockAt: now } : {})
+  };
 }
 
 function normalizeAssetLines(items = []) {
