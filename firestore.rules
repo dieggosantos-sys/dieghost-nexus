@@ -874,6 +874,99 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
     }
 
+    match /nexusCommunityCatalog/{templateId} {
+      function validPendingCommunityContent() {
+        return request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 120
+          && request.resource.data.description is string
+          && request.resource.data.description.size() > 0
+          && request.resource.data.description.size() <= 1200
+          && request.resource.data.category in [
+            'rules', 'character_sheet', 'dice', 'map', 'random_table',
+            'adventure', 'npc', 'creature', 'item', 'spell', 'scene',
+            'audio', 'other'
+          ]
+          && request.resource.data.tags is list
+          && request.resource.data.tags.size() <= 20
+          && request.resource.data.content is map
+          && request.resource.data.version is int
+          && request.resource.data.version >= 1
+          && request.resource.data.visibility == 'public'
+          && request.resource.data.status == 'pending'
+          && request.resource.data.downloads == 0
+          && request.resource.data.ratingCount == 0
+          && request.resource.data.ratingSum == 0
+          && request.resource.data.averageRating == 0;
+      }
+
+      allow get, list: if (
+        resource.data.status == 'approved'
+        && resource.data.visibility == 'public'
+      ) || (
+        signedIn() && resource.data.authorId == request.auth.uid
+      );
+
+      allow create: if signedIn()
+        && request.resource.data.id == templateId
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.keys().hasOnly([
+          'id', 'authorId', 'authorDisplayName', 'title', 'description',
+          'category', 'tags', 'content', 'status', 'visibility',
+          'downloads', 'ratingCount', 'ratingSum', 'averageRating',
+          'version', 'createdAt', 'updatedAt'
+        ])
+        && validPendingCommunityContent();
+
+      allow update: if signedIn()
+        && resource.data.authorId == request.auth.uid
+        && resource.data.status == 'pending'
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.authorId == resource.data.authorId
+        && request.resource.data.status == 'pending'
+        && request.resource.data.visibility == 'public'
+        && request.resource.data.downloads == resource.data.downloads
+        && request.resource.data.ratingCount == resource.data.ratingCount
+        && request.resource.data.ratingSum == resource.data.ratingSum
+        && request.resource.data.averageRating == resource.data.averageRating
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'title', 'description', 'category', 'tags', 'content',
+          'version', 'updatedAt'
+        ])
+        && validPendingCommunityContent();
+
+      allow delete: if signedIn()
+        && resource.data.authorId == request.auth.uid
+        && resource.data.status == 'pending';
+
+      match /ratings/{userId} {
+        allow get, list: if signedIn()
+          && get(/databases/$(database)/documents/nexusCommunityCatalog/$(templateId)).data.status == 'approved'
+          && get(/databases/$(database)/documents/nexusCommunityCatalog/$(templateId)).data.visibility == 'public';
+        allow create, update, delete: if false;
+      }
+    }
+
+    match /nexusCommunityLibrary/{userId} {
+      allow get, list: if signedIn() && request.auth.uid == userId;
+      allow create, update, delete: if false;
+
+      match /items/{templateId} {
+        allow get, list: if signedIn() && request.auth.uid == userId;
+        allow create, update, delete: if false;
+      }
+    }
+
+    match /nexusCommunityReports/{reportId} {
+      allow get, list: if signedIn()
+        && (request.auth.token.admin == true || request.auth.token.moderator == true);
+      allow create, update, delete: if false;
+    }
+
     match /communityTemplates/{templateId} {
       allow get, list: if signedIn()
         && (
@@ -1634,23 +1727,23 @@ service cloud.firestore {
     }
 
     match /{collection}/{document=**} {
-      allow read: if collection != 'questRewardClaims' && collection != 'characters' && collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
+      allow read: if collection != 'nexusCommunityReports' && collection != 'nexusCommunityLibrary' && collection != 'nexusCommunityCatalog' && collection != 'questRewardClaims' && collection != 'characters' && collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canReadContentDocument(resource.data);
 
-      allow create: if collection != 'questRewardClaims' && collection != 'characters' && collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
+      allow create: if collection != 'nexusCommunityReports' && collection != 'nexusCommunityLibrary' && collection != 'nexusCommunityCatalog' && collection != 'questRewardClaims' && collection != 'characters' && collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canCreateContentDocument(request.resource.data);
 
-      allow update: if collection != 'questRewardClaims' && collection != 'characters' && collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
+      allow update: if collection != 'nexusCommunityReports' && collection != 'nexusCommunityLibrary' && collection != 'nexusCommunityCatalog' && collection != 'questRewardClaims' && collection != 'characters' && collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
         && collection != 'tokens'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canUpdateContentDocument(resource.data, request.resource.data);
 
-      allow delete: if collection != 'questRewardClaims' && collection != 'characters' && collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
+      allow delete: if collection != 'nexusCommunityReports' && collection != 'nexusCommunityLibrary' && collection != 'nexusCommunityCatalog' && collection != 'questRewardClaims' && collection != 'characters' && collection != 'journalEntries' && collection != 'journalChapters' && collection != 'campaignSessions' && collection != 'quests' && collection != 'npcs' && collection != 'communityTemplates' && collection != 'communityReports' && collection != 'campaigns'
         && collection != 'factionNetworks'
         && collection != 'relationshipNetworks'
         && canDeleteContentDocument(resource.data);
