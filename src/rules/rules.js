@@ -876,7 +876,7 @@ export function mountRules({ container, user }) {
     ruleSet = addRule(ruleSet, rule);
     render();
     persistRuleSet();
-    message("Regra criada. Configure suas condições e ações na próxima etapa do editor.");
+    message("Regra criada. Para adicionar condições e ações avançadas, exporte o JSON, edite o conjunto e importe-o novamente.");
   });
 
   $("#rules-modules").addEventListener("change", event => {
