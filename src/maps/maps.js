@@ -1,3 +1,5 @@
+import { listRecords, saveRecord, deleteRecord } from "../data/store.js";
+
 
 /**
  * DieGhost Nexus
@@ -946,6 +948,8 @@ export function mountMaps({ container, user = null }) {
   const collection = createMapCollection();
 
   let selectedMapId = null;
+  let hydrating = true;
+  let destroyed = false;
 
   const escapeHTML = value =>
     String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -992,6 +996,63 @@ export function mountMaps({ container, user = null }) {
     $("#maps-message").style.color = error
       ? "#ff7777"
       : "#8ee6b0";
+  }
+
+  const originalCreate = collection.create.bind(collection);
+  const originalUpdate = collection.update.bind(collection);
+  const originalDelete = collection.delete.bind(collection);
+
+  collection.create = data => {
+    const map = originalCreate(data);
+    if (!hydrating && user?.uid) {
+      saveRecord(user, "maps", map.id, map).catch(error =>
+        notify(error.message || "Falha ao salvar mapa.", true)
+      );
+    }
+    return map;
+  };
+
+  collection.update = (id, changes) => {
+    const map = originalUpdate(id, changes);
+    if (!hydrating && user?.uid) {
+      saveRecord(user, "maps", id, map).catch(error =>
+        notify(error.message || "Falha ao atualizar mapa.", true)
+      );
+    }
+    return map;
+  };
+
+  collection.delete = id => {
+    const removed = originalDelete(id);
+    if (removed && !hydrating && user?.uid) {
+      deleteRecord(user, "maps", id).catch(error =>
+        notify(error.message || "Falha ao excluir mapa.", true)
+      );
+    }
+    return removed;
+  };
+
+  async function hydrateMaps() {
+    if (!user?.uid) {
+      hydrating = false;
+      render();
+      return;
+    }
+    try {
+      const saved = await listRecords(user, "maps");
+      if (destroyed) return;
+      saved.forEach(record => originalCreate({
+        ...record,
+        ownerId: user.uid
+      }));
+      hydrating = false;
+      render();
+      notify(saved.length ? "Seus mapas foram carregados." : "Crie seu primeiro mapa.");
+    } catch (error) {
+      hydrating = false;
+      notify(error.message || "Não foi possível carregar seus mapas.", true);
+      render();
+    }
   }
 
   function renderList() {
@@ -1333,7 +1394,7 @@ export function mountMaps({ container, user = null }) {
     event.target.value = "";
   });
 
-  render();
+  hydrateMaps();
 
   return {
     getMaps: () => collection.getAll({
@@ -1370,6 +1431,7 @@ export function mountMaps({ container, user = null }) {
     },
 
     destroy() {
+      destroyed = true;
       container.innerHTML = "";
     }
   };
