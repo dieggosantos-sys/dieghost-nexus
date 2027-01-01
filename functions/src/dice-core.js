@@ -66,6 +66,11 @@ export function rollCampaignDiceResult(input={},options={}){
  if(!Number.isSafeInteger(modifier)||Math.abs(modifier)>CAMPAIGN_DICE_LIMITS.modifier)throw new RangeError("Modificador inválido.");
  const random=options.randomInt;
  if(typeof random!=="function")throw new TypeError("Fonte de aleatoriedade segura não fornecida.");
+ const pick=max=>{
+  const value=random(max);
+  if(!Number.isSafeInteger(value)||value<0||value>=max)throw new RangeError("Fonte aleatória retornou um valor fora do intervalo.");
+  return value;
+ };
  let faces=[],details=[],sides=null,dieName="",totalWeight=null;
  if(input.preset){
   const preset=normalizeCampaignDiePreset(input.preset,{
@@ -74,7 +79,7 @@ export function rollCampaignDiceResult(input={},options={}){
   });
   dieName=preset.name;totalWeight=preset.totalWeight;
   for(let i=0;i<count;i++){
-   let cursor=random(totalWeight),selected=preset.faces[preset.faces.length-1];
+   let cursor=pick(totalWeight),selected=preset.faces[preset.faces.length-1];
    for(const face of preset.faces){
     cursor-=face.weight;
     if(cursor<0){selected=face;break;}
@@ -87,7 +92,7 @@ export function rollCampaignDiceResult(input={},options={}){
   if(!Number.isSafeInteger(sides)||sides<2||sides>CAMPAIGN_DICE_LIMITS.sides)throw new RangeError("Um dado precisa ter de 2 a 500 faces.");
   dieName=`D${sides}`;
   for(let i=0;i<count;i++){
-   const result=random(sides)+1;
+   const result=pick(sides)+1;
    faces.push(result);
    details.push({label:String(result),result,type:"normal",effect:""});
   }
