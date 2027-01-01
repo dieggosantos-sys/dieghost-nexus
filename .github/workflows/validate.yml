@@ -1,4 +1,5 @@
 name: Validate DieGhost Nexus
+
 on:
   push:
     branches:
@@ -8,50 +9,46 @@ on:
     branches:
       - main
       - development/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  syntax:
+  validate:
+    name: Code, tests and Firebase rules
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Setup Node
+
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 24
-      - name: Check JavaScript syntax and test suite
+          node-version: 22
+
+      - name: Check JavaScript syntax and unit tests
         run: npm run check
+
       - name: Install Cloud Functions dependencies
         run: npm install --prefix functions --no-audit --no-fund
+
       - name: Validate Cloud Functions package
         run: npm run --prefix functions check
+
       - name: Set up Java for Firebase Emulator
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '25'
-      - name: Install Firestore rules test tooling
-        run: npm install --no-save --no-package-lock firebase@13.5.1 @firebase/rules-unit-testing@6.0.0 firebase-tools@16.0.1
-      - name: Test Firestore and Storage security rules in emulators
+          java-version: '21'
+
+      - name: Install Firebase rules test tooling
+        run: npm install --no-save --no-package-lock --no-audit --no-fund firebase@13.5.1 @firebase/rules-unit-testing@6.0.0 firebase-tools@16.0.1
+
+      - name: Test Firestore and Storage security rules
         run: npm run test:rules
-
-
-  firestore-rules:
-    name: Firestore security rules
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-      - name: Setup Java for Firebase Emulator
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-      - name: Install dependencies
-        run: npm ci
-      - name: Run Firestore rules emulator tests
-        run: npx --yes firebase-tools emulators:exec --project demo-dieghost-nexus --only firestore "node --test tests/emulator/firestore-rules.test.js"
