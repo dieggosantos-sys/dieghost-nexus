@@ -569,19 +569,28 @@ service cloud.firestore {
             && request.resource.data.name is string
             && request.resource.data.name.size() > 0
             && request.resource.data.name.size() <= 120
-            && request.resource.data.contentType is string
+            && request.resource.data.contentType in [
+              'image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml',
+              'audio/mpeg', 'audio/ogg', 'audio/wav', 'audio/webm',
+              'video/mp4', 'video/webm',
+              'application/pdf', 'application/json', 'text/plain', 'text/markdown',
+              'application/rtf', 'application/zip'
+            ]
             && request.resource.data.size is int
             && request.resource.data.size > 0
             && request.resource.data.size <= 52428800
+            && request.resource.data.status == 'uploading'
             && request.resource.data.createdAt == request.time
+            && request.resource.data.updatedAt == request.time
             && request.resource.data.keys().hasOnly([
               'campaignId', 'ownerId', 'uploadedBy', 'category',
               'visibility', 'path', 'name', 'contentType', 'size',
-              'createdAt'
+              'status', 'createdAt', 'updatedAt'
             ]);
         }
 
         allow get, list: if hasActiveMembership(campaignId)
+          && resource.data.status == 'ready'
           && (
             resource.data.visibility == 'campaign'
             || campaignRole(campaignId) in ['owner', 'gm', 'co_gm']
@@ -589,10 +598,29 @@ service cloud.firestore {
           );
 
         allow create: if hasActiveMembership(campaignId)
-          && campaignRole(campaignId) in ['owner', 'gm', 'co_gm', 'player']
+          && hasCampaignPermission(campaignId, 'content.create')
           && validCampaignFileMetadata();
 
-        allow update, delete: if false;
+        // Only the uploader can finalize an upload, and only by changing
+        // the state marker. File identity, path, size and visibility are immutable.
+        allow update: if hasActiveMembership(campaignId)
+          && resource.data.uploadedBy == request.auth.uid
+          && resource.data.status == 'uploading'
+          && request.resource.data.status == 'ready'
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'updatedAt'])
+          && request.resource.data.campaignId == resource.data.campaignId
+          && request.resource.data.ownerId == resource.data.ownerId
+          && request.resource.data.path == resource.data.path
+          && request.resource.data.size == resource.data.size
+          && request.resource.data.contentType == resource.data.contentType
+          && request.resource.data.updatedAt == request.time;
+
+        // Pending metadata can be removed by its uploader when an upload fails.
+        // Ready files are deleted only by the Admin SDK callable.
+        allow delete: if signedIn()
+          && resource.data.uploadedBy == request.auth.uid
+          && resource.data.status == 'uploading';
       }
 
       match /messages/{messageId} {
