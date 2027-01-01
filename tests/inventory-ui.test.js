@@ -24,10 +24,20 @@ test("crafting workspace checks station and skill before saving output", () => {
   assert.match(source, /updateDoc\(doc\(db,"inventories"/);
 });
 
-test("inventory exposes a consumable use action and emits item_used before persistence", () => {
+test("inventory exposes use only for consumables and emits the item_used trigger", () => {
   assert.match(source, /data-use=/);
   assert.match(source, /async function useItem\(/);
+  assert.match(source, /item\.metadata\?\.consumable!==true/);
   assert.match(source, /removeInventoryItem\(current,itemId,1\)/);
-  assert.match(source, /emitAutomationEvent\("item_used"/);
+  assert.match(source, /emitInventoryAutomation\("item_used"/);
   assert.match(source, /await persist\(next\)/);
+});
+
+test("inventory automation can persist profile changes caused by item actions", () => {
+  assert.match(source, /progressionProfiles/);
+  assert.match(source, /function emitInventoryAutomation/);
+  assert.match(source, /state\.character = cloneAutomationProfile\(profile\)/);
+  assert.match(source, /async function persistAutomationProfile/);
+  assert.match(source, /updateDoc\(doc\(db, "progressionProfiles", profile\.id\)/);
+  assert.match(source, /AUTOMATION_PROFILE_FIELDS/);
 });
