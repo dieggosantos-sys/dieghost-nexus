@@ -9,11 +9,13 @@ import {
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-storage.js";
 import {
   collection,
+  deleteDoc,
   doc,
   getDocs,
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
   where
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import {
@@ -80,29 +82,15 @@ export async function uploadLibraryFile({
     uniqueId
   });
   const objectRef = ref(storage, objectPath);
-  const task = uploadBytesResumable(objectRef, file, {
-    contentType: file.type,
-    customMetadata: {
-      uploadedBy: user.uid,
-      ...(campaignId ? { campaignId } : {}),
-      originalName: validation.name,
-      category
-    }
-  });
-
-  await new Promise((resolve, reject) => {
-    task.on("state_changed", snapshot => {
-      const progress = snapshot.totalBytes > 0
-        ? Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100)
-        : 0;
-      onProgress?.(progress, snapshot);
-    }, reject, resolve);
-  });
+  const campaignFileRef = campaignId
+    ? doc(db, "campaigns", campaignId, "files", uniqueId)
+    : null;
+  let metadataCreated = false;
+  let uploadCompleted = false;
 
   try {
-    const metadata = await getMetadata(objectRef);
-    if (campaignId) {
-      await setDoc(doc(db, "campaigns", campaignId, "files", uniqueId), {
+    if (campaignFileRef) {
+      await setDoc(campaignFileRef, {
         campaignId,
         ownerId: campaignOwnerId,
         uploadedBy: user.uid,
@@ -110,18 +98,56 @@ export async function uploadLibraryFile({
         visibility,
         path: objectPath,
         name: validation.name,
-        contentType: metadata.contentType || file.type,
-        size: Number(metadata.size || file.size),
-        createdAt: serverTimestamp()
+        contentType: file.type,
+        size: Number(file.size),
+        status: "uploading",
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      metadataCreated = true;
+    }
+
+    const task = uploadBytesResumable(objectRef, file, {
+      contentType: file.type,
+      customMetadata: {
+        uploadedBy: user.uid,
+        ...(campaignId ? { campaignId, fileId: uniqueId } : {}),
+        originalName: validation.name,
+        category
+      }
+    });
+
+    await new Promise((resolve, reject) => {
+      task.on("state_changed", snapshot => {
+        const progress = snapshot.totalBytes > 0
+          ? Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100)
+          : 0;
+        onProgress?.(progress, snapshot);
+      }, reject, resolve);
+    });
+    uploadCompleted = true;
+
+    const metadata = await getMetadata(objectRef);
+    const actualSize = Number(metadata.size || 0);
+    const actualContentType = metadata.contentType || file.type;
+    if (actualSize !== Number(file.size) || actualContentType !== file.type) {
+      throw new Error("O arquivo armazenado não corresponde ao arquivo enviado.");
+    }
+
+    if (campaignFileRef) {
+      await updateDoc(campaignFileRef, {
+        status: "ready",
+        updatedAt: serverTimestamp()
       });
     }
+
     return {
       id: uniqueId,
       fileId: campaignId ? uniqueId : null,
       path: objectPath,
       name: validation.name,
-      contentType: metadata.contentType || file.type,
-      size: metadata.size,
+      contentType: actualContentType,
+      size: actualSize,
       updated: metadata.updated,
       campaignId,
       uploadedBy: user.uid,
@@ -129,7 +155,12 @@ export async function uploadLibraryFile({
       createdAt: campaignId ? Date.now() : null
     };
   } catch (error) {
-    try { await deleteObject(objectRef); } catch {}
+    if (uploadCompleted || metadataCreated) {
+      try { await deleteObject(objectRef); } catch {}
+    }
+    if (metadataCreated) {
+      try { await deleteDoc(campaignFileRef); } catch {}
+    }
     throw error;
   }
 }
@@ -154,7 +185,8 @@ export async function listLibraryFiles({
       : ["campaign"];
     const snapshot = await getDocs(query(
       collection(db, "campaigns", campaignId, "files"),
-      where("visibility", "in", visibleValues)
+      where("visibility", "in", visibleValues),
+      where("status", "==", "ready")
     ));
     return snapshot.docs
       .map(item => ({ id: item.id, fileId: item.id, ...item.data() }))
