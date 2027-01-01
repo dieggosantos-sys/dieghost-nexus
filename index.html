@@ -785,6 +785,14 @@
         </button>
       </form>
 
+      <button class="btn" id="googleLogin" type="button" style="width:100%;margin-top:12px">
+        Continuar com Google
+      </button>
+
+      <button class="auth-switch" id="forgotPassword" type="button" style="display:block;width:100%;background:transparent;border:0;cursor:pointer">
+        Esqueci minha senha
+      </button>
+
       <p id="message" role="status" aria-live="polite"></p>
 
       <p class="auth-switch">
@@ -806,7 +814,9 @@
       loginUser,
       registerUser,
       observeAuthState,
-      logoutUser
+      logoutUser,
+      loginWithGoogle,
+      sendPasswordRecovery
     } from "./src/auth/auth.js";
 
     import {
@@ -1007,6 +1017,46 @@
         button.textContent = isRegistering
           ? "CRIAR CONTA"
           : "ENTRAR";
+      }
+    });
+
+    document.getElementById("googleLogin").addEventListener("click", async () => {
+      const googleButton = document.getElementById("googleLogin");
+      googleButton.disabled = true;
+      showMessage("Conectando com Google...");
+      try {
+        await loginWithGoogle();
+      } catch (error) {
+        console.error("Google authentication error:", error);
+        const errors = {
+          "auth/popup-closed-by-user": "A janela de login foi fechada.",
+          "auth/popup-blocked": "O navegador bloqueou a janela. Permita pop-ups e tente novamente.",
+          "auth/unauthorized-domain": "Este domínio ainda não está autorizado no Firebase.",
+          "auth/account-exists-with-different-credential": "Já existe uma conta com este e-mail usando outro método."
+        };
+        showMessage(errors[error.code] || "Não foi possível entrar com Google.", "error");
+      } finally {
+        googleButton.disabled = false;
+      }
+    });
+
+    document.getElementById("forgotPassword").addEventListener("click", async () => {
+      const userEmail = email.value.trim();
+      if (!userEmail) {
+        showMessage("Digite seu e-mail no campo acima para receber o link de recuperação.", "error");
+        email.focus();
+        return;
+      }
+      const recoveryButton = document.getElementById("forgotPassword");
+      recoveryButton.disabled = true;
+      try {
+        await sendPasswordRecovery(userEmail);
+        showMessage("Se o endereço estiver cadastrado, você receberá um e-mail para redefinir sua senha.", "success");
+      } catch (error) {
+        console.error("Password recovery error:", error);
+        showMessage(error?.message || "Não foi possível solicitar a recuperação.", "error");
+      } finally {
+        recoveryButton.disabled = false;
       }
     });
 
