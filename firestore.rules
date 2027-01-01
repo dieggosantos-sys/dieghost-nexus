@@ -1896,17 +1896,6 @@ service cloud.firestore {
 
 
     match /shops/{shopId} {
-      function shopVisible(data) {
-        return hasActiveMembership(data.campaignId)
-          && (
-            data.visibility == 'campaign'
-            || (
-              data.visibility == 'gm'
-              && campaignRole(data.campaignId) in ['owner', 'gm', 'co_gm']
-            )
-          );
-      }
-
       function validShopShape() {
         return request.resource.data.id == shopId
           && request.resource.data.campaignId is string
@@ -1928,7 +1917,7 @@ service cloud.firestore {
           && request.resource.data.active is bool;
       }
 
-      allow get, list: if signedIn() && shopVisible(resource.data);
+      allow get, list: if canReadContentDocument(resource.data);
       allow create: if signedIn()
         && hasCampaignPermission(request.resource.data.campaignId, 'economy.manage')
         && validShopShape()
@@ -1948,21 +1937,20 @@ service cloud.firestore {
         && hasCampaignPermission(resource.data.campaignId, 'economy.manage');
     }
 
+
     match /tradeOffers/{offerId} {
-      allow get: if signedIn()
-        && hasActiveMembership(resource.data.campaignId)
-        && (
-          resource.data.makerId == request.auth.uid
-          || resource.data.targetId == request.auth.uid
-          || campaignRole(resource.data.campaignId) in ['owner', 'gm', 'co_gm']
-        );
-      allow list: if signedIn()
-        && hasActiveMembership(resource.data.campaignId)
-        && (
-          resource.data.makerId == request.auth.uid
-          || resource.data.targetId == request.auth.uid
-          || campaignRole(resource.data.campaignId) in ['owner', 'gm', 'co_gm']
-        );
+      function tradeOfferVisible(data) {
+        return signedIn()
+          && data.get('campaignId', null) is string
+          && hasActiveMembership(data.campaignId)
+          && (
+            data.get('makerId', null) == request.auth.uid
+            || data.get('targetId', null) == request.auth.uid
+            || campaignRole(data.campaignId) in ['owner', 'gm', 'co_gm']
+          );
+      }
+
+      allow get, list: if tradeOfferVisible(resource.data);
       // Escrow transitions and offer creation are performed transactionally by Cloud Functions.
       allow create, update, delete: if false;
     }
