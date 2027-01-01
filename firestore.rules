@@ -1084,6 +1084,10 @@ service cloud.firestore {
         && request.resource.data.createdBy == resource.data.createdBy
         && request.resource.data.id == resource.data.id
         && request.resource.data.visibility in ['campaign', 'gm']
+        && request.resource.data.objectives == resource.data.objectives
+        && request.resource.data.rewards == resource.data.rewards
+        && request.resource.data.prerequisites == resource.data.prerequisites
+        && request.resource.data.rewardClaimed == resource.data.rewardClaimed
         && request.resource.data.title is string
         && request.resource.data.title.size() > 0
         && request.resource.data.title.size() <= 100
@@ -1103,7 +1107,8 @@ service cloud.firestore {
           'visibility', 'status', 'updatedAt'
         ]);
 
-      allow delete: if canManageCampaignQuest(resource.data);
+      // Keep quest history intact; use the archive status instead of deleting.
+      allow delete: if false;
 
       match /participants/{participantId} {
         allow get: if hasActiveMembership(
