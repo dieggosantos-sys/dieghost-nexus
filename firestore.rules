@@ -1515,7 +1515,7 @@ service cloud.firestore {
     function canReadJournalEntry(data) {
       return hasActiveMembership(data.campaignId)
         && (
-          !data.archived
+          data.get('archived', false) == false
           || isJournalManager(data.campaignId)
         )
         && (
