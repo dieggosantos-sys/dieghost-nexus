@@ -6,6 +6,7 @@ import {
 } from "./quest-engine.js";
 import { listCampaignsForUser, ensureOwnerMembership } from "../campaigns/campaign-firestore.js";
 import { app, db, firebaseConfigReady } from "../firebase/config.js";
+import { emitAutomationEvent } from "../automation/automation.js";
 import {
   collection,
   deleteDoc,
@@ -537,13 +538,40 @@ export function mountQuestUI({ container, user } = {}) {
 
   async function updateObjective(questId, objectiveId, mode) {
     try {
-      await updateObjectiveCallable({
+      const previousProgress = progressByQuest.get(questId) || null;
+      const response = await updateObjectiveCallable({
         campaignId: selectedCampaignId,
         questId,
         objectiveId,
         mode,
         amount: 1
       });
+      const result = response.data || {};
+      const quest = quests.find(item => item.id === questId) || null;
+
+      if (result.status === "completed" && previousProgress?.status !== "completed") {
+        emitAutomationEvent("quest_completed", {
+          campaignId: selectedCampaignId,
+          questId,
+          state: {
+            quest: quest ? { ...quest } : { id: questId },
+            questProgress: { ...result }
+          },
+          event: {
+            questId,
+            questTitle: quest?.title || "Missão concluída",
+            objectiveId,
+            status: result.status,
+            completedObjectives: Array.isArray(result.completedObjectives)
+              ? result.completedObjectives.length
+              : 0,
+            totalObjectives: Array.isArray(quest?.objectives)
+              ? quest.objectives.length
+              : 0
+          }
+        });
+      }
+
       setMessage("Progresso do objetivo atualizado.", "success");
       await loadCampaign(selectedCampaignId);
     } catch (error) {
