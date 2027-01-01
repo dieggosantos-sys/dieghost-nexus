@@ -2370,3 +2370,34 @@ test("campaign membership documents are readable to members but cannot be forged
     userId:"player-1",role:"owner",status:"active"
   }));
 });
+
+
+test("campaign dice presets are visible by audience and writable only by trusted functions", async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    const adminDb=context.firestore();
+    await setDoc(doc(adminDb,"campaignDice","die-public"),{
+      id:"die-public",campaignId:CAMPAIGN_ID,ownerId:"owner-1",createdBy:"gm-1",
+      name:"Fortune Die",description:"Weighted die.",
+      faces:[
+        {id:"low",label:"Low",result:1,weight:5,type:"normal",effect:""},
+        {id:"high",label:"High",result:10,weight:1,type:"critical",effect:"Bonus"}
+      ],
+      totalWeight:6,visibility:"campaign",createdAt:new Date(),updatedAt:new Date()
+    });
+    await setDoc(doc(adminDb,"campaignDice","die-secret"),{
+      id:"die-secret",campaignId:CAMPAIGN_ID,ownerId:"owner-1",createdBy:"gm-1",
+      name:"GM Die",description:"Hidden.",
+      faces:[{id:"a",label:"A",result:1,weight:1,type:"normal",effect:""},{id:"b",label:"B",result:2,weight:1,type:"normal",effect:""}],
+      totalWeight:2,visibility:"gm",createdAt:new Date(),updatedAt:new Date()
+    });
+  });
+  const playerDb=dbFor("player-1");
+  const gmDb=dbFor("gm-1");
+  await assertSucceeds(getDoc(doc(playerDb,"campaignDice","die-public")));
+  await assertFails(getDoc(doc(playerDb,"campaignDice","die-secret")));
+  await assertSucceeds(getDoc(doc(gmDb,"campaignDice","die-secret")));
+  await assertFails(setDoc(doc(gmDb,"campaignDice","forged"),{
+    id:"forged",campaignId:CAMPAIGN_ID,ownerId:"owner-1",createdBy:"gm-1",
+    name:"Forged Die",faces:[],visibility:"campaign"
+  }));
+});
