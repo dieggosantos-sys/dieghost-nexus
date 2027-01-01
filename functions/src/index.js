@@ -16,7 +16,11 @@ import {
   applyShopPurchaseToPortfolio,
   createTradeOffer,
   settleTradeOffer,
-  transitionTradeOffer
+  transitionTradeOffer,
+  createAuction as createAuctionRecord,
+  escrowAuctionItem,
+  placeAuctionBidWithEscrow,
+  settleAuctionWithEscrow
 } from "./market-core.js";
 import {
   calculateRatingAggregate,
@@ -611,8 +615,9 @@ function ensureMarketVisibility(shop, role) {
 function asMarketPortfolio(snapshot) {
   return snapshot.exists ? {
     balances: snapshot.data().balances || {},
-    items: snapshot.data().items || []
-  } : { balances: {}, items: [] };
+    items: snapshot.data().items || [],
+    auctionEscrow: snapshot.data().auctionEscrow || {}
+  } : { balances: {}, items: [], auctionEscrow: {} };
 }
 
 export const purchaseShopItem = onCall({
@@ -890,5 +895,220 @@ export const adjustCampaignMarketCurrency = onCall({
   } catch (error) {
     if (error instanceof HttpsError) throw error;
     throw new HttpsError("internal", "Não foi possível ajustar o saldo.");
+  }
+});
+
+
+export const createCampaignAuction = onCall({
+  region: "us-central1",
+  maxInstances: 30
+}, async request => {
+  const sellerId = request.auth?.uid;
+  if (!sellerId) throw new HttpsError("unauthenticated", "Entre na sua conta para anunciar um item.");
+  const campaignId = marketSafeId(request.data?.campaignId, "Campanha");
+  const itemId = marketSafeId(request.data?.itemId, "Item");
+  const quantity = Number(request.data?.quantity);
+  const walletRef = db.collection("campaigns").doc(campaignId)
+    .collection("marketWallets").doc(sellerId);
+  const auctionRef = db.collection("auctions").doc();
+  try {
+    return await db.runTransaction(async transaction => {
+      const { campaign } = await getCampaignMarketMember(transaction, campaignId, sellerId);
+      const walletSnap = await transaction.get(walletRef);
+      if (!walletSnap.exists) throw new HttpsError("failed-precondition", "Sua carteira não possui itens para anunciar.");
+      const portfolio = asMarketPortfolio(walletSnap);
+      const item = portfolio.items.find(entry => entry.itemId === itemId);
+      if (!item) throw new HttpsError("failed-precondition", "Você não possui esse item.");
+      let auction;
+      let escrow;
+      try {
+        auction = createAuctionRecord({
+          id: auctionRef.id,
+          campaignId,
+          ownerId: campaign.ownerId,
+          sellerId,
+          itemId,
+          itemName: item.name,
+          quantity,
+          currency: request.data?.currency,
+          startPrice: request.data?.startPrice,
+          minimumIncrement: request.data?.minimumIncrement,
+          endsAt: request.data?.endsAt,
+          now: Date.now(),
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp()
+        });
+        escrow = escrowAuctionItem(auction, portfolio);
+      } catch (error) {
+        throw new HttpsError("failed-precondition", error.message);
+      }
+      transaction.set(walletRef, {
+        campaignId,
+        ownerId: campaign.ownerId,
+        userId: sellerId,
+        ...escrow.sellerPortfolio,
+        updatedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+      transaction.create(auctionRef, {
+        ...escrow.auction,
+        createdBy: sellerId,
+        visibility: "campaign",
+        createdAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      return { auctionId: auctionRef.id, itemName: item.name, status: "open" };
+    });
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("internal", "Não foi possível criar o leilão.");
+  }
+});
+
+export const placeCampaignAuctionBid = onCall({
+  region: "us-central1",
+  maxInstances: 40
+}, async request => {
+  const bidderId = request.auth?.uid;
+  if (!bidderId) throw new HttpsError("unauthenticated", "Entre na sua conta para dar lances.");
+  const auctionId = marketSafeId(request.data?.auctionId, "Leilão");
+  const bidAmount = Number(request.data?.amount);
+  const auctionRef = db.collection("auctions").doc(auctionId);
+  try {
+    return await db.runTransaction(async transaction => {
+      const auctionSnap = await transaction.get(auctionRef);
+      if (!auctionSnap.exists) throw new HttpsError("not-found", "Leilão não encontrado.");
+      const auction = { ...auctionSnap.data(), id: auctionSnap.id };
+      const campaignId = marketSafeId(auction.campaignId, "Campanha");
+      await getCampaignMarketMember(transaction, campaignId, bidderId);
+      const bidderWalletRef = db.collection("campaigns").doc(campaignId)
+        .collection("marketWallets").doc(bidderId);
+      const previousWalletRef = auction.highestBidderId
+        ? db.collection("campaigns").doc(campaignId)
+          .collection("marketWallets").doc(auction.highestBidderId)
+        : null;
+      const bidderWalletSnap = await transaction.get(bidderWalletRef);
+      const previousWalletSnap = previousWalletRef && auction.highestBidderId !== bidderId
+        ? await transaction.get(previousWalletRef)
+        : bidderWalletSnap;
+      if (!bidderWalletSnap.exists) throw new HttpsError("failed-precondition", "Sua carteira não possui saldo.");
+      let result;
+      try {
+        result = placeAuctionBidWithEscrow(
+          auction,
+          bidderId,
+          bidAmount,
+          asMarketPortfolio(bidderWalletSnap),
+          previousWalletSnap?.exists ? asMarketPortfolio(previousWalletSnap) : null,
+          Date.now()
+        );
+      } catch (error) {
+        throw new HttpsError("failed-precondition", error.message);
+      }
+      transaction.set(bidderWalletRef, {
+        campaignId,
+        ownerId: auction.ownerId,
+        userId: bidderId,
+        ...result.bidderPortfolio,
+        updatedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+      if (auction.highestBidderId && auction.highestBidderId !== bidderId) {
+        transaction.set(previousWalletRef, {
+          campaignId,
+          ownerId: auction.ownerId,
+          userId: auction.highestBidderId,
+          ...result.previousBidderPortfolio,
+          updatedAt: FieldValue.serverTimestamp()
+        }, { merge: true });
+      }
+      transaction.update(auctionRef, {
+        highestBid: result.auction.highestBid,
+        highestBidderId: result.auction.highestBidderId,
+        bidsCount: result.auction.bidsCount,
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      const bidRef = auctionRef.collection("bids").doc();
+      transaction.create(bidRef, {
+        campaignId,
+        auctionId,
+        bidderId,
+        amount: bidAmount,
+        currency: auction.currency,
+        createdAt: FieldValue.serverTimestamp()
+      });
+      return { auctionId, highestBid: result.auction.highestBid, bidsCount: result.auction.bidsCount };
+    });
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("internal", "Não foi possível registrar o lance.");
+  }
+});
+
+export const settleCampaignAuction = onCall({
+  region: "us-central1",
+  maxInstances: 30
+}, async request => {
+  const actorId = request.auth?.uid;
+  if (!actorId) throw new HttpsError("unauthenticated", "Entre na sua conta para liquidar o leilão.");
+  const auctionId = marketSafeId(request.data?.auctionId, "Leilão");
+  const auctionRef = db.collection("auctions").doc(auctionId);
+  try {
+    return await db.runTransaction(async transaction => {
+      const auctionSnap = await transaction.get(auctionRef);
+      if (!auctionSnap.exists) throw new HttpsError("not-found", "Leilão não encontrado.");
+      const auction = { ...auctionSnap.data(), id: auctionSnap.id };
+      const campaignId = marketSafeId(auction.campaignId, "Campanha");
+      await getCampaignMarketMember(transaction, campaignId, actorId);
+      const sellerWalletRef = db.collection("campaigns").doc(campaignId)
+        .collection("marketWallets").doc(auction.sellerId);
+      const winnerWalletRef = auction.highestBidderId
+        ? db.collection("campaigns").doc(campaignId)
+          .collection("marketWallets").doc(auction.highestBidderId)
+        : null;
+      const sellerWalletSnap = await transaction.get(sellerWalletRef);
+      const winnerWalletSnap = winnerWalletRef ? await transaction.get(winnerWalletRef) : null;
+      if (!sellerWalletSnap.exists) throw new HttpsError("failed-precondition", "Carteira do vendedor não encontrada.");
+      let result;
+      try {
+        result = settleAuctionWithEscrow(
+          auction,
+          asMarketPortfolio(sellerWalletSnap),
+          winnerWalletSnap?.exists ? asMarketPortfolio(winnerWalletSnap) : null,
+          Date.now()
+        );
+      } catch (error) {
+        throw new HttpsError("failed-precondition", error.message);
+      }
+      transaction.set(sellerWalletRef, {
+        campaignId,
+        ownerId: auction.ownerId,
+        userId: auction.sellerId,
+        ...result.sellerPortfolio,
+        updatedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+      if (winnerWalletRef && result.winnerPortfolio) {
+        transaction.set(winnerWalletRef, {
+          campaignId,
+          ownerId: auction.ownerId,
+          userId: auction.highestBidderId,
+          ...result.winnerPortfolio,
+          updatedAt: FieldValue.serverTimestamp()
+        }, { merge: true });
+      }
+      transaction.update(auctionRef, {
+        status: result.auction.status,
+        winnerId: result.auction.winnerId,
+        finalPrice: result.auction.finalPrice,
+        settledAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      return {
+        status: result.auction.status,
+        winnerId: result.auction.winnerId,
+        finalPrice: result.auction.finalPrice
+      };
+    });
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("internal", "Não foi possível liquidar o leilão.");
   }
 });
