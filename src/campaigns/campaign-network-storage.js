@@ -14,9 +14,6 @@ const NETWORK_COLLECTIONS = new Set([
   "factionNetworks",
   "relationshipNetworks"
 ]);
-const MANAGER_ROLES = new Set(["owner", "gm", "co_gm"]);
-const MAX_PAYLOAD_BYTES = 900 * 1024;
-
 function requireId(value, field) {
   if (typeof value !== "string" || !value.trim() ||
       value.trim().length > 128 || /[/.#?\[\]]/.test(value.trim())) {
@@ -33,31 +30,7 @@ function requireCollection(value) {
 }
 
 function sanitizePayload(value) {
-  const serialized = JSON.stringify(value);
-  if (typeof serialized !== "string" || serialized.length > MAX_PAYLOAD_BYTES) {
-    throw new RangeError("O conteúdo ultrapassa o limite de 900 KB.");
-  }
-  const parsed = JSON.parse(serialized);
-  const visit = (item, depth = 0) => {
-    if (depth > 12) throw new RangeError("O conteúdo é profundo demais.");
-    if (item === null || ["string", "number", "boolean"].includes(typeof item)) {
-      if (typeof item === "number" && !Number.isFinite(item)) {
-        throw new TypeError("O conteúdo contém um número inválido.");
-      }
-      return item;
-    }
-    if (Array.isArray(item)) return item.map(child => visit(child, depth + 1));
-    if (!item || typeof item !== "object") throw new TypeError("O conteúdo não é JSON válido.");
-    const output = {};
-    for (const [key, child] of Object.entries(item)) {
-      if (["__proto__", "prototype", "constructor"].includes(key)) {
-        throw new TypeError("O conteúdo contém uma chave insegura.");
-      }
-      output[key] = visit(child, depth + 1);
-    }
-    return output;
-  };
-  return visit(parsed);
+  return sanitizeCampaignNetworkPayload(value);
 }
 
 export async function listCampaignNetworkWorkspaces(user) {
@@ -91,7 +64,7 @@ export async function loadCampaignNetwork({
     throw new Error("O registro desta campanha possui metadados incompatíveis.");
   }
   if (data.visibility !== "campaign" &&
-      !MANAGER_ROLES.has(campaign.membershipRole)) {
+      !isCampaignNetworkManager(campaign.membershipRole)) {
     throw new Error("Este conteúdo está restrito à equipe de mestres.");
   }
   return {
@@ -111,7 +84,7 @@ export async function saveCampaignNetwork({
   const name = requireCollection(collectionName);
   const campaignId = requireId(campaign?.id, "Campanha");
   if (!user?.uid) throw new Error("Entre na sua conta.");
-  if (!MANAGER_ROLES.has(campaign?.membershipRole)) {
+  if (!isCampaignNetworkManager(campaign?.membershipRole)) {
     throw new Error("Somente proprietário, mestre ou co-mestre podem alterar esta rede.");
   }
   const safePayload = sanitizePayload(payload);
