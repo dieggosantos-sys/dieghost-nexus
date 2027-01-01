@@ -135,7 +135,7 @@ export function mountSessions({container,user}={}){
       <button data-action="details" data-id="${escapeHTML(item.id)}">Abrir diário</button>
       ${manager&&item.status==="scheduled"?'<button class="primary" data-action="start" data-id="'+escapeHTML(item.id)+'">Iniciar</button>':""}
       ${manager&&item.status==="active"?'<button data-action="complete" data-id="'+escapeHTML(item.id)+'">Encerrar</button><button class="danger" data-action="cancel" data-id="'+escapeHTML(item.id)+'">Cancelar</button>':""}
-      ${!manager&&(item.attendees||[]).some(a=>a.userId===user.uid)&&item.status!=="completed"?'<button data-action="presence" data-id="'+escapeHTML(item.id)+'">Confirmar presença</button>':""}
+
      </div>
     </article>`;
   }).join(""):'<div class="dn-sessions-empty">Nenhuma sessão cadastrada nesta campanha.</div>';
