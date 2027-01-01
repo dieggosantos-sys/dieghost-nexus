@@ -1912,3 +1912,51 @@ test("campaign timeline separates public events from GM-only secrets", async () 
     updatedAt: serverTimestamp()
   }));
 });
+
+
+test("character progression rewards and quest claim ledgers are server-managed", async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    const adminDb = context.firestore();
+    await setDoc(doc(adminDb, "characters", "character-player-1"), {
+      id: "character-player-1",
+      ownerId: "player-1",
+      campaignId: CAMPAIGN_ID,
+      name: "Aria"
+    });
+    await setDoc(doc(adminDb, "characters", "character-player-1", "progression", "state"), {
+      campaignId: CAMPAIGN_ID,
+      ownerId: "player-1",
+      characterId: "character-player-1",
+      experience: 250,
+      rank: "B"
+    });
+    await setDoc(doc(adminDb, "questRewardClaims", "claim-1"), {
+      id: "claim-1",
+      campaignId: CAMPAIGN_ID,
+      ownerId: "owner-1",
+      questId: "quest-1",
+      characterId: "character-player-1",
+      userId: "player-1",
+      grant: { experience: 100, currency: { gold: 20 } },
+      createdAt: new Date()
+    });
+  });
+  const playerDb = dbFor("player-1");
+  const otherPlayerDb = dbFor("player-2");
+  const progressionRef = doc(playerDb, "characters", "character-player-1", "progression", "state");
+  await assertSucceeds(getDoc(progressionRef));
+  await assertFails(updateDoc(progressionRef, { experience: 999999 }));
+  await assertFails(setDoc(
+    doc(playerDb, "characters", "character-player-1", "progression", "forged"),
+    { experience: 999999, rank: "S" }
+  ));
+  await assertSucceeds(getDoc(doc(playerDb, "questRewardClaims", "claim-1")));
+  await assertFails(getDoc(doc(otherPlayerDb, "questRewardClaims", "claim-1")));
+  await assertFails(setDoc(doc(playerDb, "questRewardClaims", "forged-claim"), {
+    campaignId: CAMPAIGN_ID,
+    ownerId: "owner-1",
+    questId: "quest-1",
+    userId: "player-1",
+    grant: { experience: 999999 }
+  }));
+});
