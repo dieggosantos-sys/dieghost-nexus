@@ -542,6 +542,15 @@ service cloud.firestore {
         }
       }
 
+      match /marketLedger/{entryId} {
+        allow get, list: if hasActiveMembership(campaignId)
+          && (
+            campaignRole(campaignId) in ['owner', 'gm', 'co_gm']
+            || resource.data.targetId == request.auth.uid
+          );
+        allow create, update, delete: if false;
+      }
+
       match /files/{fileId} {
         function validCampaignFileMetadata() {
           return request.resource.data.campaignId == campaignId
