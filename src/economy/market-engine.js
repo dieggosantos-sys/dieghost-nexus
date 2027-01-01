@@ -295,8 +295,9 @@ function applyAssetLines(portfolioInput, itemLines, currencyInput, direction) {
       }
     }
     for (const [currency, value] of Object.entries(currencyInput)) {
-      if ((balances[currency] || 0) < value) {
-        throw new Error(`Saldo insuficiente de ${currency} para concluir a troca.`);
+      const reserved = reservedCurrencyTotals(portfolio.auctionEscrow)[currency] || 0;
+      if ((balances[currency] || 0) - reserved < value) {
+        throw new Error(`Saldo disponível insuficiente de ${currency} para concluir a troca.`);
       }
     }
     for (const line of itemLines) {
@@ -415,7 +416,9 @@ export function placeAuctionBid(auction, bidderId, bidAmount, now = Date.now()) 
 }
 
 export function escrowAuctionItem(auction, sellerPortfolio) {
-  if (!auction || auction.status !== "open") throw new Error("Leilão inválido para reserva.");
+  if (!auction || auction.status !== "open" || auction.itemEscrowed === true) {
+    throw new Error("Leilão inválido para reserva.");
+  }
   const sellerAfter = applyAssetLines(
     sellerPortfolio,
     [{ itemId: auction.itemId, name: auction.itemName, quantity: auction.quantity }],
@@ -454,8 +457,8 @@ export function placeAuctionBidWithEscrow(
   const bidderBase = sameBidder ? previousFinal : bidderPortfolio;
   if (!bidderBase) throw new Error("Carteira do licitante não encontrada.");
   const updatedAuction = placeAuctionBid(auction, bidderId, bidAmount, now);
-  const available = (bidderBase.balances[auction.currency] || 0) -
-    reservedCurrencyTotals(bidderBase.auctionEscrow)[auction.currency] || 0;
+  const alreadyReserved = reservedCurrencyTotals(bidderBase.auctionEscrow)[auction.currency] || 0;
+  const available = (bidderBase.balances[auction.currency] || 0) - alreadyReserved;
   if (available < updatedAuction.highestBid) {
     throw new Error(`Saldo disponível insuficiente. Lance necessário: ${updatedAuction.highestBid}.`);
   }
@@ -476,6 +479,7 @@ export function settleAuctionWithEscrow(
   winnerPortfolioInput = null,
   now = Date.now()
 ) {
+  if (auction?.itemEscrowed !== true) throw new Error("O item do leilão não está reservado.");
   const settled = settleAuction(auction, now);
   const sellerPortfolio = normalizePortfolio(sellerPortfolioInput);
   if (settled.status === "unsold") {
