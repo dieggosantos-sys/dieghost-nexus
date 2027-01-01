@@ -28,7 +28,8 @@ const NAVIGATION = [
   { id: "maps", label: "Mapas", icon: "▦", description: "Criação de mapas" },
   { id: "tokens", label: "Tokens", icon: "♟", description: "Personagens nos mapas" },
   { id: "systems", label: "Sistemas", icon: "✧", description: "Sistemas personalizados" },
-  { id: "library", label: "Biblioteca", icon: "▤", description: "Seus conteúdos" }
+  { id: "library", label: "Biblioteca", icon: "▤", description: "Seus conteúdos" },
+  { id: "profile", label: "Meu perfil", icon: "◎", description: "Conta e preferências" }
 ];
 
 const MODULES = {
@@ -85,6 +86,11 @@ const MODULES = {
   library: {
     path: "../library/library.js",
     exportName: "mountLibrary",
+    options: user => ({ user })
+  },
+  profile: {
+    path: "../profile/profile.js",
+    exportName: "mountProfile",
     options: user => ({ user })
   }
 };
