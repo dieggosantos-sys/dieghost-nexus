@@ -61,6 +61,25 @@ test("NPC secrets and private memories cannot be embedded in campaign-visible pr
   }), /registros separados/);
 });
 
+test("NPC secrets cannot be stored on the shared profile document", () => {
+  for (const visibility of ["campaign", "gm", "private"]) {
+    assert.throws(() => createNPCRecord({
+      ownerId: "owner-1",
+      createdBy: "gm-1",
+      name: "Secret Keeper",
+      visibility,
+      secrets: ["The patron is a traitor."]
+    }), /memórias privadas separadas/);
+  }
+  const record = createNPCRecord({
+    ownerId: "owner-1",
+    createdBy: "gm-1",
+    name: "Secret Keeper",
+    visibility: "gm"
+  });
+  assert.equal(Object.hasOwn(record, "secrets"), false);
+});
+ 
 test("private NPC memory is a separate campaign-scoped record", () => {
   const record = npc();
   assert.throws(() => createNPCMemoryRecord({
