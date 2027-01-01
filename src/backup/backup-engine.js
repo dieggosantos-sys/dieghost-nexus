@@ -9,6 +9,8 @@ export const BACKUP_COLLECTIONS = Object.freeze([
   "characters",
   "maps",
   "tokens",
+  "campaignMaps",
+  "campaignTokens",
   "dicePresets",
   "sheets",
   "randomTables",
