@@ -4,6 +4,10 @@ import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { buildInvitationAcceptance } from "./invitation-core.js";
+import {
+  normalizeCampaignDiePreset,
+  rollCampaignDiceResult
+} from "./dice-core.js";
 import { validateCampaignFileAccess } from "./campaign-files-core.js";
 import {
   applyParticipantQuestProgress,
@@ -1592,6 +1596,70 @@ export const resolveCommunityReport = onCall({
 });
 
 
+export const saveCampaignDiePreset = onCall({
+  region: "us-central1",
+  maxInstances: 30
+}, async request => {
+  const actorId = request.auth?.uid;
+  if (!actorId) throw new HttpsError("unauthenticated", "Entre na sua conta.");
+  const campaignId = marketSafeId(request.data?.campaignId, "Campanha");
+  const presetRef = db.collection("campaignDice").doc();
+  try {
+    return await db.runTransaction(async transaction => {
+      const { campaign, role } = await getCampaignMarketMember(transaction, campaignId, actorId);
+      if (!["owner", "gm", "co_gm"].includes(role)) {
+        throw new HttpsError("permission-denied", "Somente mestres podem criar dados da campanha.");
+      }
+      let preset;
+      try {
+        preset = normalizeCampaignDiePreset(request.data, {
+          id: presetRef.id,
+          campaignId,
+          ownerId: campaign.ownerId,
+          createdBy: actorId,
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp()
+        });
+      } catch (error) {
+        throw new HttpsError("invalid-argument", error.message);
+      }
+      transaction.create(presetRef, preset);
+      return { presetId: presetRef.id, name: preset.name, faces: preset.faces.length };
+    });
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("internal", "Não foi possível salvar o dado personalizado.");
+  }
+});
+
+export const deleteCampaignDiePreset = onCall({
+  region: "us-central1",
+  maxInstances: 30
+}, async request => {
+  const actorId = request.auth?.uid;
+  if (!actorId) throw new HttpsError("unauthenticated", "Entre na sua conta.");
+  const campaignId = marketSafeId(request.data?.campaignId, "Campanha");
+  const presetId = marketSafeId(request.data?.presetId, "Dado");
+  const presetRef = db.collection("campaignDice").doc(presetId);
+  try {
+    await db.runTransaction(async transaction => {
+      const { role } = await getCampaignMarketMember(transaction, campaignId, actorId);
+      if (!["owner", "gm", "co_gm"].includes(role)) {
+        throw new HttpsError("permission-denied", "Somente mestres podem excluir dados da campanha.");
+      }
+      const snapshot = await transaction.get(presetRef);
+      if (!snapshot.exists || snapshot.data().campaignId !== campaignId) {
+        throw new HttpsError("not-found", "Dado personalizado não encontrado.");
+      }
+      transaction.delete(presetRef);
+    });
+    return { presetId, deleted: true };
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("internal", "Não foi possível excluir o dado personalizado.");
+  }
+});
+
 export const rollCampaignDice = onCall({
   region: "us-central1",
   maxInstances: 60
@@ -1600,15 +1668,14 @@ export const rollCampaignDice = onCall({
   if (!userId) throw new HttpsError("unauthenticated", "Entre na sua conta para rolar dados.");
   const campaignId = marketSafeId(request.data?.campaignId, "Campanha");
   const count = Number(request.data?.count ?? 1);
-  const sides = Number(request.data?.sides ?? 20);
   const modifier = Number(request.data?.modifier ?? 0);
   const reason = String(request.data?.reason || "").trim().slice(0, 200);
   const visibility = request.data?.visibility === "gm" ? "gm" : "campaign";
+  const presetId = request.data?.presetId
+    ? marketSafeId(request.data.presetId, "Dado")
+    : null;
   if (!Number.isSafeInteger(count) || count < 1 || count > 100) {
     throw new HttpsError("invalid-argument", "Quantidade de dados deve ser de 1 a 100.");
-  }
-  if (!Number.isSafeInteger(sides) || sides < 2 || sides > 500) {
-    throw new HttpsError("invalid-argument", "Um dado precisa ter de 2 a 500 faces.");
   }
   if (!Number.isSafeInteger(modifier) || modifier < -100000 || modifier > 100000) {
     throw new HttpsError("invalid-argument", "Modificador inválido.");
@@ -1632,49 +1699,71 @@ export const rollCampaignDice = onCall({
     if (visibility === "gm" && !["owner", "gm", "co_gm"].includes(role)) {
       throw new HttpsError("permission-denied", "Somente mestres podem criar rolagens secretas.");
     }
-    const faces = Array.from({ length: count }, () => randomInt(1, sides + 1));
-    const rawTotal = faces.reduce((sum, value) => sum + value, 0);
-    const total = rawTotal + modifier;
-    const criticalCount = sides === 20 ? faces.filter(value => value === 20).length : 0;
-    const failureCount = sides === 20 ? faces.filter(value => value === 1).length : 0;
+    let preset = null;
+    if (presetId) {
+      const presetSnap = await db.collection("campaignDice").doc(presetId).get();
+      if (!presetSnap.exists) throw new HttpsError("not-found", "Dado personalizado não encontrado.");
+      preset = { ...presetSnap.data(), id: presetSnap.id };
+      if (preset.campaignId !== campaignId) {
+        throw new HttpsError("permission-denied", "Este dado pertence a outra campanha.");
+      }
+      if (preset.visibility === "gm" && !["owner", "gm", "co_gm"].includes(role)) {
+        throw new HttpsError("permission-denied", "Este dado é exclusivo dos mestres.");
+      }
+    }
+    let result;
+    try {
+      result = rollCampaignDiceResult({
+        count,
+        modifier,
+        sides: request.data?.sides ?? 20,
+        preset
+      }, { randomInt });
+    } catch (error) {
+      throw new HttpsError("invalid-argument", error.message);
+    }
     const record = {
       id: rollRef.id,
       campaignId,
       ownerId: campaign.ownerId,
       userId,
       userDisplayName: String(request.auth.token.name || "").slice(0, 80),
-      count,
-      sides,
-      modifier,
-      faces,
-      rawTotal,
-      total,
-      criticalCount,
-      failureCount,
+      presetId,
+      dieName: result.dieName,
+      count: result.count,
+      sides: result.sides,
+      modifier: result.modifier,
+      faces: result.faces,
+      details: result.details,
+      rawTotal: result.rawTotal,
+      total: result.total,
+      criticalCount: result.criticalCount,
+      failureCount: result.failureCount,
       reason,
       visibility,
-      formula: `${count}d${sides}${modifier >= 0 ? "+" : ""}${modifier}`,
+      formula: result.formula,
       createdAt: FieldValue.serverTimestamp()
     };
     await rollRef.create(record);
     return {
       rollId: rollRef.id,
-      count,
-      sides,
-      faces,
-      rawTotal,
-      modifier,
-      total,
-      criticalCount,
-      failureCount,
-      formula: record.formula
+      count: result.count,
+      sides: result.sides,
+      dieName: result.dieName,
+      faces: result.faces,
+      details: result.details,
+      rawTotal: result.rawTotal,
+      modifier: result.modifier,
+      total: result.total,
+      criticalCount: result.criticalCount,
+      failureCount: result.failureCount,
+      formula: result.formula
     };
   } catch (error) {
     if (error instanceof HttpsError) throw error;
     throw new HttpsError("internal", "Não foi possível registrar a rolagem.");
   }
 });
-
 
 export const createCampaignInvitation = onCall({
   region: "us-central1",
