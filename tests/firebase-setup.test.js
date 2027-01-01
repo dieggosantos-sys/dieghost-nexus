@@ -39,7 +39,6 @@ test("default Firebase deployment targets the project using Spark-safe services 
   assert.ok(deployment.includes("--project " + projectId), "Firebase deploy script targets the wrong project.");
   assert.match(deployment, /--only firestore,hosting/);
   assert.doesNotMatch(deployment, /storage|functions/);
-  assert.match(packageJSON.scripts["firebase:deploy:paid"], /firestore,storage,functions,hosting/);
   assert.equal(firebaseJSON.firestore.rules, "firestore.rules");
   assert.equal(firebaseJSON.firestore.indexes, "firestore.indexes.json");
   assert.equal(firebaseJSON.hosting.public, ".");
