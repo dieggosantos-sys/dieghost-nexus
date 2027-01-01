@@ -2,6 +2,11 @@
 
 Plataforma modular de mesa virtual e criação de RPG, construída com JavaScript ES Modules e Firebase.
 
+## Estado do plano gratuito Spark
+
+A aplicação está configurada para Firebase Authentication, Firestore e Firebase Hosting sem ativar serviços que exigem faturamento. Arquivos pessoais ficam no IndexedDB local do navegador. Recursos que dependem de Cloud Functions — como convites seguros, alterações de cargos, resgate de recompensas e transações de economia — são informados como indisponíveis, sem simular operações concluídas.
+
+
 ## Visão geral do projeto
 
 - Dashboard reorganizado por áreas, com busca, favoritos e histórico local de módulos.
@@ -257,19 +262,36 @@ O motor de permissões está integrado ao repositório de campanhas, à interfac
 - Depois que um participante inicia uma missão, alterações em objetivos, dependências e recompensas são bloqueadas para preservar o histórico.
 - As funções de missão e o armazenamento de sessões dependem da configuração final e publicação das Cloud Functions e regras no Firebase.
 
-## Ativar o Firebase no projeto real
+## Ativar a DieGhost Nexus sem custos de infraestrutura (plano Spark)
 
-O código, as regras, os índices e as Cloud Functions já são validados no CI e nos emuladores. A ativação de produção é a única etapa que depende dos dados e do acesso ao seu projeto Firebase.
+A configuração atual foi adaptada para permanecer no plano gratuito do Firebase, sem vincular cartão ou conta de faturamento.
 
-1. No Firebase Console, abra o projeto cujo ID está em `src/firebase/config.js` e entre em **Configurações do projeto → Geral → Seus apps → Aplicativo da Web**.
-2. Copie do objeto de configuração do app os valores exatos de `messagingSenderId` e `appId`. Substitua os dois textos `COLOQUE_SEU_...` em `src/firebase/config.js`. Confirme também que `apiKey`, `authDomain`, `projectId` e `storageBucket` correspondem ao mesmo projeto.
-3. Em **Authentication → Sign-in method**, ative o provedor **E-mail/senha**. Em **Configurações → Domínios autorizados**, adicione o domínio exato em que o site será publicado (por exemplo, o domínio GitHub Pages usado pelo repositório).
-4. No computador com o repositório, execute `npx firebase-tools login` para autenticar a conta que tem acesso de implantação ao projeto.
-5. Confirme que o projeto de destino é o mesmo `projectId` de `src/firebase/config.js`. O comando abaixo usa esse ID explicitamente no script `firebase:deploy`; se o ID real for diferente, atualize também o script em `package.json`.
-6. Execute `npm run firebase:deploy`. O comando publica as regras e índices do Firestore, as regras do Storage e as Cloud Functions.
-7. Depois da implantação, abra o site publicado, cadastre uma conta de teste e valide: login, criação de personagem, criação de campanha, convite, mapa/Fog of War, combate, automações, inventário e uma chamada de Cloud Function.
+### O que funciona no modo Spark
+- Firebase Authentication com e-mail/senha e login Google.
+- Firestore dentro das cotas gratuitas do projeto.
+- Hospedagem estática pelo Firebase Hosting, dentro das cotas gratuitas.
+- Campanhas, personagens, fichas, regras, mapas e módulos que usam diretamente as regras e coleções Firestore autorizadas.
+- Rolagens padrão locais e resultados de rolagens da campanha apenas na sessão atual do navegador.
+- Biblioteca de arquivos pessoais no IndexedDB do navegador, com limite de 20 MB por arquivo e sujeito ao espaço disponível no dispositivo.
+- Publicação e leitura de modelos comunitários por Firestore quando permitidas pelas regras; download de JSON usa o payload público do próprio documento.
 
-**Não publique as regras antigas nem use o aplicativo em produção antes de concluir essa configuração.** A suíte de emuladores deve continuar passando antes de cada implantação.
+### Limitações deliberadas do modo Spark
+O projeto não inicializa Firebase Storage nem Cloud Functions. A biblioteca de arquivos salva somente no navegador atual: os arquivos não são enviados à nuvem, não são sincronizados entre dispositivos e não são compartilhados com outros membros. Limpar os dados do navegador pode apagar esses arquivos; baixe cópias importantes e exporte seus dados regularmente.
+
+Operações que precisam de autoridade confiável no servidor ficam desativadas com mensagens claras: criar, aceitar e revogar convites; alterar cargos e status de membros; iniciar missões com progresso individual; atualizar progresso de objetivos; resgatar recompensas; compras, ajustes de carteira, trocas e leilões; rolagens compartilhadas assinadas pelo servidor; avaliações comunitárias. Não substitua essas operações por gravações diretas do navegador, pois isso permitiria fraude ou escalonamento de permissões.
+
+O botão de login Google está implementado e depende de o provedor Google permanecer ativado em Authentication e de o domínio do Hosting constar em Domínios autorizados.
+
+### Publicar no Firebase Hosting e no Firestore
+1. Instale Node.js e abra o terminal na pasta do repositório, na branch `development/dieghost-nexus-expansion`.
+2. Execute `npm install` se o projeto tiver dependências locais instaladas.
+3. Execute `npx firebase-tools login` e entre com a mesma conta que administra o projeto Firebase.
+4. Execute `npm run check` para validar JavaScript e testes unitários.
+5. Execute `npm run firebase:deploy`. Esse comando publica **somente** as regras/índices do Firestore e os arquivos estáticos do Hosting; não tenta criar Storage nem implantar Cloud Functions.
+6. Abra `https://dieghost-nexus.web.app` e teste cadastro, login Google, login por e-mail, criação de campanha/personagem e os módulos Firestore.
+
+O script `npm run firebase:deploy:paid` existe apenas para uma eventual migração futura ao Blaze. **Não o execute no modo gratuito.** A configuração de Storage e as Cloud Functions permanecem no repositório para uma futura migração, mas não são necessárias para o deploy Spark.
+
 
 ## Verificações
 - `npm run check:js` valida a sintaxe de todos os arquivos JavaScript, incluindo as Cloud Functions.
