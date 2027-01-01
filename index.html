@@ -812,7 +812,8 @@
       loginUser,
       registerUser,
       observeAuthState,
-      logoutUser
+      logoutUser,
+      loginWithGoogle
     } from "./src/auth/auth.js";
 
     import {
@@ -1013,6 +1014,39 @@
         button.textContent = isRegistering
           ? "CRIAR CONTA"
           : "ENTRAR";
+      }
+    });
+
+    // ========================================
+    // GOOGLE SIGN-IN
+    // ========================================
+
+    const googleButton = document.getElementById("googleLogin");
+    googleButton?.addEventListener("click", async () => {
+      if (googleButton.disabled) return;
+      googleButton.disabled = true;
+      googleButton.textContent = "CONECTANDO...";
+      showMessage("");
+
+      try {
+        await loginWithGoogle();
+        showMessage("Login com Google realizado com sucesso!", "success");
+      } catch (error) {
+        console.error("Google authentication error:", error);
+        const errors = {
+          "auth/popup-closed-by-user": "A janela de login foi fechada antes da conclusão.",
+          "auth/popup-blocked": "O navegador bloqueou a janela. Permita pop-ups para este site.",
+          "auth/unauthorized-domain": "Este domínio ainda não está autorizado no Firebase Authentication.",
+          "auth/account-exists-with-different-credential": "Já existe uma conta com este e-mail usando outro método de login.",
+          "auth/network-request-failed": "Verifique sua conexão com a internet."
+        };
+        showMessage(
+          errors[error.code] || "Não foi possível entrar com Google. Tente novamente.",
+          "error"
+        );
+      } finally {
+        googleButton.disabled = false;
+        googleButton.textContent = "Continuar com Google";
       }
     });
 
