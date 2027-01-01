@@ -5,6 +5,12 @@ import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { buildInvitationAcceptance } from "./invitation-core.js";
 import { validateCampaignFileAccess } from "./campaign-files-core.js";
 import {
+  applyParticipantQuestProgress,
+  initializeParticipantQuestProgress,
+  validateQuestRewardClaim
+} from "./quest-core.js";
+import { createHash } from "node:crypto";
+import {
   calculateRatingAggregate,
   validateCommunityRatingInput
 } from "./community-core.js";
@@ -269,5 +275,218 @@ export const downloadCommunityTemplate = onCall({
   } catch (error) {
     if (error instanceof HttpsError) throw error;
     throw new HttpsError("internal", "Não foi possível importar o modelo.");
+  }
+});
+
+
+function questError(error, fallback) {
+  if (error instanceof HttpsError) throw error;
+  const message = error?.message || fallback;
+  throw new HttpsError("failed-precondition", message);
+}
+
+async function requireQuestParticipant(transaction, campaignId, questId, userId) {
+  const campaignRef = db.collection("campaigns").doc(campaignId);
+  const memberRef = campaignRef.collection("members").doc(userId);
+  const questRef = db.collection("quests").doc(questId);
+  const progressRef = questRef.collection("participants").doc(userId);
+  const [campaignSnapshot, memberSnapshot, questSnapshot, progressSnapshot] =
+    await Promise.all([
+      transaction.get(campaignRef),
+      transaction.get(memberRef),
+      transaction.get(questRef),
+      transaction.get(progressRef)
+    ]);
+  if (!campaignSnapshot.exists || !questSnapshot.exists) {
+    throw new HttpsError("not-found", "Campanha ou missão não encontrada.");
+  }
+  if (!memberSnapshot.exists || memberSnapshot.data().status !== "active") {
+    throw new HttpsError("permission-denied", "Você não possui acesso ativo a esta campanha.");
+  }
+  const campaign = campaignSnapshot.data();
+  const member = memberSnapshot.data();
+  const quest = questSnapshot.data();
+  if (campaign.status === "archived" || quest.campaignId !== campaignId ||
+      quest.ownerId !== campaign.ownerId || quest.status === "failed") {
+    throw new HttpsError("failed-precondition", "Esta missão não está disponível nesta campanha.");
+  }
+  if (quest.visibility === "gm" && !["owner", "gm", "co_gm"].includes(member.role)) {
+    throw new HttpsError("permission-denied", "Esta missão é reservada à equipe de mestres.");
+  }
+  return {
+    campaign,
+    member,
+    quest,
+    questRef,
+    progressRef,
+    progress: progressSnapshot.exists ? progressSnapshot.data() : null
+  };
+}
+
+export const startCampaignQuest = onCall({
+  region: "us-central1",
+  maxInstances: 20
+}, async request => {
+  if (!request.auth?.uid) {
+    throw new HttpsError("unauthenticated", "Entre na sua conta para iniciar uma missão.");
+  }
+  const { campaignId, questId } = request.data || {};
+  if (!validId(campaignId) || !validId(questId)) {
+    throw new HttpsError("invalid-argument", "Identificadores de campanha ou missão inválidos.");
+  }
+  try {
+    return await db.runTransaction(async transaction => {
+      const result = await requireQuestParticipant(
+        transaction, campaignId, questId, request.auth.uid
+      );
+      if (result.progress) {
+        throw new HttpsError("already-exists", "Você já iniciou esta missão.");
+      }
+      const prerequisiteIds = Array.isArray(result.quest.prerequisites)
+        ? [...new Set(result.quest.prerequisites)]
+        : [];
+      if (prerequisiteIds.length > 50 || prerequisiteIds.some(id => !validId(id))) {
+        throw new HttpsError("failed-precondition", "Pré-requisitos inválidos.");
+      }
+      const prerequisiteRefs = prerequisiteIds.map(id => db.collection("quests").doc(id));
+      const prerequisiteProgressRefs = prerequisiteIds.map(id =>
+        db.collection("quests").doc(id).collection("participants").doc(request.auth.uid)
+      );
+      const prerequisiteSnapshots = await Promise.all([
+        ...prerequisiteRefs.map(ref => transaction.get(ref)),
+        ...prerequisiteProgressRefs.map(ref => transaction.get(ref))
+      ]);
+      const count = prerequisiteIds.length;
+      for (let index = 0; index < count; index++) {
+        const prerequisite = prerequisiteSnapshots[index];
+        const progress = prerequisiteSnapshots[index + count];
+        if (!prerequisite.exists ||
+            prerequisite.data().campaignId !== campaignId ||
+            !progress.exists ||
+            progress.data().status !== "completed") {
+          throw new HttpsError("failed-precondition", "Conclua os pré-requisitos antes de iniciar esta missão.");
+        }
+      }
+      if (result.quest.status !== "available") {
+        throw new HttpsError("failed-precondition", "Esta missão não está disponível para início.");
+      }
+      const progress = initializeParticipantQuestProgress(
+        { ...result.quest, id: questId, campaignId },
+        request.auth.uid,
+        Date.now()
+      );
+      transaction.create(result.progressRef, {
+        ...progress,
+        ownerId: result.campaign.ownerId,
+        createdBy: request.auth.uid,
+        updatedAt: FieldValue.serverTimestamp(),
+        startedAt: FieldValue.serverTimestamp()
+      });
+      return {
+        questId,
+        status: progress.status,
+        objectiveProgress: progress.objectiveProgress,
+        completedObjectives: progress.completedObjectives
+      };
+    });
+  } catch (error) {
+    questError(error, "Não foi possível iniciar esta missão.");
+  }
+});
+
+export const updateQuestObjectiveProgress = onCall({
+  region: "us-central1",
+  maxInstances: 20
+}, async request => {
+  if (!request.auth?.uid) {
+    throw new HttpsError("unauthenticated", "Entre na sua conta para atualizar uma missão.");
+  }
+  const { campaignId, questId, objectiveId, mode, amount, value } = request.data || {};
+  if (!validId(campaignId) || !validId(questId) || !validId(objectiveId)) {
+    throw new HttpsError("invalid-argument", "Identificadores da missão ou objetivo inválidos.");
+  }
+  try {
+    return await db.runTransaction(async transaction => {
+      const result = await requireQuestParticipant(
+        transaction, campaignId, questId, request.auth.uid
+      );
+      if (!result.progress) {
+        throw new HttpsError("failed-precondition", "Inicie a missão antes de atualizar objetivos.");
+      }
+      const updated = applyParticipantQuestProgress(
+        result.quest,
+        result.progress,
+        objectiveId,
+        { mode, amount, value },
+        Date.now()
+      );
+      transaction.update(result.progressRef, {
+        objectiveProgress: updated.objectiveProgress,
+        completedObjectives: updated.completedObjectives,
+        status: updated.status,
+        updatedAt: FieldValue.serverTimestamp(),
+        ...(updated.completedAt ? { completedAt: FieldValue.serverTimestamp() } : {})
+      });
+      return {
+        questId,
+        objectiveProgress: updated.objectiveProgress,
+        completedObjectives: updated.completedObjectives,
+        status: updated.status
+      };
+    });
+  } catch (error) {
+    questError(error, "Não foi possível atualizar o objetivo.");
+  }
+});
+
+export const claimQuestRewards = onCall({
+  region: "us-central1",
+  maxInstances: 20
+}, async request => {
+  if (!request.auth?.uid) {
+    throw new HttpsError("unauthenticated", "Entre na sua conta para reivindicar recompensas.");
+  }
+  const { campaignId, questId } = request.data || {};
+  if (!validId(campaignId) || !validId(questId)) {
+    throw new HttpsError("invalid-argument", "Identificadores de campanha ou missão inválidos.");
+  }
+  const userId = request.auth.uid;
+  const claimId = createHash("sha256")
+    .update(`${campaignId}\u0000${questId}\u0000${userId}`)
+    .digest("hex");
+  const claimRef = db.collection("campaigns").doc(campaignId)
+    .collection("rewardClaims").doc(claimId);
+  try {
+    return await db.runTransaction(async transaction => {
+      const result = await requireQuestParticipant(
+        transaction, campaignId, questId, userId
+      );
+      const claimSnapshot = await transaction.get(claimRef);
+      if (claimSnapshot.exists || result.progress?.rewardClaimed === true) {
+        throw new HttpsError("already-exists", "As recompensas desta missão já foram reivindicadas.");
+      }
+      if (!result.progress) {
+        throw new HttpsError("failed-precondition", "Você ainda não iniciou esta missão.");
+      }
+      const rewards = validateQuestRewardClaim(result.quest, result.progress);
+      transaction.create(claimRef, {
+        campaignId,
+        questId,
+        userId,
+        ownerId: result.campaign.ownerId,
+        createdBy: userId,
+        status: "pending",
+        rewards,
+        createdAt: FieldValue.serverTimestamp()
+      });
+      transaction.update(result.progressRef, {
+        rewardClaimed: true,
+        rewardClaimId: claimId,
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      return { claimId, rewards, status: "pending" };
+    });
+  } catch (error) {
+    questError(error, "Não foi possível reivindicar as recompensas.");
   }
 });
