@@ -44,7 +44,8 @@ test("combat, progression, character creation and inventory emit supported gamep
     ["src/combat/combat.js", ["combat_start", "turn_end", "turn_start", "damage_received", "healing_received", "status_applied", "status_removed", "combat_end"]],
     ["src/progression/progression.js", ["xp_gained", "level_up"]],
     ["src/characters/characters.js", ["character_created"]],
-    ["src/economy/inventory-ui.js", ["item_acquired"]]
+    ["src/economy/inventory-ui.js", ["item_acquired", "item_used"]],
+    ["src/quests/quest-ui.js", ["quest_completed"]]
   ];
 
   for (const [file, triggers] of modules) {
