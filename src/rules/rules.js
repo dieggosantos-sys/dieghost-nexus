@@ -1,3 +1,5 @@
+import { listRecords, saveRecord } from "../data/store.js";
+
 
 /**
  * DieGhost Nexus
@@ -714,12 +716,14 @@ export function createDefaultRuleSet() {
    USER INTERFACE
 ====================================================== */
 
-export function mountRules({ container }) {
+export function mountRules({ container, user }) {
   if (!container) {
     throw new Error("Container não encontrado.");
   }
 
   let ruleSet = createDefaultRuleSet();
+  let destroyed = false;
+  let hydrating = true;
 
   container.innerHTML = `
     <section class="nexus-rules">
@@ -753,6 +757,41 @@ export function mountRules({ container }) {
       '"': "&quot;",
       "'": "&#39;"
     })[char]);
+
+  async function persistRuleSet() {
+    if (!user?.uid || hydrating) return;
+    try {
+      await saveRecord(user, "rules", "default", ruleSet);
+      message("Alterações salvas.");
+    } catch (error) {
+      message(error.message || "Não foi possível salvar as regras.", true);
+    }
+  }
+
+  async function hydrateRuleSet() {
+    if (!user?.uid) {
+      hydrating = false;
+      render();
+      return;
+    }
+    try {
+      const saved = await listRecords(user, "rules");
+      if (destroyed) return;
+      const record = saved.find(item => item.id === "default");
+      if (record) {
+        delete record.ownerId;
+        delete record.updatedAt;
+        delete record.createdAt;
+        const validation = validateRuleSet(record);
+        if (validation.valid) ruleSet = record;
+      }
+    } catch (error) {
+      message(error.message || "Não foi possível carregar as regras.", true);
+    } finally {
+      hydrating = false;
+      if (!destroyed) render();
+    }
+  }
 
   const message = (text, error = false) => {
     $("#rules-message").textContent = text;
@@ -836,6 +875,7 @@ export function mountRules({ container }) {
 
     ruleSet = addRule(ruleSet, rule);
     render();
+    persistRuleSet();
     message("Regra criada. Configure suas condições e ações na próxima etapa do editor.");
   });
 
@@ -850,6 +890,7 @@ export function mountRules({ container }) {
     );
 
     render();
+    persistRuleSet();
   });
 
   $("#rules-list").addEventListener("click", event => {
@@ -864,11 +905,13 @@ export function mountRules({ container }) {
       });
 
       render();
+      persistRuleSet();
     }
 
     if (deleteId && confirm("Excluir esta regra?")) {
       ruleSet = removeRule(ruleSet, deleteId);
       render();
+      persistRuleSet();
       message("Regra removida.");
     }
   });
@@ -906,6 +949,7 @@ export function mountRules({ container }) {
       const json = await file.text();
       ruleSet = importRuleSet(json);
       render();
+      await persistRuleSet();
       message("Sistema importado com sucesso.");
     } catch (error) {
       message(error.message, true);
@@ -915,6 +959,7 @@ export function mountRules({ container }) {
   });
 
   render();
+  hydrateRuleSet();
 
   return {
     getRuleSet: () => clone(ruleSet),
@@ -928,9 +973,11 @@ export function mountRules({ container }) {
 
       ruleSet = clone(value);
       render();
+      persistRuleSet();
     },
 
     destroy() {
+      destroyed = true;
       container.innerHTML = "";
     }
   };
