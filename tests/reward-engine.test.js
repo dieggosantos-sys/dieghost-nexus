@@ -63,7 +63,7 @@ test("quest rewards preserve auction escrow and do not spend reserved currency",
   assert.equal(result.portfolio.balances.gold, 125);
   assert.equal(result.portfolio.auctionEscrow.auctionA.amount, 90);
   assert.throws(() => applyQuestRewardBundle(
-    completedQuest([{ type: "currency", amount: 1000000000, currency: "gold" }]),
+    completedQuest([{ type: "currency", amount: 50, currency: "gold" }]),
     {
       balances: { gold: 100 },
       items: [],
