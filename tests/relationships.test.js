@@ -15,6 +15,19 @@ test("relationship network starts valid", () => {
   assert.equal(validateRelationshipNetwork(createRelationshipNetwork()).valid, true);
 });
 
+test("relationship records preserve display names for the campaign graph", () => {
+  const network = setRelationship(createRelationshipNetwork(), {
+    fromId: "character-1",
+    toId: "npc-1",
+    fromName: "Kael",
+    toName: "The Archivist",
+    trust: 25
+  });
+  const relation = getRelationship(network, "character-1", "npc-1");
+  assert.equal(relation.fromName, "Kael");
+  assert.equal(relation.toName, "The Archivist");
+});
+
 test("relationships are directional and can be updated", () => {
   let network = setRelationship(createRelationshipNetwork(), {
     id: "r1", fromId: "hero", toId: "npc", trust: 30, affection: 20
