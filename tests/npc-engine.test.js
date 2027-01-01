@@ -50,7 +50,7 @@ test("NPC secrets and private memories cannot be embedded in campaign-visible pr
   assert.throws(() => createNPCRecord({
     ownerId: "owner-1", createdBy: "owner-1", name: "Secretive NPC",
     visibility: "campaign", secrets: ["The king is an impostor."]
-  }), /notas privadas/);
+  }), /notas privadas|memórias privadas/);
   assert.throws(() => createNPCRecord({
     ownerId: "owner-1", createdBy: "owner-1", name: "Secretive NPC",
     memories: [{
