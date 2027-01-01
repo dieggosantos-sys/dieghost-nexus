@@ -149,3 +149,25 @@ test("imported progress cannot complete an objective before its prerequisites", 
   record = updateQuestObjective(record, "first", { mode: "complete" });
   assert.equal(record.objectives[0].status, "completed");
 });
+
+test("quest reward definitions preserve currency, item and rank identifiers", () => {
+  const record = createQuest({
+    id: "quest-reward-metadata",
+    title: "Reward metadata",
+    objectives: [{ id: "complete", title: "Complete", type: "checkbox" }],
+    rewards: [
+      { type: "currency", currency: "silver", amount: 10, name: "Silver" },
+      { type: "item", itemId: "moon-stone", amount: 2, name: "Moon Stone" },
+      { type: "rank", rank: "Elite", amount: 0, name: "Elite Rank" }
+    ]
+  });
+  assert.equal(record.rewards[0].currency, "silver");
+  assert.equal(record.rewards[1].itemId, "moon-stone");
+  assert.equal(record.rewards[2].rank, "Elite");
+  assert.throws(() => createQuest({
+    id: "bad-currency",
+    title: "Invalid currency",
+    objectives: [{ id: "complete", title: "Complete" }],
+    rewards: [{ type: "currency", currency: "../gold", amount: 1 }]
+  }));
+});
