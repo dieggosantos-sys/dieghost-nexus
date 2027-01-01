@@ -138,6 +138,7 @@ export function mountJournalUI({ container, user } = {}) {
   let filterType = "";
   let editingId = "";
   let selectedEntryId = "";
+  let showArchived = false;
   let dirty = false;
   let busy = false;
   let destroyed = false;
@@ -164,6 +165,7 @@ export function mountJournalUI({ container, user } = {}) {
   function stopListeners() {
     for (const unsubscribe of entryUnsubscribers) unsubscribe?.();
     entryUnsubscribers = [];
+    entrySnapshots = [];
     chapterUnsubscribe?.();
     chapterUnsubscribe = null;
   }
@@ -171,6 +173,7 @@ export function mountJournalUI({ container, user } = {}) {
   function visibleEntries() {
     const viewer = { role: campaign?.membershipRole || "spectator" };
     let visible = getVisibleJournalEntries({ entries }, viewer);
+    if (!showArchived) visible = visible.filter(entry => !entry.archived);
     if (searchText.trim()) {
       visible = searchJournalEntries({ entries: visible }, searchText, {
         viewer
@@ -303,7 +306,7 @@ export function mountJournalUI({ container, user } = {}) {
         </section>
         <section class="dn-j-panel">
           <div class="dn-j-head"><div><h3>Anotações</h3><p class="dn-j-muted">${visible.length} entrada(s) visíveis para seu cargo.</p></div>
-            ${manager() ? '<button class="dn-j-button" type="button" data-action="include-archived">Incluir arquivadas</button>' : ""}
+            ${manager() ? `<button class="dn-j-button" type="button" data-action="include-archived">${showArchived ? "Ocultar arquivadas" : "Incluir arquivadas"}</button>` : ""}
           </div>
           <div id="dnJournalList" class="dn-j-list" style="margin-top:12px">
             ${visible.length ? visible.map(renderEntry).join("") : '<div class="dn-j-empty">Nenhuma anotação visível neste diário.</div>'}
@@ -331,37 +334,56 @@ export function mountJournalUI({ container, user } = {}) {
       ? ["public", "participants", "gm_only"]
       : ["public", "participants"];
     const safeQueries = [
-      query(base, where("campaignId", "==", nextId), where("visibility", "in", allowed)),
-      query(base, where("campaignId", "==", nextId), where("visibility", "==", "revealed"), where("revealed", "==", true))
+      {
+        key: "shared",
+        query: query(
+          base,
+          where("campaignId", "==", nextId),
+          where("visibility", "in", allowed)
+        )
+      },
+      {
+        key: "revealed",
+        query: query(
+          base,
+          where("campaignId", "==", nextId),
+          where("visibility", "==", "revealed"),
+          where("revealed", "==", true)
+        )
+      }
     ];
     if (isManager(campaign)) {
-      safeQueries.push(query(base, where("campaignId", "==", nextId), where("visibility", "==", "revealed"), where("revealed", "==", false)));
+      safeQueries.push({
+        key: "unrevealed",
+        query: query(
+          base,
+          where("campaignId", "==", nextId),
+          where("visibility", "==", "revealed"),
+          where("revealed", "==", false)
+        )
+      });
     }
-    for (const journalQuery of safeQueries) {
-      const unsubscribe = onSnapshot(journalQuery, snapshot => {
+    entrySnapshots = safeQueries.map(() => new Map());
+    safeQueries.forEach((subscription, index) => {
+      const unsubscribe = onSnapshot(subscription.query, snapshot => {
         if (destroyed || token !== loadToken) return;
-        const merged = new Map(entries.map(entry => [entry.id, entry]));
-        for (const item of snapshot.docs) {
-          merged.set(item.id, { id: item.id, ...item.data() });
-        }
-        const incoming = new Set(snapshot.docs.map(item => item.id));
-        // Remove records from this visibility query that are no longer in the snapshot.
-        const queriedVisibility = journalQuery._query?.filters || [];
-        for (const [id, entry] of merged) {
-          if (entry.campaignId !== nextId) continue;
-          const belongs = safeQueries.length > 0 && (
-            (allowed.includes(entry.visibility) && !safeQueries[1].isEqual(journalQuery)) ||
-            (entry.visibility === "revealed" && safeQueries.includes(journalQuery))
-          );
-          if (belongs && !incoming.has(id) && entry.visibility !== "gm_only") merged.delete(id);
+        entrySnapshots[index] = new Map(snapshot.docs.map(item => [
+          item.id,
+          { id: item.id, ...item.data() }
+        ]));
+        const merged = new Map();
+        for (const records of entrySnapshots) {
+          for (const [id, entry] of records) merged.set(id, entry);
         }
         entries = [...merged.values()];
         render();
       }, error => {
-        if (!destroyed && token === loadToken) setMessage(error.message || "Falha ao carregar o diário.", "error");
+        if (!destroyed && token === loadToken) {
+          setMessage(error.message || "Falha ao carregar o diário.", "error");
+        }
       });
       entryUnsubscribers.push(unsubscribe);
-    }
+    });
     chapterUnsubscribe = onSnapshot(query(
       collection(db, "journalChapters"),
       where("campaignId", "==", nextId),
@@ -559,8 +581,9 @@ export function mountJournalUI({ container, user } = {}) {
     } else if (action === "chapter-filter") {
       selectedChapter = id || "";
       render();
-    } else if (action === "include-archived") {
-      setMessage("Use o filtro de busca para localizar entradas arquivadas; mestres podem desarquivá-las.", "");
+    } else if (action === "include-archived" && manager()) {
+      showArchived = !showArchived;
+      render();
     } else if (action === "edit") {
       const entry = entries.find(item => item.id === id);
       if (!entry) return;
