@@ -1,5 +1,16 @@
 import { addDoc, collection, deleteDoc, doc, getDocs, query, serverTimestamp, updateDoc, where } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { db } from "../firebase/config.js";
+import { db, firebaseConfigReady } from "../firebase/config.js";
+import {
+  ensureOwnerMembership,
+  listCampaignsForUser
+} from "../campaigns/campaign-firestore.js";
+import {
+  buildModuleWriteMetadata,
+  canEditModuleRecord,
+  getModuleVisibilityValues,
+  isModuleRecordInScope,
+  normalizeModuleRecordData
+} from "./module-scope-engine.js";
 
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 const STYLE = `
@@ -53,23 +64,465 @@ const SCHEMAS = {
  customization:{title:"Personalização",collection:"customizationPresets",description:"Guarde configurações e preferências de apresentação.",fields:[["name","Nome da configuração","text",true],["category","Área","text"],["settings","Configurações (JSON ou texto)","textarea"],["description","Descrição","textarea"]]},
  backups:{title:"Registros de backup",collection:"backupRecords",description:"Mantenha um inventário de cópias e pontos de restauração registrados.",fields:[["name","Nome do backup","text",true],["scope","O que foi copiado","text"],["location","Local de armazenamento","text"],["description","Observações e data","textarea"]]}
 };
-export function mountCollectionModule({container,user,moduleKey}={}){
- if(!(container instanceof HTMLElement)||!user?.uid)throw new Error("Módulo: container ou usuário inválido.");
- const cfg=SCHEMAS[moduleKey];if(!cfg)throw new Error("Configuração do módulo não encontrada.");
- styles();let rows=[],editing=null,destroyed=false,busy=false,loadError="",searchTerm="";
- const fields=cfg.fields;
- const input=(f,row={})=>{const [key,label,type="text",required=false]=f;const value=row[key]??"";return `<div class="dn-w-field ${type==="textarea"?"full":""}"><label for="dnw-${key}">${esc(label)}${required?" *":""}</label>${type==="textarea"?`<textarea id="dnw-${key}" name="${esc(key)}" ${required?"required":""} maxlength="5000">${esc(value)}</textarea>`:`<input id="dnw-${key}" name="${esc(key)}" type="${type}" value="${esc(value)}" ${required?"required":""} maxlength="500" ${type==="number"?'step="any"':""}>`}</div>`;};
- function filteredRows(){const term=searchTerm.trim().toLocaleLowerCase("pt-BR");if(!term)return rows;return rows.filter(row=>fields.some(([key])=>String(row[key]??"").toLocaleLowerCase("pt-BR").includes(term)));}
- function renderCards(){const list=container.querySelector("#dnw-list");if(!list)return;const visible=filteredRows();list.innerHTML=busy?'<div class="dn-w-empty">Carregando registros...</div>':visible.length?visible.map(r=>`<article class="dn-w-card"><h3>${esc(r.name||"Sem título")}</h3><p>${esc(r.description||r.content||"Sem descrição.")}</p><div class="dn-w-muted">${esc(fields.filter(([key])=>key!=="name"&&key!=="description"&&String(r[key]??"").trim()).slice(0,2).map(([key,label])=>`${label}: ${String(r[key]).slice(0,90)}`).join(" · "))}</div><div class="dn-w-actions"><button class="dn-w-btn" data-act="edit" data-id="${esc(r.id)}">Editar</button><button class="dn-w-btn" data-act="duplicate" data-id="${esc(r.id)}">Duplicar</button><button class="dn-w-btn dn-w-danger" data-act="delete" data-id="${esc(r.id)}">Excluir</button></div></article>`).join(""):rows.length?'<div class="dn-w-empty">Nenhum registro corresponde à busca.</div>':'<div class="dn-w-empty">Nenhum registro ainda. Crie o primeiro para começar.</div>';list.querySelectorAll('[data-act="edit"]').forEach(b=>b.addEventListener("click",()=>showForm(rows.find(x=>x.id===b.dataset.id))));list.querySelectorAll('[data-act="duplicate"]').forEach(b=>b.addEventListener("click",()=>duplicate(b.dataset.id)));list.querySelectorAll('[data-act="delete"]').forEach(b=>b.addEventListener("click",()=>remove(b.dataset.id)));}
- function render(){if(destroyed)return;container.innerHTML=`<section class="dn-workspace"><header class="dn-w-head"><div><h2>${esc(cfg.title)}</h2><p class="dn-w-muted">${esc(cfg.description)}</p><p class="dn-w-muted" id="dnw-count">${rows.length} registro(s)</p></div><div class="dn-w-actions"><button class="dn-w-btn" data-act="import">↑ Importar JSON</button><input id="dnw-import-file" type="file" accept="application/json,.json" hidden><button class="dn-w-btn" data-act="export" ${rows.length?"":"disabled"}>↓ Exportar JSON</button><button class="dn-w-btn dn-w-primary" data-act="new">＋ Novo registro</button></div></header><div class="dn-w-search"><input id="dnw-search" type="search" aria-label="Buscar registros" placeholder="Buscar neste módulo..." value="${esc(searchTerm)}"></div><div id="dnw-form"></div><div id="dnw-msg" class="dn-w-msg ${loadError?"error":""}">${esc(loadError)}</div><div class="dn-w-list" id="dnw-list"></div></section>`;container.querySelector('[data-act="new"]')?.addEventListener("click",()=>showForm());container.querySelector('[data-act="export"]')?.addEventListener("click",exportJSON);container.querySelector('[data-act="import"]')?.addEventListener("click",()=>container.querySelector("#dnw-import-file")?.click());container.querySelector("#dnw-import-file")?.addEventListener("change",event=>{const file=event.target.files?.[0];if(file)importJSON(file);event.target.value="";});container.querySelector("#dnw-search")?.addEventListener("input",event=>{searchTerm=event.target.value;renderCards();});renderCards();}
- function showForm(row=null){editing=row?.id||null;const area=container.querySelector("#dnw-form");if(!area)return;area.innerHTML=`<form class="dn-w-form"><h3>${editing?"Editar":"Novo"} registro</h3><div class="dn-w-grid">${fields.map(f=>input(f,row||{})).join("")}</div><div class="dn-w-actions"><button class="dn-w-btn dn-w-primary" type="submit">Salvar</button><button class="dn-w-btn" type="button" data-act="cancel">Cancelar</button></div></form>`;area.querySelector('[data-act="cancel"]').onclick=()=>{editing=null;area.innerHTML="";};area.querySelector("form").onsubmit=async e=>{e.preventDefault();const data={};for(const f of fields){const k=f[0],v=e.currentTarget.elements[k]?.value??"";if(f[2]==="number"&&v!==""&&!Number.isFinite(Number(v))){setMessage(`O campo "${f[1]}" precisa ser numérico.`,true);return;}data[k]=f[2]==="number"?(v===""?0:Number(v)):String(v).trim();}if(!String(data.name||"").trim()){setMessage("Informe um nome para o registro.",true);return;}const button=e.currentTarget.querySelector('[type="submit"]');button.disabled=true;try{if(editing){const existing=rows.find(item=>item.id===editing);if(!existing||existing.ownerId!==user.uid)throw new Error("Você não tem permissão para editar este registro.");await updateDoc(doc(db,cfg.collection,editing),{...data,updatedAt:serverTimestamp()});}else{await addDoc(collection(db,cfg.collection),{...data,ownerId:user.uid,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});}editing=null;await refresh();}catch(err){button.disabled=false;setMessage(err.message||"Não foi possível salvar.",true);}};}
- function setMessage(message,isError=false){const msg=container.querySelector("#dnw-msg");if(!msg)return;msg.className=`dn-w-msg ${isError?"error":""}`;msg.textContent=message;}
- async function refresh(){if(destroyed)return;busy=true;loadError="";render();try{const snap=await getDocs(query(collection(db,cfg.collection),where("ownerId","==",user.uid)));if(destroyed)return;rows=snap.docs.map(d=>({id:d.id,...d.data()})).filter(row=>row.ownerId===user.uid).sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0));}catch(err){console.error(cfg.title,err);loadError=err.code==="permission-denied"?"Acesso negado pelo Firestore. As regras de segurança precisam autorizar esta coleção.":(err.message||"Não foi possível carregar os registros.");}finally{busy=false;if(!destroyed)render();}}
- async function duplicate(id){const row=rows.find(item=>item.id===id);if(!row||row.ownerId!==user.uid)return;try{const copy={...row};delete copy.id;delete copy.createdAt;delete copy.updatedAt;copy.name=`${String(row.name||"Registro").slice(0,450)} (cópia)`;copy.ownerId=user.uid;await addDoc(collection(db,cfg.collection),{...copy,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});await refresh();}catch(error){setMessage(error.message||"Não foi possível duplicar.",true);}}
- function exportJSON(){try{const payload={format:"dieghost-nexus-collection",version:1,module:moduleKey,exportedAt:new Date().toISOString(),records:rows.map(row=>Object.fromEntries(fields.map(([key])=>[key,row[key]??""])))};const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download=`dieghost-${moduleKey}-${new Date().toISOString().slice(0,10)}.json`;document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);setMessage(`${rows.length} registro(s) exportado(s).`);}catch(error){setMessage(error.message||"Falha ao exportar.",true);}}
- async function importJSON(file){if(file.size>2_000_000){setMessage("O arquivo ultrapassa o limite de 2 MB.",true);return;}let payload;try{payload=JSON.parse(await file.text());}catch{setMessage("O arquivo não contém JSON válido.",true);return;}if(payload?.format!=="dieghost-nexus-collection"||payload?.version!==1||payload?.module!==moduleKey||!Array.isArray(payload.records)){setMessage("Este arquivo não pertence a este módulo ou possui formato incompatível.",true);return;}if(payload.records.length>200){setMessage("Importe no máximo 200 registros por arquivo.",true);return;}let imported=0;try{for(const record of payload.records){if(!record||typeof record!=="object"||Array.isArray(record))continue;const data={};for(const [key,,type] of fields){const value=record[key];if(type==="number"){const number=Number(value??0);if(!Number.isFinite(number))throw new Error(`Valor numérico inválido no campo ${key}.`);data[key]=number;}else data[key]=String(value??"").slice(0,type==="textarea"?5000:500);}if(!String(data.name??"").trim())continue;await addDoc(collection(db,cfg.collection),{...data,ownerId:user.uid,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});imported++;}await refresh();setMessage(`${imported} registro(s) importado(s) com sucesso.`);}catch(error){await refresh();setMessage(`Importação interrompida após ${imported} registro(s): ${error.message||"erro desconhecido"}`,true);}}
- async function remove(id){const row=rows.find(r=>r.id===id);if(!row||row.ownerId!==user.uid)return;if(!confirm("Excluir este registro? Esta ação não pode ser desfeita."))return;try{await deleteDoc(doc(db,cfg.collection,id));await refresh();}catch(e){setMessage(e.message||"Não foi possível excluir.",true);}}
- render();refresh();return{refresh,destroy(){destroyed=true;rows=[];container.replaceChildren();}};
+export function mountCollectionModule({ container, user, moduleKey } = {}) {
+  if (!(container instanceof HTMLElement) || !user?.uid) {
+    throw new Error("Módulo: container ou usuário inválido.");
+  }
+  const cfg = SCHEMAS[moduleKey];
+  if (!cfg) throw new Error("Configuração do módulo não encontrada.");
+
+  styles();
+
+  let rows = [];
+  let campaigns = [];
+  let selectedCampaignId = "";
+  let editingId = null;
+  let destroyed = false;
+  let busy = false;
+  let loadError = "";
+  let searchTerm = "";
+  let currentRequest = 0;
+
+  const fields = cfg.fields;
+  const $ = selector => container.querySelector(selector);
+  const currentCampaign = () =>
+    campaigns.find(campaign => campaign.id === selectedCampaignId) || null;
+  const canCreate = () => {
+    const campaign = currentCampaign();
+    return !campaign || ["owner", "gm", "co_gm", "player"].includes(campaign.membershipRole);
+  };
+  const canEditRow = row => canEditModuleRecord(row, {
+    userId: user.uid,
+    campaign: currentCampaign()
+  });
+  const inScope = row => isModuleRecordInScope(row, {
+    userId: user.uid,
+    campaign: currentCampaign()
+  });
+
+  function fieldInput(field, row = {}) {
+    const [key, label, type = "text", required = false] = field;
+    const value = row[key] ?? "";
+    const id = `dnw-${key}`;
+    return `
+      <div class="dn-w-field ${type === "textarea" ? "full" : ""}">
+        <label for="${esc(id)}">${esc(label)}${required ? " *" : ""}</label>
+        ${type === "textarea"
+          ? `<textarea id="${esc(id)}" name="${esc(key)}" ${required ? "required" : ""} maxlength="5000">${esc(value)}</textarea>`
+          : `<input id="${esc(id)}" name="${esc(key)}" type="${esc(type)}" value="${esc(value)}" ${required ? "required" : ""} maxlength="500" ${type === "number" ? 'step="any"' : ""}>`}
+      </div>
+    `;
+  }
+
+  function filteredRows() {
+    const term = searchTerm.trim().toLocaleLowerCase("pt-BR");
+    const scoped = rows.filter(inScope);
+    if (!term) return scoped;
+    return scoped.filter(row =>
+      fields.some(([key]) =>
+        String(row[key] ?? "").toLocaleLowerCase("pt-BR").includes(term)
+      )
+    );
+  }
+
+  function renderCards() {
+    const list = $("#dnw-list");
+    if (!list) return;
+    const visible = filteredRows();
+    list.innerHTML = busy
+      ? '<div class="dn-w-empty">Carregando registros...</div>'
+      : visible.length
+        ? visible.map(row => {
+            const editable = canEditRow(row);
+            const metadata = fields
+              .filter(([key]) => key !== "name" && key !== "description" &&
+                String(row[key] ?? "").trim())
+              .slice(0, 2)
+              .map(([key, label]) => `${label}: ${String(row[key]).slice(0, 90)}`)
+              .join(" · ");
+            return `
+              <article class="dn-w-card">
+                <h3>${esc(row.name || "Sem título")}</h3>
+                <p>${esc(row.description || row.content || "Sem descrição.")}</p>
+                <div class="dn-w-muted">${esc(metadata)}</div>
+                <div class="dn-w-muted">${esc(row.createdBy === user.uid && row.campaignId ? "Criado por você" : "")}</div>
+                <div class="dn-w-actions">
+                  ${editable ? `
+                    <button class="dn-w-btn" type="button" data-act="edit" data-id="${esc(row.id)}">Editar</button>
+                    <button class="dn-w-btn" type="button" data-act="duplicate" data-id="${esc(row.id)}">Duplicar</button>
+                    <button class="dn-w-btn dn-w-danger" type="button" data-act="delete" data-id="${esc(row.id)}">Excluir</button>
+                  ` : '<span class="dn-w-muted">Somente leitura</span>'}
+                </div>
+              </article>
+            `;
+          }).join("")
+        : rows.length
+          ? '<div class="dn-w-empty">Nenhum registro corresponde à busca ou ao escopo escolhido.</div>'
+          : '<div class="dn-w-empty">Nenhum registro ainda. Crie o primeiro para começar.</div>';
+  }
+
+  function render() {
+    if (destroyed) return;
+    const campaign = currentCampaign();
+    container.innerHTML = `
+      <section class="dn-workspace">
+        <header class="dn-w-head">
+          <div>
+            <h2>${esc(cfg.title)}</h2>
+            <p class="dn-w-muted">${esc(cfg.description)}</p>
+            <p class="dn-w-muted" id="dnw-count">${filteredRows().length} registro(s)</p>
+          </div>
+          <div class="dn-w-actions">
+            <button class="dn-w-btn" type="button" data-act="import" ${canCreate() ? "" : "disabled"}>↑ Importar JSON</button>
+            <input id="dnw-import-file" type="file" accept="application/json,.json" hidden>
+            <button class="dn-w-btn" type="button" data-act="export" ${filteredRows().length ? "" : "disabled"}>↓ Exportar JSON</button>
+            <button class="dn-w-btn dn-w-primary" type="button" data-act="new" ${canCreate() ? "" : "disabled"}>＋ Novo registro</button>
+          </div>
+        </header>
+        <div class="dn-w-form" style="margin-bottom:14px;padding:13px">
+          <div class="dn-w-grid">
+            <div class="dn-w-field">
+              <label for="dnw-campaign">Escopo dos registros</label>
+              <select id="dnw-campaign" ${firebaseConfigReady ? "" : "disabled"}>
+                <option value="">Meus registros pessoais</option>
+                ${campaigns.map(item => `
+                  <option value="${esc(item.id)}" ${item.id === selectedCampaignId ? "selected" : ""}>
+                    ${esc(item.name)} · ${esc(item.membershipRole)}
+                  </option>
+                `).join("")}
+              </select>
+            </div>
+            <div class="dn-w-field">
+              <label for="dnw-search">Buscar registros</label>
+              <input id="dnw-search" type="search" aria-label="Buscar registros"
+                placeholder="Buscar neste módulo..." value="${esc(searchTerm)}">
+            </div>
+          </div>
+          <p class="dn-w-muted" style="margin:9px 0 0">
+            ${campaign
+              ? (["owner", "gm", "co_gm"].includes(campaign.membershipRole)
+                ? "Dados compartilhados da campanha. Gestores podem editar todos os registros."
+                : campaign.membershipRole === "player"
+                  ? "Você pode criar registros e editar somente os que criou."
+                  : "Você está em modo de leitura nesta campanha.")
+              : "Este espaço contém apenas registros pessoais da sua conta."}
+          </p>
+        </div>
+        <div id="dnw-form"></div>
+        <div id="dnw-msg" class="dn-w-msg ${loadError ? "error" : ""}">${esc(loadError)}</div>
+        <div class="dn-w-list" id="dnw-list"></div>
+      </section>
+    `;
+    renderCards();
+  }
+
+  function setMessage(message, isError = false) {
+    const element = $("#dnw-msg");
+    if (!element) return;
+    element.className = `dn-w-msg ${isError ? "error" : ""}`;
+    element.textContent = message;
+  }
+
+  function showForm(row = null) {
+    if (!canCreate() && !row) return;
+    if (row && !canEditRow(row)) {
+      setMessage("Você não tem permissão para editar este registro.", true);
+      return;
+    }
+    editingId = row?.id || null;
+    const area = $("#dnw-form");
+    if (!area) return;
+    area.innerHTML = `
+      <form id="dnw-data-form" class="dn-w-form">
+        <h3>${editingId ? "Editar" : "Novo"} registro</h3>
+        <div class="dn-w-grid">${fields.map(field => fieldInput(field, row || {})).join("")}</div>
+        <div class="dn-w-actions">
+          <button class="dn-w-btn dn-w-primary" type="submit">Salvar</button>
+          <button class="dn-w-btn" type="button" data-act="cancel-form">Cancelar</button>
+        </div>
+      </form>
+    `;
+    $("#dnw-data-form")?.elements?.[0]?.focus?.();
+  }
+
+  async function refresh() {
+    if (destroyed || !firebaseConfigReady) {
+      if (!firebaseConfigReady) loadError = "Configure o Firebase para carregar os registros. A estrutura do módulo está pronta.";
+      render();
+      return;
+    }
+    const request = ++currentRequest;
+    busy = true;
+    loadError = "";
+    render();
+    try {
+      const campaign = currentCampaign();
+      const base = collection(db, cfg.collection);
+      const recordQuery = campaign
+        ? query(
+            base,
+            where("campaignId", "==", campaign.id),
+            where("visibility", "in", getModuleVisibilityValues(campaign.membershipRole))
+          )
+        : query(base, where("ownerId", "==", user.uid));
+
+      const snapshot = await getDocs(recordQuery);
+      if (destroyed || request !== currentRequest) return;
+      rows = snapshot.docs.map(item => ({ id: item.id, ...item.data() }))
+        .filter(inScope)
+        .sort((a, b) =>
+          (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0)
+        );
+    } catch (error) {
+      console.error(cfg.title, error);
+      if (destroyed || request !== currentRequest) return;
+      loadError = error.code === "permission-denied"
+        ? "Acesso negado pelo Firestore. Verifique o cargo e a visibilidade deste conteúdo."
+        : error.message || "Não foi possível carregar os registros.";
+    } finally {
+      if (!destroyed && request === currentRequest) {
+        busy = false;
+        render();
+      }
+    }
+  }
+
+  async function saveForm(event) {
+    const form = event.target;
+    if (form?.id !== "dnw-data-form") return;
+    event.preventDefault();
+    const button = form.querySelector('[type="submit"]');
+    button.disabled = true;
+    try {
+      const raw = Object.fromEntries(new FormData(form).entries());
+      const data = normalizeModuleRecordData(raw, fields);
+      const campaign = currentCampaign();
+
+      if (editingId) {
+        const existing = rows.find(row => row.id === editingId);
+        if (!existing || !canEditRow(existing)) {
+          throw new Error("Você não tem permissão para editar este registro.");
+        }
+        await updateDoc(doc(db, cfg.collection, editingId), {
+          ...data,
+          updatedAt: serverTimestamp()
+        });
+      } else {
+        if (!canCreate()) throw new Error("Seu cargo não pode criar registros nesta campanha.");
+        const metadata = buildModuleWriteMetadata({ user, campaign });
+        await addDoc(collection(db, cfg.collection), {
+          ...data,
+          ...metadata,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+      }
+
+      editingId = null;
+      await refresh();
+      setMessage("Registro salvo com sucesso.");
+    } catch (error) {
+      button.disabled = false;
+      setMessage(error.message || "Não foi possível salvar o registro.", true);
+    }
+  }
+
+  async function duplicate(id) {
+    const row = rows.find(item => item.id === id);
+    if (!row || !canEditRow(row) || !canCreate()) return;
+    try {
+      const data = Object.fromEntries(fields.map(([key]) => [key, row[key] ?? ""]));
+      const metadata = buildModuleWriteMetadata({ user, campaign: currentCampaign() });
+      await addDoc(collection(db, cfg.collection), {
+        ...data,
+        ...metadata,
+        name: `${String(row.name || "Registro").slice(0, 450)} (cópia)`,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      await refresh();
+      setMessage("Registro duplicado.");
+    } catch (error) {
+      setMessage(error.message || "Não foi possível duplicar.", true);
+    }
+  }
+
+  async function remove(id) {
+    const row = rows.find(item => item.id === id);
+    if (!row || !canEditRow(row)) return;
+    if (!window.confirm("Excluir este registro? Esta ação não pode ser desfeita.")) return;
+    try {
+      await deleteDoc(doc(db, cfg.collection, id));
+      await refresh();
+      setMessage("Registro excluído.");
+    } catch (error) {
+      setMessage(error.message || "Não foi possível excluir.", true);
+    }
+  }
+
+  function exportJSON() {
+    try {
+      const payload = {
+        format: "dieghost-nexus-collection",
+        version: 1,
+        module: moduleKey,
+        scope: selectedCampaignId || "personal",
+        exportedAt: new Date().toISOString(),
+        records: filteredRows().map(row =>
+          Object.fromEntries(fields.map(([key]) => [key, row[key] ?? ""]))
+        )
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `dieghost-${moduleKey}-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setMessage(`${payload.records.length} registro(s) exportado(s).`);
+    } catch (error) {
+      setMessage(error.message || "Falha ao exportar.", true);
+    }
+  }
+
+  async function importJSON(file) {
+    if (!canCreate()) {
+      setMessage("Seu cargo não pode importar registros neste escopo.", true);
+      return;
+    }
+    if (file.size > 2_000_000) {
+      setMessage("O arquivo ultrapassa o limite de 2 MB.", true);
+      return;
+    }
+    let payload;
+    try {
+      payload = JSON.parse(await file.text());
+    } catch {
+      setMessage("O arquivo não contém JSON válido.", true);
+      return;
+    }
+    if (payload?.format !== "dieghost-nexus-collection" ||
+        payload?.version !== 1 ||
+        payload?.module !== moduleKey ||
+        !Array.isArray(payload.records)) {
+      setMessage("Este arquivo não pertence a este módulo ou possui formato incompatível.", true);
+      return;
+    }
+    if (payload.records.length > 200) {
+      setMessage("Importe no máximo 200 registros por arquivo.", true);
+      return;
+    }
+
+    const metadata = buildModuleWriteMetadata({
+      user,
+      campaign: currentCampaign()
+    });
+    let imported = 0;
+    try {
+      for (const record of payload.records) {
+        if (!record || typeof record !== "object" || Array.isArray(record)) continue;
+        const data = normalizeModuleRecordData(record, fields);
+        await addDoc(collection(db, cfg.collection), {
+          ...data,
+          ...metadata,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+        imported++;
+      }
+      await refresh();
+      setMessage(`${imported} registro(s) importado(s) com sucesso.`);
+    } catch (error) {
+      await refresh();
+      setMessage(`Importação interrompida após ${imported} registro(s): ${error.message || "erro desconhecido"}`, true);
+    }
+  }
+
+  async function initialize() {
+    if (!firebaseConfigReady) {
+      loadError = "O Firebase ainda não foi configurado. Os dados deste módulo serão carregados após a configuração.";
+      render();
+      return;
+    }
+    try {
+      campaigns = await listCampaignsForUser(user.uid);
+      for (const item of campaigns.filter(row => row.ownerId === user.uid)) {
+        await ensureOwnerMembership(item.id, user.uid);
+      }
+      campaigns = await listCampaignsForUser(user.uid);
+      if (destroyed) return;
+      render();
+      await refresh();
+    } catch (error) {
+      if (destroyed) return;
+      loadError = error.message || "Não foi possível carregar campanhas.";
+      render();
+    }
+  }
+
+  function handleClick(event) {
+    const button = event.target.closest("button[data-act]");
+    if (!button || !container.contains(button)) return;
+    const action = button.dataset.act;
+    if (action === "new") showForm();
+    else if (action === "edit") showForm(rows.find(row => row.id === button.dataset.id));
+    else if (action === "duplicate") duplicate(button.dataset.id);
+    else if (action === "delete") remove(button.dataset.id);
+    else if (action === "export") exportJSON();
+    else if (action === "import") $("#dnw-import-file")?.click();
+    else if (action === "cancel-form") {
+      editingId = null;
+      const formArea = $("#dnw-form");
+      if (formArea) formArea.innerHTML = "";
+    }
+  }
+
+  function handleInput(event) {
+    if (event.target?.id !== "dnw-search") return;
+    searchTerm = event.target.value;
+    renderCards();
+    const counter = $("#dnw-count");
+    if (counter) counter.textContent = `${filteredRows().length} registro(s)`;
+  }
+
+  async function handleChange(event) {
+    if (event.target?.id === "dnw-campaign") {
+      selectedCampaignId = event.target.value;
+      editingId = null;
+      await refresh();
+    } else if (event.target?.id === "dnw-import-file") {
+      const file = event.target.files?.[0];
+      if (file) await importJSON(file);
+      event.target.value = "";
+    }
+  }
+
+  container.addEventListener("submit", saveForm);
+  container.addEventListener("click", handleClick);
+  container.addEventListener("input", handleInput);
+  container.addEventListener("change", handleChange);
+
+  render();
+  initialize();
+
+  return {
+    refresh,
+    getRows: () => filteredRows(),
+    getCampaign: () => currentCampaign(),
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      currentRequest++;
+      rows = [];
+      container.removeEventListener("submit", saveForm);
+      container.removeEventListener("click", handleClick);
+      container.removeEventListener("input", handleInput);
+      container.removeEventListener("change", handleChange);
+      container.replaceChildren();
+    }
+  };
 }
 const make=key=>options=>mountCollectionModule({...options,moduleKey:key});
 export const mountSystems=make("systems"),mountSheets=make("sheets"),mountAttributes=make("attributes"),mountSkills=make("skills"),mountAbilities=make("abilities"),mountInventory=make("inventory"),mountEquipment=make("equipment"),mountItems=make("items"),mountMissions=make("missions"),mountSessions=make("sessions"),mountJournal=make("journal"),mountCalendar=make("calendar"),mountRandomTables=make("randomTables"),mountEncounters=make("encounters"),mountNPCs=make("npcs"),mountFactions=make("factions"),mountCreatures=make("creatures"),mountBestiary=make("bestiary"),mountExploration=make("exploration"),mountJourneys=make("journeys"),mountEvents=make("events"),mountEnvironment=make("environment"),mountWorld=make("world"),mountRelationships=make("relationships"),mountTimeline=make("timeline"),mountEconomy=make("economy"),mountCrafting=make("crafting"),mountShops=make("shops"),mountCurrencies=make("currencies"),mountTemplates=make("templates"),mountLibrary=make("library"),mountScenes=make("scenes"),mountLayers=make("layers"),mountFog=make("fog"),mountMessages=make("messages"),mountNotifications=make("notifications"),mountTrading=make("trading"),mountAuctions=make("auctions"),mountReports=make("reports"),mountDocuments=make("documents"),mountMedia=make("media"),mountThemes=make("themes"),mountCustomization=make("customization"),mountBackups=make("backups");
