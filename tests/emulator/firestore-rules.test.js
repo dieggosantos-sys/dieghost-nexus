@@ -438,6 +438,7 @@ test("campaign chat is readable by active members and only members can send", as
           senderId: "gm-1",
           body: "Welcome to the campaign.",
           type: "text",
+          visibility: "campaign",
           createdAt: new Date()
         }
       }
@@ -453,6 +454,7 @@ test("campaign chat is readable by active members and only members can send", as
       senderId: "player-1",
       body: "Ready to play.",
       type: "text",
+      visibility: "campaign",
       createdAt: serverTimestamp()
     }
   ));
@@ -464,6 +466,7 @@ test("campaign chat is readable by active members and only members can send", as
       senderId: "outsider",
       body: "Intrusion.",
       type: "text",
+      visibility: "campaign",
       createdAt: serverTimestamp()
     }
   ));
@@ -474,6 +477,7 @@ test("campaign chat is readable by active members and only members can send", as
       senderId: "gm-1",
       body: "Spoofed.",
       type: "text",
+      visibility: "campaign",
       createdAt: serverTimestamp()
     }
   ));
