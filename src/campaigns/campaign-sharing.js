@@ -1,4 +1,4 @@
-import { app, db, firebaseConfigReady } from "../firebase/config.js";
+import { app, db, firebaseConfigReady, CLOUD_FUNCTIONS_ENABLED } from "../firebase/config.js";
 import { listCampaignsForUser } from "./campaign-firestore.js";
 import {
   collection, onSnapshot, orderBy, query
@@ -47,7 +47,7 @@ function roleName(role){return ROLES.find(([key])=>key===role)?.[1]||role||"Desc
 export function mountCampaignSharing({container,user}={}){
  if(!(container instanceof HTMLElement)||!user?.uid)throw new Error("Membros e convites: container ou usuário inválido.");
  injectStyles();
- const functions=firebaseConfigReady?getFunctions(app,"us-central1"):null;
+ const functions=firebaseConfigReady && CLOUD_FUNCTIONS_ENABLED ? getFunctions(app,"us-central1") : null;
  const createInviteCall=functions?httpsCallable(functions,"createCampaignInvitation"):null;
  const acceptInviteCall=functions?httpsCallable(functions,"acceptCampaignInvitation"):null;
  const revokeInviteCall=functions?httpsCallable(functions,"revokeCampaignInvitation"):null;
@@ -56,7 +56,7 @@ export function mountCampaignSharing({container,user}={}){
  let oneTimeToken="",destroyed=false,busy=false;
  container.innerHTML=`
  <section class="dn-sharing">
-  <header><h2>Membros e convites</h2><p class="dn-sharing-muted">Gerencie a participação da campanha, convide jogadores e controle cargos. A aceitação de convite e as mudanças de cargo são processadas no servidor.</p></header>
+  <header><h2>Membros e convites</h2><p class="dn-sharing-muted">No plano gratuito, a lista de membros permanece disponível para consulta. Criar/aceitar convites e alterar cargos exige validação segura no servidor e fica desativado.</p></header>
   <section class="dn-sharing-panel">
    <label>Campanha<select id="dnSharingCampaign"><option>Carregando...</option></select></label>
    <div id="dnSharingStatus" class="dn-sharing-muted" style="margin-top:8px">Carregando...</div>
@@ -181,7 +181,8 @@ export function mountCampaignSharing({container,user}={}){
   }catch(error){notify(error.message||"Não foi possível carregar campanhas.","error");}
  }
  async function createInvitation(){
-  if(busy||!campaign||!isManager(campaign)||!createInviteCall)return;
+   if(busy||!campaign||!isManager(campaign))return;
+   if(!createInviteCall){notify("Criar convites seguros exige Cloud Functions e está desativado no plano gratuito.", "error");return;}
   setBusy(true);
   try{
    const maxUses=Number($("#dnSharingMaxUses").value);
@@ -205,7 +206,8 @@ export function mountCampaignSharing({container,user}={}){
   finally{setBusy(false);}
  }
  async function acceptInvitation(){
-  if(busy||!acceptInviteCall)return;
+   if(busy)return;
+   if(!acceptInviteCall){notify("Aceitar convites exige validação no servidor e está desativado no plano gratuito.", "error");return;}
   const token=$("#dnSharingJoinToken").value.trim();
   if(!/^[a-f0-9]{64}$/i.test(token)){notify("Informe um código de convite válido de 64 caracteres.","error");return;}
   setBusy(true);
@@ -225,7 +227,8 @@ export function mountCampaignSharing({container,user}={}){
   if(busy||!campaign)return;
   const action=button.dataset.sharingAction,id=button.dataset.id;
   if(action==="revoke"){
-   if(!isManager(campaign)||!revokeInviteCall)return;
+    if(!isManager(campaign))return;
+    if(!revokeInviteCall){notify("Revogar convites exige Cloud Functions e está desativado no plano gratuito.", "error");return;}
    if(!window.confirm("Revogar este convite?"))return;
    setBusy(true);
    try{
@@ -236,7 +239,8 @@ export function mountCampaignSharing({container,user}={}){
    return;
   }
   const member=members.find(item=>item.userId===id);
-  if(!member||!isManager(campaign)||!updateMemberCall)return;
+  if(!member||!isManager(campaign))return;
+   if(!updateMemberCall){notify("Alterar cargos e status dos membros exige Cloud Functions e está desativado no plano gratuito.", "error");return;}
   let payload={campaignId:campaign.id,targetId:id,action};
   if(action==="role"){
    const allowed=campaign.membershipRole==="owner"?ROLES:ROLES.filter(([role])=>["player","spectator"].includes(role));
