@@ -796,6 +796,104 @@ service cloud.firestore {
       allow update: if canUpdateTokenDocument(resource.data, request.resource.data);
     }
 
+    function validCommunityTemplateCreate() {
+      return signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 90
+        && request.resource.data.description is string
+        && request.resource.data.description.size() > 0
+        && request.resource.data.description.size() <= 1200
+        && request.resource.data.category in [
+          'rules', 'sheets', 'maps', 'dice', 'random-tables',
+          'npcs', 'creatures', 'items', 'campaigns', 'other'
+        ]
+        && request.resource.data.tags is list
+        && request.resource.data.tags.size() <= 12
+        && request.resource.data.payload is map
+        && request.resource.data.visibility in ['public', 'unlisted']
+        && request.resource.data.status == 'published'
+        && request.resource.data.ratingAverage == 0
+        && request.resource.data.ratingCount == 0
+        && request.resource.data.downloads == 0
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.keys().hasOnly([
+          'ownerId', 'authorId', 'authorName', 'title', 'description',
+          'category', 'tags', 'payload', 'visibility', 'status',
+          'ratingAverage', 'ratingCount', 'downloads', 'createdAt', 'updatedAt'
+        ]);
+    }
+
+    function canUpdateOwnCommunityTemplate() {
+      return signedIn()
+        && resource.data.ownerId == request.auth.uid
+        && resource.data.authorId == request.auth.uid
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.authorId == resource.data.authorId
+        && request.resource.data.ratingAverage == resource.data.ratingAverage
+        && request.resource.data.ratingCount == resource.data.ratingCount
+        && request.resource.data.downloads == resource.data.downloads
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'title', 'description', 'category', 'tags', 'payload',
+          'visibility', 'status', 'updatedAt'
+        ])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 90
+        && request.resource.data.description is string
+        && request.resource.data.description.size() > 0
+        && request.resource.data.description.size() <= 1200
+        && request.resource.data.visibility in ['public', 'unlisted']
+        && request.resource.data.status in ['published', 'hidden']
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    match /communityTemplates/{templateId} {
+      allow get, list: if signedIn()
+        && (
+          (resource.data.status == 'published'
+            && resource.data.visibility in ['public', 'unlisted'])
+          || resource.data.ownerId == request.auth.uid
+        );
+
+      allow create: if validCommunityTemplateCreate();
+      allow update: if canUpdateOwnCommunityTemplate();
+      allow delete: if collection != 'communityTemplates'
+        && collection != 'communityReports'
+        && signedIn()
+        && resource.data.ownerId == request.auth.uid;
+
+      match /ratings/{userId} {
+        allow get, list: if signedIn()
+          && get(/databases/$(database)/documents/communityTemplates/$(templateId)).data.status == 'published'
+          && get(/databases/$(database)/documents/communityTemplates/$(templateId)).data.visibility
+            in ['public', 'unlisted'];
+        allow create, update, delete: if false;
+      }
+    }
+
+    match /communityReports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.templateId is string
+        && request.resource.data.templateId.size() > 0
+        && exists(/databases/$(database)/documents/communityTemplates/$(request.resource.data.templateId))
+        && get(/databases/$(database)/documents/communityTemplates/$(request.resource.data.templateId)).data.status == 'published'
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() > 0
+        && request.resource.data.reason.size() <= 1000
+        && request.resource.data.status == 'open'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly([
+          'ownerId', 'reporterId', 'templateId', 'reason', 'status', 'createdAt'
+        ]);
+      allow get, list, update, delete: if false;
+    }
+
     match /{collection}/{document=**} {
       allow read: if collection != 'campaigns'
         && canReadContentDocument(resource.data);
