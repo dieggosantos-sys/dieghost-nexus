@@ -104,6 +104,9 @@ export function createJourney(input={}){
  const title=cleanText(input.title,JOURNEY_LIMITS.title);
  if(!title)throw new Error("A jornada precisa de um título.");
  const waypoints=normalizeWaypoints(input.waypoints);
+ if(new Set(waypoints.map(point=>point.id)).size!==waypoints.length){
+  throw new Error("A rota contém IDs de pontos duplicados.");
+ }
  const legs=waypoints.slice(1).map(point=>calculateTravelLeg({
   distance:point.distanceFromPrevious,
   baseSpeed:input.baseSpeed,
@@ -159,7 +162,7 @@ export function advanceJourney(journey,input={}){
  const distance=number(input.distance??0,"Distância percorrida",{min:0,max:journey.totalDistance});
  const targetSupplies=Math.ceil((journey.elapsedDays+days)*journey.suppliesPerDay);
  const defaultSupplies=Math.max(0,targetSupplies-journey.suppliesConsumed);
- const supplies=number(input.suppliesConsumed??defaultSupplies,"Suprimentos consumidos",{min:0,max:1000000});
+ const supplies=number(input.suppliesConsumed??defaultSupplies,"Suprimentos consumidos",{min:defaultSupplies,max:1000000});
  const remaining=journey.suppliesRequired-journey.suppliesConsumed;
  if(supplies>remaining)throw new Error("Suprimentos insuficientes para avançar a jornada.");
  const nextDistance=Math.min(journey.totalDistance,journey.distanceTravelled+distance);
