@@ -670,7 +670,9 @@ test("campaign file metadata is limited by membership and visibility", async () 
           name: "gm.pdf",
           contentType: "application/pdf",
           size: 1024,
-          createdAt: new Date()
+          status: "ready",
+          createdAt: new Date(),
+          updatedAt: new Date()
         }
       }
     ]
