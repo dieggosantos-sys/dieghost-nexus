@@ -1348,3 +1348,58 @@ test("reward claims are visible only to the recipient and managers and cannot be
   await assertFails(getDoc(doc(dbFor("outsider"), "campaigns", CAMPAIGN_ID, "rewardClaims", "claim-1")));
   await assertSucceeds(getDoc(doc(dbFor("gm-1"), "campaigns", CAMPAIGN_ID, "rewardClaims", "claim-1")));
 });
+
+
+test("campaign NPC profiles enforce campaign, GM-only and creator-private visibility", async () => {
+  const playerDb = dbFor("player-1");
+  const gmDb = dbFor("gm-1");
+  const publicNPC = {
+    ownerId: "owner-1",
+    campaignId: CAMPAIGN_ID,
+    createdBy: "player-1",
+    name: "Mira",
+    role: "Informant",
+    species: "Human",
+    archetype: "Guide",
+    alignment: "",
+    biography: "A cautious guide.",
+    personality: ["cautious"],
+    motivations: ["protect her family"],
+    fears: ["fire"],
+    speechStyle: "",
+    location: "Market",
+    status: "alive",
+    visibility: "campaign",
+    relationships: [],
+    memories: [],
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  };
+  const publicRef = doc(playerDb, "npcs", "npc-public");
+  await assertSucceeds(setDoc(publicRef, { ...publicNPC, id: "npc-public" }));
+  await assertSucceeds(getDoc(doc(gmDb, "npcs", "npc-public")));
+
+  const gmOnlyRef = doc(gmDb, "npcs", "npc-gm");
+  await assertSucceeds(setDoc(gmOnlyRef, {
+    ...publicNPC,
+    id: "npc-gm",
+    createdBy: "gm-1",
+    visibility: "gm"
+  }));
+  await assertFails(getDoc(doc(playerDb, "npcs", "npc-gm")));
+  await assertSucceeds(getDoc(gmOnlyRef));
+
+  const privateRef = doc(playerDb, "npcs", "npc-private");
+  await assertSucceeds(setDoc(privateRef, {
+    ...publicNPC,
+    id: "npc-private",
+    visibility: "private"
+  }));
+  await assertSucceeds(getDoc(privateRef));
+  await assertFails(getDoc(doc(gmDb, "npcs", "npc-private")));
+  await assertFails(setDoc(doc(dbFor("outsider"), "npcs", "npc-forged"), {
+    ...publicNPC,
+    id: "npc-forged",
+    createdBy: "outsider"
+  }));
+});
