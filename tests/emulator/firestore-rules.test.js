@@ -718,11 +718,13 @@ test("campaign members can create only their own file metadata and cannot rewrit
   };
   const fileRef = doc(db, "campaigns", CAMPAIGN_ID, "files", "player-file");
   await assertSucceeds(setDoc(fileRef, validMetadata));
+  await assertFails(getDoc(fileRef));
   await assertFails(updateDoc(fileRef, { name: "changed.pdf" }));
   await assertSucceeds(updateDoc(fileRef, {
     status: "ready",
     updatedAt: serverTimestamp()
   }));
+  await assertSucceeds(getDoc(fileRef));
   await assertFails(deleteObjectForFileTest(fileRef));
 });
 
