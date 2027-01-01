@@ -234,6 +234,7 @@ export function createAutomation(data = {}) {
     priority: ensureFinite(data.priority, 0),
     cooldown: Math.max(0, ensureFinite(data.cooldown, 0)),
     executionCount: Math.max(0, ensureFinite(data.executionCount, 0)),
+    lastExecutedAt: Math.max(0, ensureFinite(data.lastExecutedAt, 0)),
 
     createdAt: data.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString()
@@ -501,6 +502,17 @@ export function runAutomation(automation, context = {}) {
     return { executed: false, reason: "Gatilho incompatível." };
   }
 
+  const now = ensureFinite(context.now, Date.now());
+  const cooldownUntil = rule.lastExecutedAt + rule.cooldown * 1000;
+  if (rule.cooldown > 0 && rule.lastExecutedAt > 0 && now < cooldownUntil) {
+    return {
+      executed: false,
+      reason: "Tempo de espera ativo.",
+      retryAfterMs: cooldownUntil - now,
+      automation: rule
+    };
+  }
+
   if (!evaluateConditions(
     rule.conditions,
     context,
@@ -520,6 +532,7 @@ export function runAutomation(automation, context = {}) {
   }
 
   rule.executionCount++;
+  rule.lastExecutedAt = now;
 
   return {
     executed: true,
